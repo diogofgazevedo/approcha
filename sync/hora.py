@@ -10,7 +10,8 @@ Uso (na pasta sync, depois de descarregar as coleções config, meteo, estacoes,
 
 O que faz:
   - tempo atual (agora.py, Ecowitt): sempre;
-  - histórico WU + ERA5 (sync.py) e previsão (forecast.py): às 6, 9, 12, 15, 18 e 21 h de Lisboa, ou com --tudo;
+  - histórico WU + ERA5 (sync.py) e previsão (forecast.py): todas as horas (até 40 dias antigos por hora,
+    para caber no limite diário de pedidos da WU);
   - alertas de tratamento (alertas.js) e notificação (novos.py): só de 1/3 a 31/8;
     fora de época apenas esvazia a lista guardada, se ainda tiver alertas.
   Só prepara escritas de documentos que mudaram. Sem chaves, salta os passos que precisam delas.
@@ -42,7 +43,7 @@ if ORIGEM:  # junta os documentos descarregados em db/<coleção>.jsonl ({id, da
                 d = o['data'] if isinstance(o.get('data'), dict) and v is not None else {k: x for k, x in o.items() if k not in ('version', '_version', 'updatedAt', 'updated_at', 'notice')}
                 linhas.append(json.dumps({'id': o.get('id', did), 'data': d, 'version': v}, separators=(',', ':')) + '\n')
         if linhas or c == 'meteo': open(os.path.join(DB, c + '.jsonl'), 'w').writelines(linhas)
-HIST = TUDO or agora_lx.hour % 3 == 0
+HIST = True  # todas as horas (antes: só de 3 em 3 h)
 EPOCA = '03-01' <= mmdd <= '08-31'
 resumo, erros, config_w, meteo_w = [], [], [], []
 os.makedirs(W, exist_ok=True)
@@ -78,7 +79,7 @@ else: erros.append('faltam EC_APP/EC_KEY (tempo atual não lido)')
 if HIST:
     if os.environ.get('WU_KEY'):
         try:
-            out = correr('python3', 'sync.py', os.path.join(DB, 'meteo.jsonl'), '100')
+            out = correr('python3', 'sync.py', os.path.join(DB, 'meteo.jsonl'), '100' if TUDO else '40')
             meteo_w = json.load(open(os.path.join(B, 'batches.json')))
             st = json.load(open(os.path.join(B, 'status.json'))); st['id'] = 'sync'; escrever('sync', st)
             resumo.append('histórico: ' + ' '.join(x for x in out.splitlines()[-1].split() if x.split('=')[0] in ('pedidos', 'meses_alterados', 'dias_antigos_em_falta', 'AVISO')))

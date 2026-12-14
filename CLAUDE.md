@@ -23,8 +23,8 @@
 
 ## Tarefas agendadas (GitHub Actions)
 
-- `.github/workflows/hora.yml`: de hora a hora (5:53–21:53 UTC). `sync/supabase.py baixar` traz as coleções do Supabase para `sync/db/`, `sync/hora.py` decide o que fazer nessa hora, `sync/supabase.py gravar` grava as escritas e envia a notificação pelo ntfy.
-- Tempo atual sempre; histórico WU/ERA5 e previsão às 6, 9, 12, 15, 18 e 21 h (Lisboa); alertas só de 1/3 a 31/8 (só nessa época se instala o Playwright).
+- `.github/workflows/hora.yml`: de hora a hora, 24 h por dia (minuto 53). `sync/supabase.py baixar` traz as coleções do Supabase para `sync/db/`, `sync/hora.py` decide o que fazer nessa hora, `sync/supabase.py gravar` grava as escritas e envia a notificação pelo ntfy.
+- Tempo atual, histórico WU/ERA5 (até 40 dias antigos por hora) e previsão em todas as horas; notificações só das 7h às 22h; alertas só de 1/3 a 31/8 (só nessa época se instala o Playwright).
 - `.github/workflows/dgav.yml`: catálogo DGAV no dia 1 de cada mês. `.github/workflows/testes.yml`: teste rápido a cada alteração do código.
 - Chaves nos segredos do repositório: `WU_KEY`, `EC_APP`, `EC_KEY`, `SUPABASE_URL`, `SUPABASE_SERVICE_KEY`, `SUPABASE_DONO`, `NTFY_TOPICO`. Nunca em ficheiros.
 - As tarefas agendadas do Claude (artifact antigo) foram desligadas a 14-12-2026; o artifact ficou como cópia sem atualizações.
