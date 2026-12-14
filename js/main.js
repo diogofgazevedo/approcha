@@ -132,7 +132,12 @@ function after(r){
   $('#bBk').onclick=()=>saveFile('pomar-backup-'+today()+'.json',JSON.stringify(Object.fromEntries(COLS.map(c=>[c,all(c)]))),'application/json');
   $('#bRs').onclick=()=>$('#rsF').click();
   $('#bSair')&&($('#bSair').onclick=()=>sair());
-  $('#rsF').onchange=async e=>{const f=e.target.files[0];if(!f)return;try{const o=JSON.parse(await f.text());let n=0;for(const c of COLS){if(Array.isArray(o[c])){const recs=o[c].filter(x=>x&&typeof x==='object'&&x.id).map(x=>({...x}));n+=recs.length;await putMany(c,recs)}}toast(n+' registos restaurados')}catch(err){toast('Ficheiro inválido')}};
+  $('#rsF').onchange=async e=>{const f=e.target.files[0];if(!f)return;try{const o=JSON.parse(await f.text());
+   if(o&&o._formato==='approcha-docs'&&Array.isArray(o.docs)){// documentos tal como estão na base de dados (exportados do artifact)
+    if(!DB?.importar){toast('Este ficheiro só se importa no site, depois de entrar');return}
+    const L=o.docs.filter(d=>d&&typeof d.colecao==='string'&&typeof d.id==='string'&&d.dados&&typeof d.dados==='object');
+    await DB.importar(L,(i,t)=>toast('A importar… '+i+' de '+t));toast(L.length+' documentos importados');return}
+   let n=0;for(const c of COLS){if(Array.isArray(o[c])){const recs=o[c].filter(x=>x&&typeof x==='object'&&x.id).map(x=>({...x}));n+=recs.length;await putMany(c,recs)}}toast(n+' registos restaurados')}catch(err){toast('Ficheiro inválido')}};
   $('#bDemoX')&&($('#bDemoX').onclick=async()=>{const ds_=all('meteo').filter(d=>d.demo);for(const d of ds_){S.meteo.delete(d.id);if(DB){try{await DB.collection('meteo').doc(d.id).delete()}catch(e){}}}if(!DB)saveLocal();render();toast(ds_.length+' dias de exemplo apagados')});
  }
 }

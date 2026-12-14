@@ -42,6 +42,16 @@ function criarBD(){
  }
  const local=(c,id,d)=>{if(!cache.has(c))return;if(d===undefined)cache.get(c).delete(id);else cache.get(c).set(id,d);agendar(c)};
  return {
+  // importação em bloco: lista de {colecao,id,dados}, em lotes
+  async importar(lista,progresso){
+   for(let i=0;i<lista.length;i+=20){
+    const lote=lista.slice(i,i+20);
+    const {error}=await sb.from('docs').upsert(lote.map(d=>({colecao:d.colecao,id:d.id,dados:d.dados})),{onConflict:'colecao,id'});
+    if(error)throw error;
+    for(const d of lote)local(d.colecao,d.id,d.dados);
+    progresso&&progresso(Math.min(i+20,lista.length),lista.length);
+   }
+  },
   collection(c){return{
    doc(id){return{
     async set(obj){const {error}=await sb.from('docs').upsert({colecao:c,id,dados:obj},{onConflict:'colecao,id'});if(error)throw error;local(c,id,obj)},

@@ -8,7 +8,7 @@ export function createClient(){const F=window.__FALSO;return{
  from:()=>{const q={c:null,r:[0,1e9],
   select(){return q},order(){return q},eq(k,v){if(k==='colecao')q.c=v;return q},range(a,b){q.r=[a,b];return q},
   then(ok){ok({data:(F.db[q.c]||[]).map(o=>({id:o.id,dados:o})).slice(q.r[0],q.r[1]+1),error:null})},
-  upsert:async()=>({error:null}),
+  upsert:async(rows)=>{for(const r of [].concat(rows)){(F.db[r.colecao]=F.db[r.colecao]||[]).push({...r.dados,id:r.id});F.escritas=(F.escritas||0)+1}return{error:null}},
   delete(){return{eq(){return{eq:async()=>({error:null})}}}}};return q},
  channel(){const c={on(){return c},subscribe(){return c}};return c}
 }}
