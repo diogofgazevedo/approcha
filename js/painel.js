@@ -12,6 +12,7 @@ function nowOf(est){
  return{d,t:lh?.t??d.tmed,hr:lh?.hr??d.hr,hora:lh?pad(lh.h)+':00':null,chuva:d.chuva,tmin:d.tmin,tmax:d.tmax,v:lh?.v};
 }
 const PN={per:'24h',est:null};
+const porNome=L=>[...L].sort((a,b)=>String(a.nome||a.id).localeCompare(String(b.nome||b.id),'pt'));
 // dias previstos convertidos para o formato das leituras (para aplicar os mesmos modelos)
 function prevDays(){const p=PV();if(!p)return[];return p.d.time.map((dt,i)=>{const h=[];p.h.time.forEach((t,k)=>{if(t.slice(0,10)===dt)h.push({h:+t.slice(11,13),t:p.h.t[k],hr:p.h.hr[k],p:p.h.p[k],w:p.h.lw?.[k]!=null?(p.h.lw[k]>=50?1:0):null})});return{data:dt,h,tmax:p.d.tmax[i],tmin:p.d.tmin[i],tmed:(p.d.tmax[i]+p.d.tmin[i])/2}}).filter(d=>d.data>=today())}
 function riscos(M){const pv=prevDays(),s=P.stemph,f=P.fogo;
@@ -102,7 +103,7 @@ function heroCard(){
  const dia=new Date().toLocaleDateString('pt-PT',{weekday:'long',day:'numeric',month:'long'}).replace(/^./,x=>x.toUpperCase());
  const ms=o?.ts?o.ts*(o.src==='live'?1000:1):null,hh=ms?new Date(ms).toLocaleTimeString('pt-PT',{hour:'2-digit',minute:'2-digit'}):'',ag=ms?Math.round((Date.now()-ms)/60000):null;
  const agT=ag==null?'':ag<60?`há ${Math.max(0,ag)} min`:`há ${Math.floor(ag/60)} h${ag%60?' '+String(ag%60).padStart(2,'0')+' min':''}`;
- const seg=ests.length>1?`<div class="phs" role="tablist" aria-label="Estação">${ests.map(x=>`<button class="${x.id===e.id?'on':''}" data-agest="${esc(x.id)}" role="tab" aria-selected="${x.id===e.id}">${esc(x.id)}</button>`).join('')}</div>`:'';
+ const seg=ests.length>1?`<div class="phs" role="tablist" aria-label="Estação">${porNome(ests).map(x=>`<button class="${x.id===e.id?'on':''}" data-agest="${esc(x.id)}" role="tab" aria-selected="${x.id===e.id}">${esc(x.nome||x.id)}</button>`).join('')}</div>`:'';
  const box=(l,v,s_,cls='')=>`<div class="phb ${cls}"><span class="l">${l}</span><b>${v}</b>${s_?`<span class="s">${s_}</span>`:''}</div>`;
  const cmp=o?.dir!=null?`<svg class="cmp" viewBox="0 0 48 48" width="52" height="52" aria-hidden="true"><circle cx="24" cy="24" r="21" fill="none" stroke="currentColor" stroke-opacity=".35" stroke-width="1.5"/><text x="24" y="9.5" text-anchor="middle" font-size="7" fill="currentColor" font-family="Inter">N</text><g style="transform:rotate(${(+o.dir+180)%360}deg)"><path d="M24 10 L30 30 L24 26 L18 30 Z" fill="#c8d43f" stroke="#1f4a2c" stroke-width="1.2" stroke-linejoin="round"/></g></svg>`:'';
  const body=o?`<div class="phnow"><div class="phT"><span class="cu">${fn(o.t,1)}</span><small>°C</small></div>
@@ -126,7 +127,7 @@ function frioBox(e){let F=null;try{F=frioData(e.id)}catch(_){}if(!F)return '';
 function heroBind(){const h=$('#phero');if(!h)return;let x0=null,y0=null;
  h.addEventListener('pointerdown',e=>{if(e.target.closest('button,a'))return;x0=e.clientX;y0=e.clientY});
  h.addEventListener('pointerup',e=>{if(x0==null)return;const dx=e.clientX-x0,dy=e.clientY-y0;x0=null;if(Math.abs(dx)<50||Math.abs(dy)>Math.abs(dx))return;
-  const ests=all('estacoes');if(ests.length<2)return;const cur=ests.findIndex(x=>x.id===(AG.est||stationOf()?.id));AG.est=ests[(cur+(dx<0?1:-1)+ests.length)%ests.length].id;render()})}
+  const ests=porNome(all('estacoes'));if(ests.length<2)return;const cur=ests.findIndex(x=>x.id===(AG.est||stationOf()?.id));AG.est=ests[(cur+(dx<0?1:-1)+ests.length)%ests.length].id;render()})}
 // mostrador semicircular: verde até ao alerta, âmbar até ao grave, vermelho depois
 function gauge(v,a,g,unit,lv){const mx=g*1.6,F=x=>Math.max(0,Math.min(1,x/mx)),P=f=>{const t=Math.PI*(1-f);return[(100+80*Math.cos(t)).toFixed(1),(100-80*Math.sin(t)).toFixed(1)]};
  const arc=(f0,f1,c)=>{const[a0,b0]=P(f0),[a1,b1]=P(f1);return `<path d="M${a0} ${b0} A80 80 0 0 1 ${a1} ${b1}" fill="none" stroke="${c}" stroke-width="16" stroke-linecap="butt"/>`};
@@ -173,7 +174,7 @@ function agoraCard(){
  const ms=o?.ts?o.ts*(o.src==='live'?1000:1):null,hhT=ms?new Date(ms).toLocaleTimeString('pt-PT',{hour:'2-digit',minute:'2-digit'}):'',agoM=ms?Math.round((Date.now()-ms)/60000):null;
  const agoTx=agoM==null?'':agoM<60?`há ${Math.max(0,agoM)} min`:`há ${Math.floor(agoM/60)} h${agoM%60?' '+String(agoM%60).padStart(2,'0')+' min':''}`;
  const quando=ms?`<span class="agq${agoM>150?' old':''}">Medido às <b>${hhT}</b>${o.dia&&o.dia!==today()?' de '+fdate(o.dia):''} · ${agoTx}</span>`:'';
- const seg=ests.length>1?`<div class="seg" role="tablist" aria-label="Estação">${ests.map(x=>`<button class="${x.id===e.id?'on':''}" data-agest="${esc(x.id)}" role="tab" aria-selected="${x.id===e.id}">${esc(x.id)}</button>`).join('')}</div>`:'';
+ const seg=ests.length>1?`<div class="seg" role="tablist" aria-label="Estação">${porNome(ests).map(x=>`<button class="${x.id===e.id?'on':''}" data-agest="${esc(x.id)}" role="tab" aria-selected="${x.id===e.id}">${esc(x.nome||x.id)}</button>`).join('')}</div>`:'';
  const head=`<div class="row" style="justify-content:space-between;align-items:center"><div><h2 style="margin:0">Agora nas estações</h2><p class="note" style="margin:2px 0 0">${esc(e.nome||e.id)}</p>${quando}</div>${seg}</div>`;
  if(!o)return `<div class="card ag">${head}<p class="note">Ainda não há leituras desta estação.</p></div>`;
  const ago=o.ts?Math.round((Date.now()-o.ts*(o.src==='live'?1000:1))/60000):null,old=ago!=null&&ago>150;
