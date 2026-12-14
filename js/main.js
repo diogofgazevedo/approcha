@@ -6,9 +6,9 @@ import {treatAlerts} from './alertas.js';
 import {curMod,openForm,rowsOf,vMod} from './registos.js';
 import {afterCat,afterFert,afterTrat,loadCat,openTrat,vCat,vFert,vTrat} from './tratamentos.js';
 import {afterMapa,openPU,vMapa} from './parcelas.js';
-import {CHILL,CP,demoData,metEst,openDay,openImport,setFrEst,setFrMod,setMetDays,setMetEst,vComp,vFrio,vMeteo} from './meteo.js';
+import {CH,chuvaNav,CHILL,CP,demoData,metEst,openDay,openImport,setFrEst,setFrMod,setMetDays,setMetEst,vComp,vFrio,vMeteo} from './meteo.js';
 import {AG,PN,animIn,heroBind,pdayBind,vPainel,vPrev} from './painel.js';
-import {drawComp,drawFrio,drawFrioAll,drawMeteo,drawMod,drawModelos,drawPainel,drawPrev} from './graficos.js';
+import {drawChuva,drawComp,drawFrio,drawFrioAll,drawMeteo,drawMod,drawModelos,drawPainel,drawPrev} from './graficos.js';
 // tabelas no telemóvel: cada célula guarda o título da sua coluna
 new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})
 /* ================= interface ================= */
@@ -103,7 +103,9 @@ function after(r){
  if(r==='painel'){drawPainel();document.querySelectorAll('[data-pper]').forEach(b=>b.onclick=()=>{PN.per=b.dataset.pper;render()});document.querySelectorAll('[data-pest]').forEach(b=>b.onclick=()=>{PN.est=b.dataset.pest;render()});document.querySelectorAll('[data-agest]').forEach(b=>b.onclick=()=>{AG.est=b.dataset.agest;render()});heroBind();
   rcBind();document.querySelectorAll('[data-alr]').forEach(b=>b.onclick=()=>{const id=b.dataset.alr,x=id&&all('tratamentos').find(t=>t.id===id);openTrat(x||{},!!(x&&b.dataset.cp))})}
  if(r==='painel'||r==='previsao')pdayBind();
- if(r==='meteo'){drawMeteo();
+ if(r==='meteo'){drawMeteo();drawChuva(render);
+  document.querySelectorAll('[data-chv]').forEach(b=>b.onclick=()=>{CH.v=b.dataset.chv;render()});
+  document.querySelectorAll('[data-chnav]').forEach(b=>b.onclick=()=>{chuvaNav(+b.dataset.chnav);render()});
   $('#metEst')&&($('#metEst').onchange=e=>{setMetEst(e.target.value);render()});
   $('#metDays')&&($('#metDays').onchange=e=>{setMetDays(+e.target.value);render()});
   for(const b of['#bImp','#bImp2'])$(b)&&($(b).onclick=openImport);

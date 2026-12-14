@@ -22,6 +22,7 @@ function vMeteo(){
   <div class="card kpi"><div class="l">Humectação foliar</div><div class="v">${fn(sum(ds_.map(d=>d.molh)),0)} h</div><div class="s">no período</div></div>
   <div class="card kpi"><div class="l">ET₀ acumulada</div><div class="v">${fn(sum(ds_.map(d=>et0(d,est.lat)||0)),0)} mm</div><div class="s">Hargreaves, lat. ${fn(est.lat??39.3,1)}°</div></div>
  </div>
+ ${vChuva(est,last)}
  <div class="card sec"><h2>Temperatura e precipitação</h2><div class="chart"><canvas id="chT"></canvas></div></div>
  <div class="card sec"><h2>Humidade relativa e humectação</h2><div class="chart" style="height:220px"><canvas id="chH"></canvas></div></div>
  <div class="card sec"><h2>Registo diário</h2><div class="scroll"><table><thead><tr><th>Data</th><th class="n">T mín</th><th class="n">T méd</th><th class="n">T máx</th><th class="n">HR %</th><th class="n">Chuva mm</th><th class="n">Humect. h</th><th class="n">ET₀ mm</th><th class="n">Horas</th><th>Fonte</th><th></th></tr></thead>
@@ -35,6 +36,64 @@ function syncBox(est){
  if(!src.length)return `<div class="card" style="margin-bottom:16px"><b>Sincronização automática não configurada</b><p class="note" style="margin-top:4px">Edite a estação em <a href="#estacoes">Estações</a> e indique o MAC Ecowitt, o ID Weather Underground e/ou o ID Weathercloud.</p></div>`;
  const age=s?.last?(Date.now()-Date.parse(s.last))/36e5:null;const n=age==null?9:age<2?0:age<6?1:2;
  return `<div class="card" style="margin-bottom:16px"><div class="row" style="justify-content:space-between"><b>Sincronização automática · ${esc(src.join(' + '))}</b><span class="tag t${n}">${age==null?'Ainda sem sincronização':age<2?'Em dia':'Atrasada'}</span></div><p class="note" style="margin-top:4px">${s?.last?'Última: '+esc(new Date(s.last).toLocaleString('pt-PT'))+' via '+esc(s.fonte||'?')+(s.emFalta?' · '+esc(s.emFalta)+' dias antigos ainda por descarregar':'')+(s.era5?' · '+esc(s.era5)+' (estimado, corrigido pela estação)':'')+(s.erro?' · aviso: '+esc(s.erro):''):'Os dados chegam de hora a hora; a fonte principal é usada e as horas em falta são preenchidas com as outras.'}</p></div>`;
+}
+
+/* ---------- Precipitação: ano hidrológico (out–set), mês e dia ---------- */
+const MESL=['janeiro','fevereiro','março','abril','maio','junho','julho','agosto','setembro','outubro','novembro','dezembro'];
+const CH={v:'ano',ano:null,mes:null,dia:null};
+const anoHid=s=>{const d=pd(s);return d.getMonth()>=9?d.getFullYear():d.getFullYear()-1}; // ano em que começa (1 de outubro)
+const chuvaD=d=>d?.chuva!=null?d.chuva:(d?.h||[]).reduce((a,x)=>a+(x?.p||0),0);
+function chuvaDados(est,last){
+ if(!CH.dia||CH.dia>last)CH.dia=last;if(!CH.mes||CH.mes>last.slice(0,7))CH.mes=last.slice(0,7);if(CH.ano==null||CH.ano>anoHid(last))CH.ano=anoHid(last);
+ if(CH.v==='ano'){
+  const ini=`${CH.ano}-10-01`,fim=`${CH.ano+1}-09-30`,iniA=`${CH.ano-1}-10-01`,fimA=`${CH.ano}-09-30`;
+  const cur=days(est,ini,fim),ant=days(est,iniA,fimA);
+  const meses=[...Array(12)].map((_,i)=>{const m=(9+i)%12,y=m>=9?CH.ano:CH.ano+1;return `${y}-${pad(m+1)}`});
+  const tot=(L,k)=>sum(L.filter(d=>d.data.slice(0,7)===k).map(chuvaD));
+  const temC=k=>cur.some(d=>d.data.slice(0,7)===k),temA=k=>ant.some(d=>d.data.slice(0,7)===k);
+  const lab=meses.map(k=>MES[+k.slice(5)-1]);
+  const A=meses.map(k=>temC(k)?+tot(cur,k).toFixed(1):null),B=meses.map(k=>{const k0=(+k.slice(0,4)-1)+k.slice(4);return temA(k0)?+tot(ant,k0).toFixed(1):null});
+  // comparação na mesma data do ano anterior
+  const ate=cur.length?cur[cur.length-1].data:null,ateA=ate?(+ate.slice(0,4)-1)+ate.slice(4):null;
+  const total=sum(cur.map(chuvaD)),totA=ate?sum(ant.filter(d=>d.data<=ateA).map(chuvaD)):null;
+  return {tit:`Ano hidrológico ${CH.ano}/${String(CH.ano+1).slice(2)}`,sub:'1 de outubro a 30 de setembro',lab,keys:meses,A,B,
+   leg:[`${CH.ano}/${String(CH.ano+1).slice(2)}`,`${CH.ano-1}/${String(CH.ano).slice(2)}`],
+   kpi:[[fn(total,0)+' mm',ate?'até '+fdate(ate):'sem leituras'],[totA!=null&&ant.length?fn(totA,0)+' mm':'—','mesmo período do ano anterior'],[String(cur.filter(d=>chuvaD(d)>=1).length),'dias com chuva ≥ 1 mm']],
+   prev:days(est,`${CH.ano-1}-10-01`,`${CH.ano}-09-30`).length>0,next:CH.ano<anoHid(last),un:'mm por mês'};
+ }
+ if(CH.v==='mes'){
+  const [y,m]=CH.mes.split('-').map(Number),n=new Date(y,m,0).getDate();
+  const L=days(est,`${CH.mes}-01`,`${CH.mes}-${pad(n)}`),by=new Map(L.map(d=>[d.data,d]));
+  const keys=[...Array(n)].map((_,i)=>`${CH.mes}-${pad(i+1)}`);
+  const A=keys.map(k=>by.has(k)?+chuvaD(by.get(k)).toFixed(1):null),mx=L.length?L.reduce((a,d)=>chuvaD(d)>chuvaD(a)?d:a):null;
+  const pm=`${m===1?y-1:y}-${pad(m===1?12:m-1)}`;
+  return {tit:`${MESL[m-1][0].toUpperCase()+MESL[m-1].slice(1)} de ${y}`,sub:'precipitação diária',lab:keys.map(k=>String(+k.slice(8))),keys,A,
+   kpi:[[fn(sum(L.map(chuvaD)),0)+' mm','total do mês'],[String(L.filter(d=>chuvaD(d)>=1).length),'dias com chuva ≥ 1 mm'],[mx&&chuvaD(mx)>0?fn(chuvaD(mx),1)+' mm':'—',mx&&chuvaD(mx)>0?'máximo, a '+fdate(mx.data):'máximo diário']],
+   prev:days(est,`${pm}-01`,`${pm}-31`).length>0,next:CH.mes<last.slice(0,7),un:'mm por dia'};
+ }
+ const d=days(est,CH.dia,CH.dia)[0],H=d?.h||[];
+ const A=[...Array(24)].map((_,i)=>H[i]?+(H[i].p||0).toFixed(1):null),mx=A.reduce((a,v,i)=>v!=null&&v>(A[a]??-1)?i:a,0);
+ return {tit:fdate(CH.dia),sub:H.some(Boolean)?'precipitação horária':'sem dados horários para este dia',lab:[...Array(24)].map((_,i)=>pad(i)+'h'),keys:null,A,
+  kpi:[[d?fn(chuvaD(d),1)+' mm':'—','total do dia'],[String(A.filter(v=>v>=0.2).length),A.filter(v=>v>=0.2).length===1?'hora com chuva':'horas com chuva'],[A[mx]>0?fn(A[mx],1)+' mm/h':'—',A[mx]>0?'intensidade máxima, às '+pad(mx)+'h':'intensidade máxima']],
+  prev:days(est,addD(CH.dia,-1),addD(CH.dia,-1)).length>0,next:CH.dia<last,un:'mm por hora'};
+}
+function vChuva(est,last){
+ if(!last)return '';const D=chuvaDados(est.id,last);
+ const seg=`<div class="seg" role="tablist" aria-label="Escala da precipitação">${[['ano','Ano hidrológico'],['mes','Mensal'],['dia','Diário']].map(([k,t])=>`<button class="${CH.v===k?'on':''}" data-chv="${k}" role="tab" aria-selected="${CH.v===k}">${t}</button>`).join('')}</div>`;
+ const nav=`<div class="row" style="gap:6px;align-items:center"><button class="btn sm" data-chnav="-1" ${D.prev?'':'disabled'} aria-label="Período anterior">‹</button><b style="min-width:10ch;text-align:center">${esc(D.tit)}</b><button class="btn sm" data-chnav="1" ${D.next?'':'disabled'} aria-label="Período seguinte">›</button></div>`;
+ return `<div class="card sec"><div class="row" style="justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap"><h2 style="margin:0">Precipitação</h2>${seg}</div>
+  <div class="row" style="justify-content:space-between;align-items:center;margin:12px 0 4px;flex-wrap:wrap;gap:8px">${nav}<span class="note" style="margin:0">${esc(D.sub)}${CH.v!=='dia'?' · toque numa barra para ver o detalhe':''}</span></div>
+  <div class="grid k3" style="margin:10px 0">${D.kpi.map(([v,l])=>`<div class="kpi"><div class="v" style="font-size:22px">${v}</div><div class="s">${esc(l)}</div></div>`).join('')}</div>
+  <div class="chart" style="height:240px"><canvas id="chChuva" aria-label="Gráfico de precipitação, ${esc(D.un)}"></canvas></div></div>`;
+}
+function chuvaNav(dir){
+ if(CH.v==='ano')CH.ano+=dir;
+ else if(CH.v==='mes'){const [y,m]=CH.mes.split('-').map(Number),t=new Date(y,m-1+dir,1);CH.mes=`${t.getFullYear()}-${pad(t.getMonth()+1)}`}
+ else CH.dia=addD(CH.dia,dir);
+}
+function chuvaAbrir(i){// do ano para o mês, do mês para o dia
+ const est=S.estacoes.get(metEst);const D=est&&chuvaDados(est.id,lastDay(est.id));if(!D?.keys?.[i])return;
+ if(CH.v==='ano'){CH.mes=D.keys[i];CH.v='mes'}else if(CH.v==='mes'){CH.dia=D.keys[i];CH.v='dia'}
 }
 
 /* ---------- Horas de frio ---------- */
@@ -334,4 +393,4 @@ const setMetEst=v=>(metEst=v);
 const setMetDays=v=>(metDays=v);
 const setFrMod=v=>(frMod=v);
 const setFrEst=v=>(frEst=v);
-export {metEst,metDays,vMeteo,hoursCell,syncBox,CHILL,frEst,frMod,necOf,utahW,gdhH,seasonStart,chillSeason,frioData,dg,fcTxt,vFrio,frioResumo,frioDetalhe,WTXT,wIcon,PV,prevAnalysis,prevAlerts,prevStrip,updTxt,CPV,CP,MES,compData,vComp,openDay,parseCSV,openImport,demoData,setMetEst,setMetDays,setFrMod,setFrEst};
+export {metEst,metDays,vMeteo,CH,chuvaDados,chuvaNav,chuvaAbrir,hoursCell,syncBox,CHILL,frEst,frMod,necOf,utahW,gdhH,seasonStart,chillSeason,frioData,dg,fcTxt,vFrio,frioResumo,frioDetalhe,WTXT,wIcon,PV,prevAnalysis,prevAlerts,prevStrip,updTxt,CPV,CP,MES,compData,vComp,openDay,parseCSV,openImport,demoData,setMetEst,setMetDays,setFrMod,setFrEst};

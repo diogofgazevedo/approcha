@@ -297,3 +297,4 @@ nav .tabs a{position:relative}.nbadge{margin-left:auto;min-width:20px;height:20p
 .fichas{align-items:start}.fichas summary{cursor:pointer;list-style:none}.fichas summary::-webkit-details-marker{display:none}.fichas summary h3:after{content:'+';float:right;color:var(--mute)}.fichas details[open] summary h3:after{content:'−'}.fichas details[open] summary{margin-bottom:8px}.fichas p{font-size:14px}.fichas .tw{overflow-x:auto}
 body.login .app{grid-template-columns:minmax(0,1fr)}body.login nav,body.login #scrim{display:none}
 body.login .btn.p{background:var(--pear);color:#15221a;border-color:transparent}
+.k3{grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}.k3 .kpi{padding:10px 12px}@media(max-width:600px){.k3 .kpi .v{font-size:18px!important}}.k3 .kpi .s{font-size:12.5px}
