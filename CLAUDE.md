@@ -27,4 +27,4 @@
 - Tempo atual sempre; histórico WU/ERA5 e previsão às 6, 9, 12, 15, 18 e 21 h (Lisboa); alertas só de 1/3 a 31/8 (só nessa época se instala o Playwright).
 - `.github/workflows/dgav.yml`: catálogo DGAV no dia 1 de cada mês. `.github/workflows/testes.yml`: teste rápido a cada alteração do código.
 - Chaves nos segredos do repositório: `WU_KEY`, `EC_APP`, `EC_KEY`, `SUPABASE_URL`, `SUPABASE_SERVICE_KEY`, `SUPABASE_DONO`, `NTFY_TOPICO`. Nunca em ficheiros.
-- Durante a transição, a tarefa antiga do Claude continua a escrever só no artifact.
+- As tarefas agendadas do Claude (artifact antigo) foram desligadas a 14-12-2026; o artifact ficou como cópia sem atualizações.
