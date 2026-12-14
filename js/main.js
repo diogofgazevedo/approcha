@@ -40,9 +40,10 @@ const css=v=>{const e=document.createElement('span');e.style.color=`var(${v})`;d
 function route(){const r=(location.hash||'#painel').slice(1);return [...ROUTES.map(x=>x[0]),...MODS.map(m=>m.id),'definicoes','frio-detalhe','catalogo'].includes(r)?r:'painel'}
 function render(){
  if(document.querySelector('dialog[open]'))return; // não refazer com formulário aberto
+ document.body.classList.toggle('login',LOGIN);
+ if(LOGIN){$('#nav').classList.remove('open');$('#nav').innerHTML='';killCharts();$('#main').innerHTML=vLogin();ligarLogin();return}
  const r=route();try{ALN=treatAlerts().length}catch(e){ALN=0}$('#nav').classList.remove('open');$('#nav').innerHTML=navHtml(r==='frio-detalhe'?'frio':r);killCharts();
  const m=$('#main');
- if(LOGIN){m.innerHTML=vLogin();ligarLogin();return}
  if(r==='painel')m.innerHTML=vPainel();
  else if(r==='meteo')m.innerHTML=vMeteo();
  else if(r==='modelos')m.innerHTML=vModelos();
@@ -159,7 +160,7 @@ matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change',render);
 new MutationObserver(render).observe(document.documentElement,{attributes:true,attributeFilter:['data-theme']});
 /* ---------- entrada (Supabase) ---------- */
 let LOGIN=false,SUPA=false;
-const vLogin=()=>`<div class="card sec" style="max-width:420px;margin:40px auto"><h2>Entrar na AppRocha</h2>
+const vLogin=()=>`<div class="card sec" style="max-width:420px;margin:40px auto"><div style="display:flex;align-items:center;gap:12px;margin-bottom:14px">${LOGO}<h2 style="margin:0">Entrar na AppRocha</h2></div>
  <form id="fLogin" class="fg" style="grid-template-columns:1fr"><label for="lg_e">Email<input id="lg_e" type="email" name="email" autocomplete="username" required></label>
  <label for="lg_s">Palavra-passe<input id="lg_s" type="password" name="senha" autocomplete="current-password" required></label>
  <p class="note" id="lg_m" role="alert" style="margin:0"></p>
