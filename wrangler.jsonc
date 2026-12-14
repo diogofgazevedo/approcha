@@ -1,6 +1,7 @@
-// Cloudflare Workers (só ficheiros estáticos): o build corre "bash publicar.sh" e publica a pasta publica/.
+// Cloudflare Workers (só ficheiros estáticos): publica a raiz do repositório,
+// menos o que está em .assetsignore (sync/, docs/, testes/, configurações). Não precisa de comando de build.
 {
   "name": "approcha",
   "compatibility_date": "2025-06-01",
-  "assets": { "directory": "./publica" }
+  "assets": { "directory": "./" }
 }
