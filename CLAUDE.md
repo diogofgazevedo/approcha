@@ -4,9 +4,10 @@
 
 - `index.html` só tem o esqueleto; Chart.js vem do jsdelivr como script clássico; `js/main.js` é `type="module"`.
 - `css/estilo.css` · `js/util.js` (utilidades, catálogos, MODS) · `dados.js` (base de dados) · `modelos.js` (doenças, fenologia, calendário de risco) · `alertas.js` (alertas de tratamento) · `painel.js` · `meteo.js` (meteorologia, previsão, frio, comparar anos, importação) · `registos.js` · `tratamentos.js` (incl. catálogo DGAV/SIFITO) · `parcelas.js` (shapefiles, proj4, ortofotos, P3) · `graficos.js` (todos os `draw*` com Chart.js) · `main.js` (navegação, render, eventos, arranque).
+- `js/bd.js` + `js/config.js`: fora do Claude a app entra no Supabase (ecrã de entrada) e usa um adaptador com a mesma forma da base de dados dos artifacts (`collection().doc().set/delete`, `onSnapshot`), sobre a tabela `docs` (`docs/supabase_esquema.sql`). Dentro do Claude continua a usar `window.claude.use('db')`.
 - Variáveis de outro módulo não se atribuem diretamente: usar o setter exportado (`setCurMod`, `setMode`, …).
 - `sync/alertas.js` abre a app num endereço local fictício (módulos não carregam por `file://`).
-- Teste rápido depois de cada alteração: `node testes/rapido.js` (imprime `OK` ou os erros; `node testes/rapido.js sync/db 2026-05-15` testa alertas em época; sem rede para o jsdelivr, definir `CHART_JS` com uma cópia local de `chart.umd.js`).
+- Teste rápido depois de cada alteração: `node testes/rapido.js` (imprime `OK` ou os erros; `node testes/rapido.js sync/db 2026-05-15` testa alertas em época; `--supabase` testa o modo site com um Supabase falso (`testes/supabase_falso.js`); sem rede para o jsdelivr, definir `CHART_JS` com uma cópia local de `chart.umd.js`).
 
 ## Dados
 

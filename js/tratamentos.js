@@ -493,7 +493,7 @@ function libFromCat(c,alvo){
 function vCat(){
  loadCat();
  const head=`<div class="top"><div><h1>Catálogo DGAV · pereira</h1><p>Produtos fitofarmacêuticos com usos autorizados em pereira, segundo o SIFITO da DGAV${CAT?.meta?' · atualizado em '+fdate(CAT.meta.atualizado.slice(0,10))+' · '+CAT.meta.produtos+' produtos, '+CAT.meta.usos+' usos':''}</p></div><div class="row"><a class="btn" href="#produtos">A minha lista (${all('produtos').length})</a></div></div>`;
- if(!DB)return head+emptyBox('Catálogo indisponível neste modo','O catálogo vem da base de dados partilhada da aplicação. Abra a aplicação a partir do Claude para o consultar.');
+ if(!DB)return head+emptyBox('Catálogo indisponível neste modo','O catálogo vem da base de dados partilhada. Entre com a sua conta (ou abra a aplicação a partir do Claude) para o consultar.');
  if(!CAT)return head+`<div class="card"><p>A carregar o catálogo…</p></div>`;
  const ini={};CAT.list.forEach(c=>c.usos.forEach(u=>ini[u.i]=(ini[u.i]||0)+1));
  const fun=[...new Set(CAT.list.map(c=>c.func))].sort();

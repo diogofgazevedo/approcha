@@ -1,4 +1,5 @@
 import {$,COLS,MOD,MODS,esc,today} from './util.js';
+import {sessao,entrar,sair,abrirBD} from './bd.js';
 import {DB,S,all,cfg,del,expandMeteo,flt,loadLocal,mode,put,putMany,saveLocal,setDB,setMode} from './dados.js';
 import {FEN,P,rcBind,vModelos} from './modelos.js';
 import {treatAlerts} from './alertas.js';
@@ -41,6 +42,7 @@ function render(){
  if(document.querySelector('dialog[open]'))return; // não refazer com formulário aberto
  const r=route();try{ALN=treatAlerts().length}catch(e){ALN=0}$('#nav').classList.remove('open');$('#nav').innerHTML=navHtml(r==='frio-detalhe'?'frio':r);killCharts();
  const m=$('#main');
+ if(LOGIN){m.innerHTML=vLogin();ligarLogin();return}
  if(r==='painel')m.innerHTML=vPainel();
  else if(r==='meteo')m.innerHTML=vMeteo();
  else if(r==='modelos')m.innerHTML=vModelos();
@@ -75,9 +77,9 @@ function vDef(){
   <label for="c_fri">Início da contagem de frio (dia-mês)<input id="c_fri" name="frioIni" placeholder="15-10" value="${esc(c.frioIni||'15-10')}"></label>
   ${CHILL.map(m=>`<label for="c_n_${m.k}">Necessidade · ${m.t} (${m.u})<input id="c_n_${m.k}" type="number" step="any" name="nec_${m.k}" value="${esc(c['nec_'+m.k]||'')}" placeholder="${m.def} (referência)"></label>`).join('')}
  </div><button class="btn p">Guardar definições</button></form>
- <div class="card sec"><h2>Dados guardados</h2><p class="note" style="margin-bottom:10px">${DB?'Guardados na base de dados da aplicação: ficam disponíveis em qualquer dispositivo e para quem partilhar a aplicação com permissão de edição.':'A base de dados partilhada não está disponível nesta vista: os dados ficam apenas neste navegador.'}</p>
+ <div class="card sec"><h2>Dados guardados</h2><p class="note" style="margin-bottom:10px">${SUPA?'Guardados no Supabase: ficam disponíveis em qualquer dispositivo onde entre com a sua conta.':DB?'Guardados na base de dados da aplicação: ficam disponíveis em qualquer dispositivo e para quem partilhar a aplicação com permissão de edição.':'A base de dados partilhada não está disponível nesta vista: os dados ficam apenas neste navegador.'}</p>
   <div class="grid k4">${counts.map(([k,n])=>`<div class="kpi"><div class="l">${MOD[k]?.t||'Dias meteorológicos'}</div><div class="v" style="font-size:24px">${n}</div></div>`).join('')}</div>
-  <div class="row" style="margin-top:14px"><button class="btn" id="bBk">Exportar cópia de segurança (JSON)</button><button class="btn" id="bRs">Restaurar cópia</button>${all('meteo').some(d=>d.demo)?'<button class="btn x" id="bDemoX">Apagar dados meteorológicos de exemplo</button>':''}</div>
+  <div class="row" style="margin-top:14px"><button class="btn" id="bBk">Exportar cópia de segurança (JSON)</button><button class="btn" id="bRs">Restaurar cópia</button>${SUPA?'<button class="btn" id="bSair">Terminar sessão</button>':''}${all('meteo').some(d=>d.demo)?'<button class="btn x" id="bDemoX">Apagar dados meteorológicos de exemplo</button>':''}</div>
   <input type="file" id="rsF" accept=".json" hidden>
  </div>
  <div class="card sec"><h2>Como acrescentar novos módulos</h2><p>Use <a href="#ideias">Ideias e melhorias</a> para ir anotando o que falta. Cada módulo do caderno de campo é definido por uma lista de campos, por isso acrescentar um novo registo (por exemplo, stocks de fitofármacos, máquinas, análises de solo e foliares, mão-de-obra, custos) é rápido.</p></div>`;
@@ -86,6 +88,7 @@ function vDef(){
 /* ---------- exportação ---------- */
 async function saveFile(name,text,type){
  try{const d=await window.claude?.use?.('downloads');if(d){await d.save({filename:name,data:new Blob([text],{type})});return}}catch(e){if(e?.code!=='not_granted'){toast('Transferência cancelada');return}}
+ if(!window.claude){try{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([text],{type}));a.download=name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),5000);return}catch(e){}}
  try{await navigator.clipboard.writeText(text);toast('Copiado para a área de transferência')}catch(e){toast('Não foi possível exportar nesta vista')}
 }
 function csvOf(m){
@@ -128,6 +131,7 @@ function after(r){
   $('#cfgF').onsubmit=async e=>{e.preventDefault();const o={...cfg(),id:'geral'};for(const el of e.target.elements)if(el.name)o[el.name]=el.value;await put('config',o);toast('Definições guardadas')};
   $('#bBk').onclick=()=>saveFile('pomar-backup-'+today()+'.json',JSON.stringify(Object.fromEntries(COLS.map(c=>[c,all(c)]))),'application/json');
   $('#bRs').onclick=()=>$('#rsF').click();
+  $('#bSair')&&($('#bSair').onclick=()=>sair());
   $('#rsF').onchange=async e=>{const f=e.target.files[0];if(!f)return;try{const o=JSON.parse(await f.text());let n=0;for(const c of COLS){if(Array.isArray(o[c])){const recs=o[c].filter(x=>x&&typeof x==='object'&&x.id).map(x=>({...x}));n+=recs.length;await putMany(c,recs)}}toast(n+' registos restaurados')}catch(err){toast('Ficheiro inválido')}};
   $('#bDemoX')&&($('#bDemoX').onclick=async()=>{const ds_=all('meteo').filter(d=>d.demo);for(const d of ds_){S.meteo.delete(d.id);if(DB){try{await DB.collection('meteo').doc(d.id).delete()}catch(e){}}}if(!DB)saveLocal();render();toast(ds_.length+' dias de exemplo apagados')});
  }
@@ -147,13 +151,34 @@ $('#dlg').addEventListener('close',()=>setTimeout(render,0));
 let tT;function toast(msg,btn,fnc){$('#tmsg').textContent=msg;const b=$('#tbtn');b.textContent=btn||'';b.style.display=btn?'':'none';b.onclick=()=>{fnc&&fnc();$('#toast').style.display='none'};$('#toast').style.display='flex';clearTimeout(tT);tT=setTimeout(()=>$('#toast').style.display='none',btn?7000:3000)}
 matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change',render);
 new MutationObserver(render).observe(document.documentElement,{attributes:true,attributeFilter:['data-theme']});
+/* ---------- entrada (Supabase) ---------- */
+let LOGIN=false,SUPA=false;
+const vLogin=()=>`<div class="card sec" style="max-width:420px;margin:40px auto"><h2>Entrar na AppRocha</h2>
+ <form id="fLogin" class="fg" style="grid-template-columns:1fr"><label for="lg_e">Email<input id="lg_e" type="email" name="email" autocomplete="username" required></label>
+ <label for="lg_s">Palavra-passe<input id="lg_s" type="password" name="senha" autocomplete="current-password" required></label>
+ <p class="note" id="lg_m" role="alert" style="margin:0"></p>
+ <div class="row"><button class="btn p">Entrar</button><button class="btn" type="button" id="lg_l">Usar só neste navegador</button></div></form></div>`;
+function ligarLogin(){
+ $('#fLogin').onsubmit=async e=>{e.preventDefault();const f=new FormData(e.target),b=e.target.querySelector('.btn.p');b.disabled=true;$('#lg_m').textContent='A entrar…';
+  try{await entrar(f.get('email'),f.get('senha'));LOGIN=false;ligarSupabase()}catch(x){b.disabled=false;$('#lg_m').textContent=/invalid/i.test(x?.message||'')?'Email ou palavra-passe errados.':'Não foi possível entrar ('+(x?.message||'erro')+').'}};
+ $('#lg_l').onclick=()=>{LOGIN=false;setMode('neste navegador');render()};
+}
 /* ---------- arranque ---------- */
 lastR=route();flt.dir=MOD[lastR]&&!MOD[lastR].date?1:-1;
 loadLocal();setMode('neste navegador');render();
 (async()=>{
  let db=null;try{db=await window.claude?.use?.('db')}catch(e){}
- if(!db){setMode('neste navegador');render();return}
- setDB(db);setMode('a sincronizar…');for(const c of COLS)S[c]=new Map();render();
+ if(db)return ligarBD(db);
+ if(window.claude){setMode('neste navegador');render();return}
+ ligarSupabase();
+})();
+async function ligarSupabase(){
+ setMode('a ligar…');render();
+ if(!await sessao()){LOGIN=true;render();return}
+ ligarBD(abrirBD(),true);
+}
+function ligarBD(db,supa=false){
+ SUPA=supa;setDB(db);setMode('a sincronizar…');for(const c of COLS)S[c]=new Map();render();
  const got=new Set(),ok=new Set();let slow=false,rT=null;
  const upd=()=>{setMode(ok.size===COLS.length?'base de dados partilhada':got.size<COLS.length?`a carregar dados (${got.size} de ${COLS.length})…`+(slow?' · ligação lenta':''):slow?'ligação lenta · a mostrar os dados guardados':'a confirmar a ligação…');
   clearTimeout(rT);rT=setTimeout(render,got.size<COLS.length?120:0)};// junta várias chegadas seguidas num só desenho
@@ -163,7 +188,7 @@ loadLocal();setMode('neste navegador');render();
   return q.onSnapshot(snap=>{S[c]=c==='meteo'?expandMeteo(snap.docs):new Map(snap.docs.map(d=>[d.id,{...d.data(),id:d.id}]));got.add(c);if(!snap.metadata?.fromCache)ok.add(c);if(ok.size===COLS.length)clearTimeout(timer);upd()},
    err=>{got.add(c);clearTimeout(timer);setMode('erro de ligação ('+(err?.code||'?')+') · '+c);render()});
  });
-})();
+}
 // menu completo no telemóvel
 document.addEventListener('click',e=>{const nv=document.getElementById('nav');
  if(e.target.closest('#navmore')){const o=nv.classList.toggle('open');e.target.closest('#navmore').setAttribute('aria-expanded',o);if(o)document.getElementById('navfull').scrollTop=0;return}
