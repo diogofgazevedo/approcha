@@ -1,0 +1,537 @@
+import {$,ADJ_FIN,ADU_FIN,ALVOS,BBCH,MOD,addD,esc,fdate,fn,insAdj,num,pad,sum,today,year} from './util.js';
+import {DB,S,all,cfg,flt,put,stationOf} from './dados.js';
+import {setCurMod} from './registos.js';
+import {aOfT,aReal} from './parcelas.js';
+import {PV,prevAnalysis} from './meteo.js';
+import {emptyBox,pname,render,route,saveFile,toast} from './main.js';
+/* ---------- Tratamentos: caderno fitossanitário ---------- */
+const UNID=['L/ha','kg/ha','mL/ha','g/ha','mL/hL','g/hL','L/hL','kg/hL'];
+const JUST=['Modelo de risco','Aviso agrícola','Observação de campo / NEA','Preventivo','Calendário'];
+const TEST=['Realizado','Planeado'];
+const tf=flt; // filtros partilhados
+function TN(x){
+ const parcelas=Array.isArray(x.parcelas)&&x.parcelas.length?x.parcelas:(x.parcela?[x.parcela]:[]);
+ const produtos=Array.isArray(x.produtos)&&x.produtos.length?x.produtos:(x.produto?[{nome:x.produto,subst:x.substancia||'',dose:x.dose??'',un:'',is:x.is}]:[]);
+ return{...x,parcelas,produtos,estado:x.estado==='Planeado'?'Planeado':'Realizado'};
+}
+const tratAll=()=>all('tratamentos').map(TN);
+const prodLib=()=>all('produtos').sort((a,b)=>String(a.nome).localeCompare(String(b.nome),'pt'));
+const insLib=()=>all('insumos').sort((a,b)=>String(a.nome).localeCompare(String(b.nome),'pt'));
+const libOf=p=>p.tp?((p.pid&&S.insumos.get(p.pid))||insLib().find(l=>fold(l.nome)===fold(p.nome))||null):((p.pid&&S.produtos.get(p.pid))||prodLib().find(l=>String(l.nome).toLowerCase()===String(p.nome||'').toLowerCase())||null);
+const TPN={'':'Fitofármaco',fito:'Fitofármaco',adubo:'Adubo',adj:'Adjuvante'};
+const tpTag=p=>p.tp?` <span class="tag ${p.tp==='adj'?'t9':'t0'}" style="font-size:10px">${TPN[p.tp]}</span>`:'';
+const isFito=p=>!p.tp;
+const isEnd=x=>{const is=Math.max(0,...TN(x).produtos.map(p=>+p.is||0),+x.is||0);return is&&x.data?addD(x.data,is):''};
+const substs=s=>String(s||'').split(/[+;,/]| e /).map(v=>v.trim().toLowerCase()).filter(Boolean);
+function qtyOf(p,area,calda){
+ const d=num(p.dose),u=p.un||'';if(d==null||!area)return null;
+ if(u==='L/ha'||u==='kg/ha')return{v:d*area,u:u[0]==='L'?'L':'kg'};
+ if(u==='mL/ha'||u==='g/ha')return{v:d*area/1000,u:u[0]==='m'?'L':'kg'};
+ if(/\/hL$/.test(u)){if(!calda)return null;const hl=calda*area/100;const v=d*hl;return u[0]==='m'?{v:v/1000,u:'L'}:u[0]==='g'?{v:v/1000,u:'kg'}:{v,u:u[0]==='L'?'L':'kg'}}
+ return null;
+}
+const fdz=v=>typeof v==='number'?v.toLocaleString('pt-PT',{maximumFractionDigits:3}):(v??'');
+const fq_=q=>q?fn(q.v,q.v<10?2:1)+' '+q.u:'–';
+function custoOf(x){const t=TN(x);let c=0,ok=false;for(const p of t.produtos){const l=libOf(p),q=qtyOf(p,+t.area||0,+t.calda||0);if(l&&num(l.preco)!=null&&q){c+=q.v*num(l.preco);ok=true}}return ok?c:null}
+/* campanha: começa no dia a seguir à última colheita registada (Produções) ou a 1 de setembro; termina na colheita seguinte */
+function campStart(y){y=+y;const h=all('producoes').filter(x=>year(x.data)===String(y)&&x.data>=y+'-06-01').map(x=>x.data).sort().pop();return h?addD(h,1):y+'-09-01'}
+function campOf(d){if(!d)return null;const y=+year(d);return d>=campStart(y)?y:y-1}
+const campLbl=y=>y==null?'':`${y}/${String(y+1).slice(2)}`;
+const campNow=()=>campOf(today());
+function tratNums(){const by={},out={};for(const x of tratAll().sort((a,b)=>((a.data+(a.hora||''))+a.id<(b.data+(b.hora||''))+b.id?-1:1))){const c=campOf(x.data);by[c]=(by[c]||0)+1;out[x.id]=by[c]}return out}
+const tfCamp=()=>tf.camp==='all'?null:(tf.camp!=null&&tf.camp!==''?+tf.camp:campNow());
+function tratStats(camp){
+ const R=tratAll().filter(x=>x.estado==='Realizado'&&campOf(x.data)===+camp).sort((a,b)=>a.data<b.data?-1:1);
+ const prod={},sub={},grp={};
+ for(const x of R)for(const p of x.produtos){if(p.tp)continue;const l=libOf(p),k=prodKey(p);
+  (prod[k]=prod[k]||{nome:l?.nome||p.nome,max:maxOf(p),n:0,last:null}).n++;prod[k].last=x.data;
+  if(!p.tp)for(const s of substs(p.subst||l?.subst))(sub[s]=sub[s]||{n:0,g:l?.grupo||p.grupo||''}).n++}
+ // resistência: aplicações seguidas com o mesmo grupo (FRAC/IRAC) contra o mesmo inimigo
+ const byAlvo={};for(const x of R)(byAlvo[x.alvo||'—']=byAlvo[x.alvo||'—']||[]).push(x);
+ const res=[];for(const[al,xs]of Object.entries(byAlvo)){const run={};for(const x of xs){const gs=new Set(x.produtos.map(p=>String(libOf(p)?.grupo||p.grupo||'').trim()).filter(Boolean));
+  for(const g of Object.keys(run))if(!gs.has(g))run[g]=0;for(const g of gs){run[g]=(run[g]||0)+1;if(run[g]===3)res.push({alvo:al,g})}}}
+ return{R,prod,sub,res};
+}
+function parcIS(){
+ const out=[];for(const p of all('parcelas').sort((a,b)=>String(a.nome).localeCompare(String(b.nome),'pt'))){
+  const xs=tratAll().filter(x=>x.estado==='Realizado'&&x.parcelas.includes(p.id)&&x.data<=today()).sort((a,b)=>a.data<b.data?1:-1);
+  const fim=xs.map(isEnd).filter(Boolean).sort().pop()||'';out.push({p,ult:xs[0]||null,fim})}
+ return out;
+}
+function tratRows(){
+ let r=tratAll();
+ if(tf.q){const q=tf.q.toLowerCase();r=r.filter(x=>[x.alvo,x.notas,x.operador,...x.produtos.map(p=>p.nome+' '+(p.subst||'')),...x.parcelas.map(pname)].join(' ').toLowerCase().includes(q))}
+ if(tf.parcela)r=r.filter(x=>x.parcelas.includes(tf.parcela));
+ const cp=tfCamp();if(cp!=null)r=r.filter(x=>campOf(x.data)===cp);
+ if(tf.estado)r=r.filter(x=>x.estado===tf.estado);
+ return r.sort((a,b)=>((a.data+(a.hora||''))+a.id<(b.data+(b.hora||''))+b.id?-1:1)*(tf.tdir||1));
+}
+function vTrat(){
+ setCurMod(MOD.tratamentos);const ORD=prodOrd(),cN=tfCamp()??campNow(),ano=campLbl(cN),st=tratStats(cN),r=tratRows(),T=tratAll(),NUMS=tratNums();
+ const camps=[...new Set([...T.map(x=>campOf(x.data)),campNow()])].filter(v=>v!=null).sort((a,b)=>b-a);
+ const plan=T.filter(x=>x.estado==='Planeado').sort((a,b)=>a.data<b.data?-1:1);
+ const pis=parcIS(),ativos=pis.filter(x=>x.fim&&x.fim>=today());
+ const custo=sum(st.R.map(custoOf).filter(v=>v!=null));
+ const alertas=[...Object.values(st.prod).filter(p=>p.max&&p.n>=p.max).map(p=>[p.n>p.max?2:1,`${p.nome}: ${p.n} de ${p.max} aplicações permitidas na campanha ${ano}`+(p.n>p.max?' — limite ultrapassado':' — limite atingido')]),
+  ...st.res.map(x=>[1,`${x.alvo.split(' (')[0]}: 3 tratamentos seguidos com o grupo ${x.g} — rode o modo de ação`])];
+ const kp=[['Realizados na campanha '+ano,st.R.length],['Planeados',plan.length],['Custo em produtos',custo?fn(custo,0)+' €':'–'],['Parcelas em IS',ativos.length?ativos.length+' de '+pis.length:'Nenhuma']];
+ return `<div class="top"><div><h1>Tratamentos</h1><p>Caderno de campo fitossanitário: misturas, calda, intervalos de segurança e limites de aplicação</p></div>
+ </div>
+ <button class="btn p bignew" data-new="tratamentos">+ Novo tratamento</button>
+ <div class="row" style="margin-bottom:16px"><a class="btn sm" href="#produtos">Fitofármacos (${all('produtos').length})</a><a class="btn sm" href="#insumos">Adubos e adjuvantes (${all('insumos').length})</a><button class="btn sm" id="bCad">Caderno para imprimir</button><button class="btn sm" id="bCsv">Exportar CSV</button></div>
+ <div class="card" style="margin-bottom:16px">
+  <h2 style="margin-bottom:4px">Tratamentos da campanha ${tfCamp()!=null?campLbl(tfCamp()):'(todas)'}</h2><p class="note" style="margin:0 0 10px">Numerados por campanha: o n.º 1 é o primeiro depois da colheita${tfCamp()!=null?' (campanha de '+fdate(campStart(tfCamp()))+' até à colheita de '+(tfCamp()+1)+')':''}. A data da colheita vem de Produções; sem registo conta a partir de 1 de setembro.</p>
+  <div class="row" style="margin-bottom:10px"><input id="fq" type="search" placeholder="Pesquisar produto, inimigo, parcela…" value="${esc(tf.q)}" style="flex:2 1 200px">
+  <select id="fp" style="flex:1 1 150px"><option value="">Todas as parcelas</option>${all('parcelas').map(p=>`<option value="${esc(p.id)}" ${p.id===tf.parcela?'selected':''}>${esc(p.nome)}</option>`).join('')}</select>
+  <select id="fcamp" style="flex:1 1 140px"><option value="all" ${tf.camp==='all'?'selected':''}>Todas as campanhas</option>${camps.map(a=>`<option value="${a}" ${a===tfCamp()?'selected':''}>Campanha ${campLbl(a)}</option>`).join('')}</select>
+  <select id="fe" style="flex:1 1 120px"><option value="">Realizados e planeados</option>${TEST.map(a=>`<option ${a===tf.estado?'selected':''}>${a}</option>`).join('')}</select></div>
+  ${r.length?`<div class="scroll"><table class="stack"><thead><tr><th>N.º</th><th>Data</th><th>Parcelas</th><th>Inimigo / finalidade</th><th>Produtos e dose</th><th>Calda</th><th>Fim do IS</th><th></th></tr></thead><tbody>${r.map(x=>{const fim=isEnd(x);return `<tr>
+   <td><b class="tnum">${NUMS[x.id]}</b></td>
+   <td>${fdate(x.data)}${x.hora?' '+esc(x.hora):''}${x.estado==='Planeado'?' <span class="tag t1">Planeado</span>':''}</td>
+   <td>${esc(x.parcelas.map(pname).join(', '))}${x.area?'<br><span class="note" style="margin:0">'+fn(x.area,2)+' ha</span>':''}</td>
+   <td>${esc((x.alvo||'').split(' (')[0])}${x.estadoFen?'<br><span class="note" style="margin:0">'+esc(x.estadoFen.split(' (')[0])+'</span>':''}</td>
+   <td>${x.produtos.map(p=>`<b>${esc(p.nome)}</b>${tpTag(p)} ${esc(fdz(p.dose))} ${esc(p.un||'')}${!p.tp&&ORD[x.id+'|'+prodKey(p)]?(()=>{const o=ORD[x.id+'|'+prodKey(p)],mx=maxOf(p);return ` <span class="tag ${mx&&o>mx?'t2':'t9'}" title="Aplicação deste produto na campanha">${o}.ª${mx?' de '+mx:''}</span>`})():''}${p.ini?'<br><span class="note" style="margin:0">'+esc(p.ini)+'</span>':''}`).join('<br>')}</td>
+   <td>${x.calda?fn(x.calda,0)+' L/ha':''}</td>
+   <td>${fim?`<span class="tag ${fim>=today()&&x.estado==='Realizado'?'t2':'t0'}">${fim>=today()?'até ':''}${fdate(fim)}</span>`:''}</td>
+   <td style="white-space:nowrap"><button class="btn sm" data-edit="${esc(x.id)}">Editar</button> <button class="btn sm" data-copy="${esc(x.id)}">Repetir</button> <button class="btn sm x" data-del="${esc(x.id)}">Apagar</button></td></tr>`}).join('')}</tbody></table></div>`
+  :`<div class="empty"><h3>${T.length?'Nenhum resultado com estes filtros':'Ainda não há tratamentos'}</h3><p>${T.length?'Altere a pesquisa ou os filtros.':'Comece por registar os produtos que usa em «Produtos» e depois clique em «+ Novo tratamento».'}</p></div>`}
+
+ <h2 class="sec-h">Estatísticas da campanha ${ano}</h2>
+ <div class="grid k4" style="margin-bottom:16px">${kp.map(([l,v])=>`<div class="card kpi"><div class="l">${l}</div><div class="v">${esc(v)}</div></div>`).join('')}</div>
+ ${alertas.length?`<div class="card" style="margin-bottom:16px;border-color:var(--amber)"><h2>Avisos</h2>${alertas.map(([n,t])=>`<p style="margin:8px 0"><span class="tag t${n}">${n>1?'Atenção':'Aviso'}</span> ${esc(t)}</p>`).join('')}</div>`:''}
+ <div class="grid c2e" style="margin-bottom:16px">
+  <div class="card"><h2>Intervalo de segurança por parcela</h2><p class="note">Data a partir da qual se pode colher, pelo último tratamento realizado.</p>
+   ${pis.length?`<div class="steps" style="margin-top:10px">${pis.map(x=>`<div class="step"><span><b>${esc(x.p.nome)}</b><br><span class="note" style="margin:0">${x.ult?fdate(x.ult.data)+' · '+esc(x.ult.produtos.map(p=>p.nome).join(' + ')):'Sem tratamentos'}</span></span>${x.fim&&x.fim>=today()?`<span class="tag t2">IS até ${fdate(x.fim)}</span>`:`<span class="tag t0">Pode colher</span>`}</div>`).join('')}</div>`:'<p class="note">Registe as parcelas para ver o IS de cada uma.</p>'}</div>
+  <div class="card"><h2>Próximos tratamentos</h2>
+   ${plan.length?`<div class="steps" style="margin-top:10px">${plan.slice(0,6).map(x=>`<div class="step" data-edit="${esc(x.id)}" style="cursor:pointer"><span><b>${fdate(x.data)}${x.hora?' · '+esc(x.hora):''}</b> · ${esc((x.alvo||'').split(' (')[0])}<br><span class="note" style="margin:0">${esc(x.produtos.map(p=>p.nome).join(' + ')||'—')} · ${esc(x.parcelas.map(pname).join(', ')||'—')}</span></span>${janTag(x.data)}</div>`).join('')}</div>`:'<p class="note">Sem tratamentos planeados. Ao criar um tratamento escolha «Planeado» para o ver aqui com a janela meteorológica prevista.</p>'}</div>
+ </div>
+ <div class="card" style="margin-bottom:16px"><h2>Aplicações por produto na campanha ${ano}</h2>
+  ${Object.keys(st.prod).length?`<div class="scroll"><table class="stack"><thead><tr><th>Produto</th><th>Feitas</th><th>Máximo por ano (DGAV)</th><th>Ainda pode fazer</th><th>Última</th></tr></thead><tbody>${Object.values(st.prod).sort((a,b)=>b.n-a.n).map(p=>`<tr><td>${esc(p.nome)}</td><td>${p.n}</td><td>${p.max?p.max:'<span class="note" style="margin:0">sem limite indicado</span>'}</td><td>${p.max?`<span class="tag ${p.n>p.max?'t2':p.n===p.max?'t1':'t0'}">${p.n>=p.max?(p.n>p.max?'limite ultrapassado':'nenhuma'):p.max-p.n}</span>`:'–'}</td><td>${fdate(p.last)}</td></tr>`).join('')}</tbody></table></div>
+  <p class="note">Substâncias ativas: ${Object.entries(st.sub).sort((a,b)=>b[1].n-a[1].n).map(([s,v])=>esc(s)+' ('+v.n+(v.g?' · '+esc(v.g):'')+')').join(' · ')||'–'}</p>`:'<p class="note">Ainda sem tratamentos realizados neste ano.</p>'}</div>
+ `;
+}
+function janTag(d){const p=PV();if(!p)return '';const k=p.d.time.indexOf(d);if(k<0)return '';const D=prevAnalysis(p)[k];const b=D.blocos.filter(b=>b[1]-b[0]>=1);
+ return b.length?`<span class="tag t0" title="Janela prevista">${b.map(b=>pad(b[0])+'–'+pad(b[1]+1)+' h').join(', ')}</span>`:`<span class="tag t1">Sem janela prevista</span>`}
+function meteoAt(d,hora){
+ const hh=+(String(hora||'10').slice(0,2))||0,est=stationOf();
+ if(est){const day=S.meteo.get(est.id+'_'+d);const x=day?.h?.[hh];if(x&&x.t!=null)return{t:x.t,hr:x.hr,v:x.v,src:'estação '+est.id}}
+ const p=PV();if(p){const i=p.h.time.indexOf(`${d}T${pad(hh)}:00`);if(i>=0)return{t:p.h.t[i],hr:p.h.hr[i],v:p.h.w[i],src:'previsão'}}
+ return null;
+}
+const catByName=(nm,sid)=>{if(!CAT)return null;return (sid&&CAT.by.get(sid))||CAT.byName.get(String(nm||'').trim().toLowerCase())||(()=>{const l=prodLib().find(x=>String(x.nome).toLowerCase()===String(nm||'').trim().toLowerCase());return l?.sid?CAT.by.get(l.sid):null})()};
+const prodKey=p=>{const l=libOf(p);return l?.id||(p.sid?'c:'+p.sid:String(p.nome||'').toLowerCase())};
+function maxOf(p){if(p.tp)return null;const l=libOf(p);if(num(l?.maxap))return num(l.maxap);const c=catByName(p.nome,p.sid);if(!c)return null;const us=c.usos.filter(u=>!p.ini||u.i===p.ini).map(nOfU).filter(v=>v!=null);return us.length?Math.min(...us):null}
+const splitSA=s=>String(s||'').split(/\s*\+\s*/).map(x=>x.trim()).filter(Boolean);
+function subsList(){if(!CAT)return[];if(CAT.subs)return CAT.subs;const m=new Map();for(const c of CAT.list)for(const x of splitSA(c.subst)){const k=x.toLowerCase();const o=m.get(k)||{s:x,n:0};o.n++;m.set(k,o)}
+ return CAT.subs=[...m.values()].sort((a,b)=>a.s.localeCompare(b.s,'pt'))}
+const prodsOfSA=sa=>CAT?CAT.list.filter(c=>splitSA(c.subst).some(x=>x.toLowerCase()===String(sa).toLowerCase())).sort((a,b)=>(splitSA(a.subst).length-splitSA(b.subst).length)||a.nome.localeCompare(b.nome,'pt')):[];
+const fold=s=>String(s||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/\s+/g,' ').trim();
+function prodSearch(q,alvo){
+ q=fold(q);const out=[],seen=new Set();
+ if(!q){const A=alvo&&alvo!=='Outro'?alvo:null;
+  for(const l of prodLib())if(!A||!l.sid||CAT?.by.get(l.sid)?.usos.some(u=>alvoMatch(A,u.i)))out.push({k:'lib:'+l.id,nome:l.nome,sub:l.subst||'',info:'A minha lista',v:0}),seen.add(fold(l.nome));
+  if(A&&CAT)for(const c of CAT.list){if(seen.has(fold(c.nome)))continue;const us=c.usos.filter(u=>alvoMatch(A,u.i,c.func));if(!us.length)continue;
+   const is=us.map(isOfU).filter(v=>v!=null);out.push({k:'cat:'+c.id,nome:c.nome,sub:c.subst,info:c.func+(is.length?' · IS '+Math.min(...is)+(Math.min(...is)===1?' dia':' dias'):''),v:1})}
+  return out.sort((a,b)=>a.v-b.v||a.nome.localeCompare(b.nome,'pt'))}
+ const sc=(nome,sub)=>{const n=fold(nome),s_=fold(sub);if(n===q)return 0;if(n.startsWith(q))return 1;if(n.split(/[^a-z0-9]+/).some(w=>w.startsWith(q)))return 2;if(n.includes(q))return 3;if(s_.includes(q))return 4;return 9};
+ for(const l of prodLib()){const v=sc(l.nome,l.subst);if(v<9){out.push({k:'lib:'+l.id,nome:l.nome,sub:l.subst||'',info:'A minha lista',v:v-0.5});seen.add(fold(l.nome))}}
+ if(CAT)for(const c of CAT.list){if(seen.has(fold(c.nome)))continue;const v=sc(c.nome,c.subst);if(v>=9)continue;
+  const ok=alvo&&alvo!=='Outro'?c.usos.some(u=>alvoMatch(alvo,u.i,c.func)):null;
+  out.push({k:'cat:'+c.id,nome:c.nome,sub:c.subst,info:c.func+' · '+[...new Set(c.usos.map(u=>u.i))].slice(0,3).join(', ')+(new Set(c.usos.map(u=>u.i)).size>3?'…':''),v:v+(ok===false?5:0),off:ok===false})}
+ return out.sort((a,b)=>a.v-b.v||a.nome.localeCompare(b.nome,'pt')).slice(0,40);
+}
+function prodOpts(){const lib=prodLib(),seen=new Set(lib.map(l=>String(l.nome).toLowerCase()));
+ return lib.map(l=>`<option value="${esc(l.nome)}">A minha lista${l.subst?' · '+esc(l.subst):''}</option>`).join('')+(CAT?CAT.list.filter(c=>!seen.has(c.nome.toLowerCase())).map(c=>`<option value="${esc(c.nome)}">${esc(c.subst)} · ${esc(c.func)}</option>`).join(''):'')}
+/* lista com pesquisa: transforma um <select> numa caixa onde se pode escrever, mantendo o select escondido */
+function cbSync(sel){const i=sel._cb;if(!i||document.activeElement===i)return;const o=sel.selectedOptions[0];i.value=o&&o.value?o.text:'';i.placeholder=(sel.options[0]&&!sel.options[0].value?sel.options[0].text:'Escrever para procurar…').replace(/^—\s*|\s*—$/g,'');i.disabled=sel.options.length<=1&&!sel.options[0]?.value}
+function combo(sel){if(sel._cb)return cbSync(sel);
+ const i=document.createElement('input');i.className='cbi';i.type='text';i.autocomplete='off';i.setAttribute('role','combobox');i.setAttribute('aria-expanded','false');
+ const L=document.createElement('div');L.className='cbl';L.setAttribute('role','listbox');L.hidden=true;sel.hidden=true;sel.after(i,L);sel._cb=i;
+ let it=[],hi=-1;
+ const show=()=>{const q=fold(i.value).trim(),cur=sel.selectedOptions[0];const all_=q&&!(cur&&cur.value&&fold(cur.text)===q);const ws=q.split(/\s+/).filter(Boolean);
+  it=[...sel.options].filter(o=>o.value&&(!all_||ws.every(w=>fold(o.text).includes(w))));hi=it.length?0:-1;
+  L.innerHTML=it.length?it.slice(0,1000).map((o,k)=>`<div class="cbo${k===hi?' on':''}${o.value===sel.value?' sel':''}" data-n="${k}" role="option">${esc(o.text)}</div>`).join(''):'<div class="cbn">Nada encontrado</div>';L.hidden=false;i.setAttribute('aria-expanded','true')};
+ const hide=()=>{L.hidden=true;i.setAttribute('aria-expanded','false')};
+ const pick=o=>{if(!o)return;sel.value=o.value;i.value=o.text;hide();sel.dispatchEvent(new Event('change',{bubbles:true}))};
+ const mv=d=>{if(!it.length)return;hi=(hi+d+it.length)%it.length;L.querySelectorAll('.cbo').forEach((e,k)=>e.classList.toggle('on',k===hi));L.querySelector('.cbo.on')?.scrollIntoView({block:'nearest'})};
+ i.addEventListener('focus',()=>{i.select();show();if(innerWidth<700)setTimeout(()=>i.scrollIntoView({block:'start',behavior:'smooth'}),60)});i.addEventListener('click',show);i.addEventListener('input',show);
+ i.addEventListener('keydown',e=>{if(e.key==='ArrowDown'){e.preventDefault();L.hidden?show():mv(1)}else if(e.key==='ArrowUp'){e.preventDefault();mv(-1)}
+  else if(e.key==='Enter'){e.preventDefault();if(!L.hidden)pick(it[hi])}else if(e.key==='Escape'&&!L.hidden){e.preventDefault();e.stopPropagation();hide();cbSync(sel)}});
+ L.addEventListener('mousedown',e=>{e.preventDefault();const d=e.target.closest('.cbo');if(d)pick(it[+d.dataset.n])});
+ i.addEventListener('blur',()=>{setTimeout(()=>{hide();const q=fold(i.value).trim();if(q&&it.length===1&&fold(it[0].text)!==fold(sel.selectedOptions[0]?.text||''))pick(it[0]);else{const t=i.value;i.value='';cbSync(sel);if(!t)i.value=sel.value?sel.selectedOptions[0].text:''}},120)});
+ cbSync(sel)}
+const cbAll=root=>root.querySelectorAll('select[data-k=sa],select[data-k=prod],select[data-k=ini]').forEach(combo);
+function pinfo(p){if(!p.nome)return '';
+ if(p.tp){const l=libOf(p);return l?`<span class="note">${esc(l.cat||'')}${l.comp?' · '+esc(l.comp):''}${l.fab?' · '+esc(l.fab):''}${l.notas?' · '+esc(l.notas):''}</span>`:`<span class="note">Novo ${p.tp==='adj'?'adjuvante':'adubo'}: ao guardar fica na lista «Adubos e adjuvantes» para a próxima vez.</span>`}
+ const c=catByName(p.nome,p.sid);
+ if(!c)return CAT?'<span class="note">Produto fora do catálogo DGAV de pereira — preencha a dose e o IS do rótulo.</span>':'';
+ const u=c.usos.find(u=>u.i===p.ini);
+ if(!u)return `<span class="note">${esc(c.subst)}${c.teor?' · '+esc(c.teor):''} · ${esc(c.apv)} — escolha a doença ou praga (${new Set(c.usos.map(u=>u.i)).size} autorizadas em pereira).</span>`;
+ return `<div class="pi"><span class="tag t0">DGAV</span> <b>${esc(u.i)}</b>: ${[u.dose&&'dose '+esc(u.dose),u.conc&&'concentração '+esc(u.conc),u.vol&&'calda '+esc(u.vol),].filter(Boolean).join(' · ')}${nOfU(u)!=null?`<br><span class="tag t1">Máx. ${nTxt(nOfU(u))}</span>${intOfU(u)?' <span class="note" style="margin:0">intervalo entre aplicações: '+intOfU(u)+'</span>':''}`:''} · <b>IS ${isOfU(u)!=null?isOfU(u)+(isOfU(u)===1?' dia':' dias'):'—'}</b>${u.lu?' · <b>uso autorizado até '+fdate(u.lu)+'</b>':''}
+  ${u.ep||u.cond?`<details><summary>Época e condições de utilização</summary><p class="note" style="margin:4px 0 0">${esc(u.ep||'')}${u.cond?'<br>'+esc(u.cond):''}</p></details>`:''}</div>`}
+function openTrat(rec={},copy=false){
+ rec=rec.id||rec.produto||rec.produtos?TN(rec):{estado:'Realizado',parcelas:[],produtos:[{}]};
+ if(copy){rec={...rec,produtos:rec.produtos.map(p=>({...p}))};delete rec.id;rec.data=today();rec.estado='Planeado';delete rec.meteo}
+ let P_=rec.produtos.length?rec.produtos.map(p=>({...p})):[{}];
+ const lib=prodLib(),parc=all('parcelas'),c=cfg();
+ const sel=(n,o,v,req)=>`<select name="${n}" id="t_${n}" ${req?'required':''}>${req?'':'<option value=""></option>'}${o.map(x=>`<option ${x===v?'selected':''}>${esc(x)}</option>`).join('')}</select>`;
+ const iniOpts=(p)=>{const c=catByName(p.nome,p.sid);if(!c)return p.ini?`<option selected>${esc(p.ini)}</option>`:'<option value="">— escolha primeiro o produto —</option>';
+  const U=[...new Set(c.usos.map(u=>u.i))];return (U.length>1||!p.ini?`<option value="">— escolher (${U.length}) —</option>`:'')+U.map(x=>{const n=maxIni(c,x);return `<option value="${esc(x)}" ${x===p.ini?'selected':''}>${esc(x)}${n!=null?' · máx. '+n+'/campanha':''}</option>`}).join('')};
+ const saOf=p=>{if(p.sa)return p.sa;const c=catByName(p.nome,p.sid);if(c)return splitSA(c.subst)[0]||'';return p.nome?'__outro':''};
+ const saOpts=v=>`<option value="">— escolher substância ativa —</option>${subsList().map(x=>`<option value="${esc(x.s)}" ${x.s===v?'selected':''}>${esc(x.s)} (${x.n})</option>`).join('')}<option value="__outro" ${v==='__outro'?'selected':''}>Outra / produto fora do catálogo</option>`;
+ const prodOptsSA=(sa,cur)=>{if(!sa){const L=CAT?[...CAT.list].sort((a,b)=>a.nome.localeCompare(b.nome,'pt')):[];return L.length?`<option value="">— escrever o nome comercial (${L.length}) —</option>`+L.map(c=>`<option value="${esc(c.id)}" ${c.id===cur?'selected':''}>${esc(c.nome)} — ${esc(c.subst)}</option>`).join(''):'<option value="">— a carregar o catálogo… —</option>'}if(sa==='__outro')return '<option value="__outro" selected>Escrever o nome…</option>';
+  const ps=prodsOfSA(sa);return `<option value="">— escolher produto (${ps.length}) —</option>`+ps.map(c=>`<option value="${esc(c.id)}" ${c.id===cur?'selected':''}>${esc(c.nome)}${fold(c.subst)!==fold(sa)?' — '+esc(c.subst):''}</option>`).join('')};
+ const insOpts=(tp,cur)=>{const L=insLib().filter(l=>tp==='adj'?insAdj(l.cat):!insAdj(l.cat));return `<option value="">— escolher ${tp==='adj'?'adjuvante':'adubo'} (${L.length}) —</option>`+L.map(l=>`<option value="${esc(l.id)}" ${l.id===cur?'selected':''}>${esc(l.nome)}${l.comp?' — '+esc(l.comp):''}</option>`).join('')+`<option value="__novo" ${cur==='__novo'?'selected':''}>+ Novo (escrever o nome)</option>`};
+ const unSel=u=>`<select data-k="un" aria-label="Unidade"><option value=""></option>${UNID.map(x=>`<option ${x===u?'selected':''}>${x}</option>`).join('')}</select>`;
+ const rmB=i=>`<button type="button" class="btn sm x rmx" data-rm="${i}" aria-label="Remover produto ${i+1}" title="Remover" ${P_.length<2?'disabled':''}>✕</button>`;
+ const irow=(p,i)=>{const l=libOf(p),cur=l?.id||(p.nome?'__novo':''),F_=p.tp==='adj'?ADJ_FIN:ADU_FIN;return `<div class="prow ins" data-i="${i}">
+  <label class="pl2"><span class="lt">${p.tp==='adj'?'Adjuvante':'Adubo'}</span><select data-k="lib">${insOpts(p.tp,cur)}</select><input data-k="nome" placeholder="Nome comercial" value="${esc(p.nome||'')}" ${cur==='__novo'?'':'hidden'} style="margin-top:6px"></label>
+  <label>Para quê<select data-k="ini"><option value="">—</option>${F_.map(a=>`<option ${a===p.ini?'selected':''}>${esc(a)}</option>`).join('')}</select></label>
+  <label>Dose<span class="du"><input data-k="dose" inputmode="decimal" value="${esc(p.dose??'')}">${unSel(p.un)}</span></label>
+  <span></span>${rmB(i)}
+  <input type="hidden" data-k="is" value=""><input type="hidden" data-k="pid" value="${esc(l?.id||'')}"><input type="hidden" data-k="comp" value="${esc(l?.comp||p.comp||'')}"><input type="hidden" data-k="tp" value="${p.tp}">
+  <div class="pinfo" data-info="${i}">${pinfo(p)}</div></div>`};
+ const prow=(p,i)=>{if(p.tp)return irow(p,i);const sa=saOf(p),c=catByName(p.nome,p.sid);return `<div class="prow" data-i="${i}">
+  <label><span class="lt">Fitofármaco</span> Substância ativa<select data-k="sa">${saOpts(sa)}</select></label>
+  <label>Produto<select data-k="prod">${prodOptsSA(sa,c?.id)}</select><input data-k="nome" placeholder="Nome do produto" value="${esc(p.nome||'')}" ${sa==='__outro'?'':'hidden'} style="margin-top:6px"></label>
+  <label>Contra<select data-k="ini">${sa==='__outro'?`<option value="">—</option>${ALVOS.map(a=>`<option ${a===p.ini?'selected':''}>${esc(a)}</option>`).join('')}`:iniOpts(p)}</select></label>
+  <label>Dose<span class="du"><input data-k="dose" inputmode="decimal" value="${esc(p.dose??'')}">${unSel(p.un)}</span></label>
+  <label>IS<span class="du"><input data-k="is" type="number" min="0" step="1" value="${esc(p.is??'')}" aria-label="Intervalo de segurança em dias"><i>dias</i></span></label>
+  ${rmB(i)}
+  <input type="hidden" data-k="pid" value="${esc(p.pid||'')}"><input type="hidden" data-k="sid" value="${esc(c?.id||p.sid||'')}"><input type="hidden" data-k="subst" value="${esc(p.subst||'')}">
+  <div class="pinfo" data-info="${i}">${pinfo(p)}</div></div>`};
+ const m=rec.meteo||{};
+ const plan0=rec.estado==='Planeado';
+ $('#frm').innerHTML=`<div class="row" style="justify-content:space-between"><h2>${rec.id?'Editar':'Novo'} tratamento</h2><button type="button" class="btn sm" id="fx">Fechar</button></div>
+ <div class="tq"><label>Quando?<input type="date" name="data" value="${esc(rec.data||today())}" required></label>
+  <label class="chip" style="align-self:end"><input type="checkbox" name="plan" ${plan0?'checked':''}>Ainda por fazer (planeado)</label></div>
+ <div class="tq1"><div class="tl">Onde? <span class="note" id="tarea" style="margin:0"></span></div>${parc.length?`<div class="chips">${parc.map(p=>`<label class="chip"><input type="checkbox" name="parc" value="${esc(p.id)}" ${rec.parcelas.includes(p.id)?'checked':''}>${esc(p.nome)}</label>`).join('')}</div>`:'<p class="note">Registe primeiro as parcelas.</p>'}</div>
+ <input type="hidden" name="alvo" value="${esc(rec.alvo||'')}">
+ <div class="tq1"><div class="tl">O que leva a calda? <span class="tag t9" id="pcount">${P_.length}</span></div><div id="prows">${P_.map(prow).join('')}</div>
+  <div class="row" style="margin-top:10px"><button type="button" class="btn sm" id="padd">+ Fitofármaco</button><button type="button" class="btn sm" data-addtp="adubo">+ Adubo</button><button type="button" class="btn sm" data-addtp="adj">+ Adjuvante</button></div></div>
+ <div class="calc" id="tcalc"></div>
+ <details class="tmore" id="tmore"><summary>Mais detalhes <span class="note" style="margin:0">— calda, aplicador, tempo, notas · já vêm preenchidos</span></summary>
+ <div class="fg">
+  <label>Volume de calda (L/ha)<input name="calda" inputmode="decimal" value="${esc(rec.calda??c.caldaDef??1000)}"></label>
+  <label>Área tratada (ha)<input name="area" inputmode="decimal" value="${esc(rec.area??'')}"></label>
+  <label>Capacidade do pulverizador (L)<input name="cap" inputmode="decimal" value="${esc(rec.cap??c.pulvCap??'')}"></label>
+  <label>Hora<input type="time" name="hora" value="${esc(rec.hora||'')}"></label>
+  <label>Estado fenológico${sel('estadoFen',BBCH,rec.estadoFen||rec.estado_fen||'')}</label>
+  <label>Porquê${sel('just',JUST,rec.just||'')}</label>
+  <label>Aplicador<input name="operador" value="${esc(rec.operador||c.operador||'')}"></label>
+  <label>N.º de habilitação<input name="habil" value="${esc(rec.habil||c.habil||'')}"></label>
+  <label>Equipamento<input name="equip" value="${esc(rec.equip||rec.condicoes||c.equip||'')}"></label>
+  <label>Temperatura (°C)<input name="mt" inputmode="decimal" value="${esc(m.t??'')}"></label>
+  <label>Humidade (%)<input name="mhr" inputmode="decimal" value="${esc(m.hr??'')}"></label>
+  <label>Vento (km/h)<input name="mv" inputmode="decimal" value="${esc(m.v??'')}"></label></div>
+  <div class="row"><button type="button" class="btn sm" id="tmet">Preencher tempo com a estação</button><span class="note" id="tmetn" style="margin:0"></span></div>
+  <label class="w" style="margin-top:10px;display:block">Notas<textarea name="notas">${esc(rec.notas||'')}</textarea></label></details>
+ <div class="row" style="justify-content:flex-end;margin-top:14px"><button type="button" class="btn" id="fc">Cancelar</button><button class="btn p" id="fs" value="ok">Guardar</button></div>`;
+ const F=$('#frm'),E=F.elements;
+ const readP=()=>{P_=[...F.querySelectorAll('.prow')].map(r=>{const o={};r.querySelectorAll('[data-k]').forEach(e=>o[e.dataset.k]=e.value.trim());return o})};
+ const parcSel=()=>[...F.querySelectorAll('input[name=parc]:checked')].map(e=>e.value);
+ const calc=()=>{readP();const area=num(E.area.value)||0,calda=num(E.calda.value)||0,cap=num(E.cap.value)||0;
+  const tot=area&&calda?area*calda:null,dep=tot&&cap?Math.ceil(tot/cap-1e-9):null;
+  const isMax=Math.max(0,...P_.map(p=>+p.is||0)),dt_=E.data.value;
+  const w=[];const mv=num(E.mv.value);if(mv!=null&&mv>=19)w.push('Vento forte para pulverizar ('+fn(mv,0)+' km/h)');
+  const ano=campLbl(campOf(dt_)),st=tratStats(campOf(dt_));for(const p of P_){const mx=maxOf(p);if(!mx||!p.nome)continue;const k=prodKey(p),n=(st.prod[k]?.n||0)+(rec.id&&rec.estado==='Realizado'&&rec.produtos.some(q=>prodKey(q)===k)?0:1);if(n>mx)w.push(`${p.nome}: seria a ${n}.ª aplicação em ${ano} (máximo ${mx})`)}
+  for(const p of P_){const k=catCheck(p,E.alvo.value);if(k&&k.n)w.push(k.t)}
+  cbAll(F);P_.forEach((p,i)=>{const el=F.querySelector(`[data-info="${i}"]`);if(!el)return;let h=pinfo(p);
+   if(!p.tp&&p.nome){const mx=maxOf(p),k=prodKey(p),feitas=(st.prod[k]?.n||0)-(rec.id&&rec.estado==='Realizado'&&rec.produtos.some(q=>prodKey(q)===k)&&campOf(rec.data)===campOf(dt_)?1:0),n=feitas+1;
+    h+=`<div class="pcnt"><b>Campanha ${ano}:</b> ${feitas?(feitas===1?'já foi feita 1 aplicação':'já foram feitas '+feitas+' aplicações'):'ainda nenhuma aplicação'} com este produto · esta é a <b>${n}.ª</b>${mx?` de <b>${mx}</b> permitidas pela DGAV <span class="tag ${n>mx?'t2':n===mx?'t1':'t0'}">${n>mx?'acima do limite':n===mx?'última permitida':'restam '+(mx-n)+' depois desta'}</span>`:''}</div>`}
+   el.innerHTML=h});const pc=$('#pcount');if(pc)pc.textContent=P_.filter(p=>p.nome).length||P_.length;
+  let custo=0,hasC=false;
+  const ar=$('#tarea');if(ar)ar.textContent=area?fn(area,2)+' ha':'';
+  const pl=P_.filter(p=>p.nome),rows=pl.map(p=>{const q=qtyOf(p,area,calda),l=libOf(p);const qd=cap&&calda?qtyOf(p,cap/calda,calda):null;const cc=q&&l&&num(l.preco)!=null?q.v*num(l.preco):null;if(cc!=null){custo+=cc;hasC=true}
+    return `<tr><td>${esc(p.nome)}${tpTag(p)}</td><td>${fq_(q)}</td><td>${fq_(qd)}</td><td>${cc!=null?fn(cc,2)+' €':'–'}</td></tr>`}).join('');
+  $('#tcalc').innerHTML=`<div class="tsum">${[tot?`<span><b>${fn(tot,0)} L</b> de calda${dep?` · <b>${dep}</b> depósito${dep>1?'s':''}`:''}</span>`:area?'':'<span class="note" style="margin:0">Escolha as parcelas para calcular as quantidades</span>',
+    isMax?`<span>Pode colher a partir de <b>${fdate(addD(dt_,isMax))}</b> <span class="note" style="margin:0">(IS ${isMax} dias)</span></span>`:'',hasC?`<span>Custo <b>${fn(custo,0)} €</b></span>`:''].filter(Boolean).join('')}</div>
+   ${pl.length&&area?`<details><summary>Quantidades a pôr no pulverizador</summary><div class="scroll"><table style="margin-top:6px"><thead><tr><th>Produto</th><th>Total</th><th>Por depósito cheio</th><th>Custo</th></tr></thead><tbody>${rows}</tbody></table></div></details>`:''}
+   ${w.map(t=>`<p style="margin:8px 0 0"><span class="tag t2">Atenção</span> ${esc(t)}</p>`).join('')}
+`};
+ window._tcalc=calc;loadCat();
+ window._tcat=()=>{readP();redraw()};
+ const sumArea=()=>{const a=sum(parcSel().map(id=>aReal(S.parcelas.get(id))));if(a)E.area.value=+a.toFixed(4);calc()};
+ const setAlvo=()=>{const r0=F.querySelector('.prow:not(.ins)')||F.querySelector('.prow');if(!r0)return;if(r0.classList.contains('ins')){const v=r0.querySelector('[data-k=ini]').value;if(v)E.alvo.value=v;return}const ini=r0.querySelector('[data-k=ini]').value;const c=catByName('',r0.querySelector('[data-k=sid]').value);
+  E.alvo.value=ini?(ALVOS.includes(ini)?ini:ALVOS.find(a=>a!=='Outro'&&alvoMatch(a,ini,c?.func))||ini):(E.alvo.value||'')};
+ const applyUse=row=>{const g=k=>row.querySelector(`[data-k=${k}]`);const c=catByName('',g('sid').value);if(!c)return;const u=c.usos.find(u=>u.i===g('ini').value);if(!u)return;
+  const d=doseOfU(u);if(d){g('dose').value=d.dose;g('un').value=d.un}const is=isOfU(u);g('is').value=is??''};
+ const onSA=row=>{const g=k=>row.querySelector(`[data-k=${k}]`);const sa=g('sa').value;g('prod').innerHTML=prodOptsSA(sa,'');
+  g('nome').hidden=sa!=='__outro';g('sid').value='';g('pid').value='';g('nome').value='';g('subst').value=sa==='__outro'?'':sa;
+  g('ini').innerHTML=sa==='__outro'?`<option value="">—</option>${ALVOS.map(a=>`<option>${esc(a)}</option>`).join('')}`:'<option value="">— escolha primeiro o produto —</option>';
+  g('dose').value='';g('is').value='';
+  const ps=sa&&sa!=='__outro'?prodsOfSA(sa):[];if(ps.length===1){g('prod').value=ps[0].id;onProd(row)}else calc()};
+ const onProd=row=>{const g=k=>row.querySelector(`[data-k=${k}]`);const id=g('prod').value;const c=CAT?.by.get(id);
+  if(c&&!g('sa').value){const sa=splitSA(c.subst).find(x=>subsList().some(y=>y.s===x))||'';if(sa){g('sa').value=sa;g('prod').innerHTML=prodOptsSA(sa,c.id);if(g('prod').value!==c.id)g('prod').innerHTML=prodOptsSA('',c.id);if(g('sa')._cb)g('sa')._cb.value=g('sa').selectedOptions[0].text}}
+  if(!c){g('sid').value='';g('nome').value='';calc();return}
+  const l=prodLib().find(x=>x.sid===c.id||fold(x.nome)===fold(c.nome));
+  g('sid').value=c.id;g('pid').value=l?.id||'';g('nome').value=c.nome;g('subst').value=c.subst+(c.teor?' ('+c.teor+')':'');
+  const U=[...new Set(c.usos.map(u=>u.i))];g('ini').innerHTML=iniOpts({nome:c.nome,sid:c.id});g('dose').value='';g('is').value='';
+  if(U.length===1){g('ini').value=U[0];applyUse(row)}
+  setAlvo();calc();if(U.length>1)setTimeout(()=>(g('ini')._cb||g('ini')).focus(),0)};
+ const onLib=row=>{const g=k=>row.querySelector(`[data-k=${k}]`);const v=g('lib').value,l=S.insumos.get(v);
+  g('nome').hidden=v!=='__novo';g('pid').value=l?.id||'';g('nome').value=l?.nome||'';g('comp').value=l?.comp||'';
+  if(l){if(l.dose!=null&&l.dose!==''){g('dose').value=l.dose;g('un').value=l.un||''}const F_=row.querySelector('[data-k=ini]'),fi=insAdj(l.cat)?({'Adjuvante — molhante / espalhante':'Molhante / espalhante','Adjuvante — aderente':'Aderente','Adjuvante — penetrante / óleo':'Penetrante','Adjuvante — corretor de pH / água':'Corretor de pH / água dura','Antiespuma':'Antiespuma'})[l.cat]:(/Bioestim/.test(l.cat)?'Bioestimulação / stress':'');if(fi&&!F_.value)F_.value=fi}
+  if(v==='__novo')g('nome').focus();setAlvo();calc()};
+ let metAuto=!rec.meteo;const autoMet=()=>{if(!metAuto||E.plan.checked)return;const x=meteoAt(E.data.value,E.hora.value);if(!x)return;E.mt.value=x.t??'';E.mhr.value=x.hr??'';E.mv.value=x.v??'';$('#tmetn').textContent='Tempo de '+x.src+' às '+(E.hora.value||'10:00')};
+ F.addEventListener('input',e=>{if(e.target.classList.contains('cbi'))return;if(e.target.name==='parc')sumArea();else{if(['mt','mhr','mv'].includes(e.target.name))metAuto=false;calc()}});
+ F.addEventListener('change',e=>{if(e.target.name==='data'){E.plan.checked=E.data.value>today();autoMet();calc()}if(e.target.name==='hora')autoMet()});
+ F.addEventListener('change',e=>{const k=e.target.dataset.k,row=e.target.closest('.prow');
+  if(k==='tp'){readP();const i=+row.dataset.i;P_[i]={tp:e.target.value};redraw();F.querySelector(`.prow[data-i="${i}"] [data-k=${e.target.value?'lib':'sa'}]`)?.focus();return}
+  if(k==='lib')onLib(row);else if(k==='sa')onSA(row);else if(k==='prod')onProd(row);else if(k==='ini'){if(!row.classList.contains('ins'))applyUse(row);setAlvo();calc()}
+  if(e.target.name==='parc')sumArea()});
+ F.addEventListener('click',e=>{const rm=e.target.closest('[data-rm]');if(rm){readP();P_.splice(+rm.dataset.rm,1);redraw()}
+  const at=e.target.closest('[data-addtp]');if(at){readP();P_.push({tp:at.dataset.addtp});redraw();const last=F.querySelector('.prow:last-child [data-k=lib]');last.scrollIntoView({block:'center',behavior:'smooth'});last.focus({preventScroll:true})}});
+ const redraw=()=>{$('#prows').innerHTML=P_.map(prow).join('');const n=$('#pcount');if(n)n.textContent=P_.filter(p=>p.nome).length||P_.length;calc()};
+ $('#padd').onclick=()=>{readP();P_.push({});redraw();const ls=F.querySelector('.prow:last-child [data-k=sa]'),last=ls._cb||ls;last.scrollIntoView({block:'center',behavior:'smooth'});last.focus({preventScroll:true})};
+ $('#tmet').onclick=()=>{const x=meteoAt(E.data.value,E.hora.value);if(!x){$('#tmetn').textContent='Sem dados para esta data e hora';return}
+  E.mt.value=x.t??'';E.mhr.value=x.hr??'';E.mv.value=x.v??'';$('#tmetn').textContent='Valores de '+x.src+' às '+(E.hora.value||'10:00');calc()};
+ const close=()=>{$('#dlg').close();render()};$('#fx').onclick=close;$('#fc').onclick=close;
+ F.onsubmit=async e=>{e.preventDefault();if(!F.reportValidity())return;readP();
+  for(const p of P_.filter(p=>p.tp&&p.nome&&!p.pid)){const ex=insLib().find(l=>fold(l.nome)===fold(p.nome));if(ex){p.pid=ex.id;continue}
+   const cat=p.tp==='adj'?({'Aderente':'Adjuvante — aderente','Penetrante':'Adjuvante — penetrante / óleo','Corretor de pH / água dura':'Adjuvante — corretor de pH / água','Antiespuma':'Antiespuma'})[p.ini]||'Adjuvante — molhante / espalhante':/Bioestim/.test(p.ini||'')?'Bioestimulante':'Adubo foliar';
+   const n=await put('insumos',{nome:p.nome,cat,dose:num(p.dose),un:p.un||''});p.pid=n.id}
+  const ps=P_.filter(p=>p.nome).map(p=>{const o={nome:p.nome};if(p.tp){o.tp=p.tp;if(p.comp)o.comp=p.comp}if(p.pid)o.pid=p.pid;if(p.sid)o.sid=p.sid;if(p.ini)o.ini=p.ini;if(p.subst)o.subst=p.subst;if(p.dose!=='')o.dose=num(p.dose)??p.dose;if(p.un)o.un=p.un;if(p.is!=='')o.is=num(p.is);const g=p.tp?'':libOf(p)?.grupo;if(g)o.grupo=g;return o});
+  if(!ps.length){toast('Indique pelo menos um produto');return}
+  if(!E.alvo.value){const p0=ps.find(isFito);if(p0){const c=catByName(p0.nome,p0.sid);E.alvo.value=p0.ini?ALVOS.find(a=>a!=='Outro'&&alvoMatch(a,p0.ini,c?.func))||'Outro':'Outro'}else E.alvo.value=ps[0].ini||(ps[0].tp==='adj'?'Adjuvante':'Nutrição foliar')}
+  const parcs=parcSel();
+  const o={...(copy?{}:rec)};delete o.substancia;delete o.dose;delete o.condicoes;
+  Object.assign(o,{data:E.data.value,hora:E.hora.value,estado:E.plan.checked?'Planeado':'Realizado',alvo:E.alvo.value,estadoFen:E.estadoFen.value,just:E.just.value,
+   parcelas:parcs,parcela:parcs[0]||'',area:num(E.area.value),calda:num(E.calda.value),cap:num(E.cap.value),produtos:ps,
+   produto:ps.map(p=>p.nome).join(' + '),is:Math.max(0,...ps.map(p=>+p.is||0))||null,
+   operador:E.operador.value.trim(),habil:E.habil.value.trim(),equip:E.equip.value.trim(),notas:E.notas.value.trim()});
+  const mt={t:num(E.mt.value),hr:num(E.mhr.value),v:num(E.mv.value)};o.meteo=Object.values(mt).some(v=>v!=null)?mt:null;
+  {const nc={...c,id:'geral'};let ch=false;for(const[k,v]of[['pulvCap',num(E.cap.value)],['caldaDef',num(E.calda.value)],['operador',E.operador.value.trim()],['habil',E.habil.value.trim()],['equip',E.equip.value.trim()]])if(v!=null&&v!==''&&nc[k]!==v){nc[k]=v;ch=true}if(ch)put('config',nc)}
+  $('#dlg').close();await put('tratamentos',o);toast('Tratamento guardado')};
+ $('#dlg').showModal();if(rec.area==null)sumArea();autoMet();calc();
+}
+function csvTrat(){
+ const q=v=>{v=v==null?'':typeof v==='number'?String(v).replace('.',','):String(v);return /[;"\n]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v};
+ const H=['N.º','Campanha','Data','Hora','Estado','Parcelas','Área (ha)','Inimigo / finalidade','Estado fenológico','Justificação','Tipo','Produto','Substância ativa / composição','Finalidade do produto','Dose','Unidade','Quantidade total','IS (dias)','Fim do IS','Calda (L/ha)','Operador','Habilitação','Equipamento','Temp. (°C)','HR (%)','Vento (km/h)','Notas'];
+ const L=[H.join(';')];
+ const NU=tratNums();for(const x of tratRows())for(const p of (x.produtos.length?x.produtos:[{}]))L.push([NU[x.id],campLbl(campOf(x.data)),x.data,x.hora,x.estado,x.parcelas.map(pname).join(', '),aOfT(x),x.alvo,x.estadoFen,x.just,TPN[p.tp||''],p.nome,p.tp?p.comp:p.subst,p.ini,p.dose,p.un,fq_(qtyOf(p,aOfT(x)||0,+x.calda||0)),p.is,isEnd(x),x.calda,x.operador,x.habil,x.equip||x.condicoes,x.meteo?.t,x.meteo?.hr,x.meteo?.v,x.notas].map(q).join(';'));
+ return L.join('\n');
+}
+function cadernoHtml(){
+ const c=cfg(),ano=tfCamp()!=null?'campanha '+campLbl(tfCamp()):'',r=tratRows().filter(x=>x.estado==='Realizado'),NU=tratNums();
+ const e=v=>esc(v??'');
+ return `<!DOCTYPE html><html lang="pt-PT"><head><meta charset="utf-8"><title>Caderno de campo — tratamentos fitossanitários</title>
+ <style>body{font:12px/1.4 Arial,sans-serif;margin:18mm 12mm;color:#111}h1{font-size:18px;margin:0}p{margin:4px 0}table{border-collapse:collapse;width:100%;margin-top:10px}th,td{border:1px solid #888;padding:4px 5px;vertical-align:top;text-align:left}th{background:#eef2e4}@page{size:A4 landscape;margin:12mm}.s{color:#555}</style></head><body>
+ <h1>Caderno de campo — tratamentos fitossanitários${ano?' · '+e(ano):''}</h1>
+ <p>${e(c.nome||'Exploração')} · Cultura: pereira (pera Rocha) · Emitido em ${fdate(today())}</p>
+ <table><thead><tr><th>N.º</th><th>Data / hora</th><th>Parcela(s)</th><th>Área (ha)</th><th>Inimigo / finalidade</th><th>Estado fen.</th><th>Produto comercial</th><th>Substância ativa / composição</th><th>Dose</th><th>Qtd. total</th><th>Calda (L/ha)</th><th>IS (dias) / fim</th><th>Aplicador (n.º hab.)</th><th>Condições</th></tr></thead><tbody>
+ ${r.map(x=>x.produtos.map((p,i)=>`<tr>${i===0?`<td rowspan="${x.produtos.length}"><b>${NU[x.id]}</b></td><td rowspan="${x.produtos.length}">${fdate(x.data)} ${e(x.hora)}</td><td rowspan="${x.produtos.length}">${e(x.parcelas.map(pname).join(', '))}</td><td rowspan="${x.produtos.length}">${aOfT(x)?fn(aOfT(x),2):''}</td><td rowspan="${x.produtos.length}">${e(x.alvo)}${x.just?'<br><span class="s">'+e(x.just)+'</span>':''}</td><td rowspan="${x.produtos.length}">${e((x.estadoFen||'').split(' (')[0])}</td>`:''}
+  <td>${e(p.nome)}${p.tp?' <span class="s">('+(p.tp==='adj'?'adjuvante':'adubo')+')</span>':''}</td><td>${e(p.tp?p.comp:p.subst)}</td><td>${e(fdz(p.dose))} ${e(p.un)}</td><td>${fq_(qtyOf(p,aOfT(x)||0,+x.calda||0))}</td>
+  ${i===0?`<td rowspan="${x.produtos.length}">${x.calda?fn(x.calda,0):''}</td><td rowspan="${x.produtos.length}">${e(x.is)}${isEnd(x)?' / '+fdate(isEnd(x)):''}</td><td rowspan="${x.produtos.length}">${e(x.operador)}${x.habil?' ('+e(x.habil)+')':''}</td><td rowspan="${x.produtos.length}">${x.meteo?[x.meteo.t!=null?fn(x.meteo.t)+' °C':'',x.meteo.hr!=null?fn(x.meteo.hr,0)+' %':'',x.meteo.v!=null?fn(x.meteo.v,0)+' km/h':''].filter(Boolean).join(' · '):''}${x.equip?'<br><span class="s">'+e(x.equip)+'</span>':''}</td>`:''}</tr>`).join('')).join('')}
+ </tbody></table><p class="s" style="margin-top:14px">Total: ${r.length} tratamentos. Abra este ficheiro no navegador e use Imprimir (ou Guardar como PDF).</p></body></html>`;
+}
+/* ---------- Fertirrega ---------- */
+const FUN=['kg/ha','L/ha','kg (total)','L (total)'];
+const NUT=[['n','N'],['p','P₂O₅'],['k','K₂O'],['ca','CaO'],['mg','MgO']];
+const aduLib=()=>insLib().filter(l=>!insAdj(l.cat));
+const insOf=a=>(a.pid&&S.insumos.get(a.pid))||insLib().find(l=>fold(l.nome)===fold(a.nome))||null;
+// kg (ou L) de produto por ha
+function kgHa(q,un,area,l){q=num(q);if(q==null)return null;const d=num(l?.dens)||1;
+ if(un==='kg/ha'||un==='g/ha')return un==='g/ha'?q/1000:q;if(un==='L/ha'||un==='mL/ha')return (un==='mL/ha'?q/1000:q)*d;
+ if(!area)return null;if(un==='kg (total)')return q/area;if(un==='L (total)')return q*d/area;return null}
+function nutAdd(acc,l,kh){if(!l||kh==null)return acc;for(const[k]of NUT){const v=num(l[k]);if(v)acc[k]=(acc[k]||0)+kh*v/100}return acc}
+const FN=x=>({...x,parcelas:Array.isArray(x.parcelas)?x.parcelas:(x.parcela?[x.parcela]:[]),adubos:Array.isArray(x.adubos)?x.adubos:[],estado:x.estado==='Planeado'?'Planeado':'Realizado'});
+function fertNut(x){x=FN(x);const a={};for(const d of x.adubos)nutAdd(a,insOf(d),kgHa(d.q,d.un,+x.area||0,insOf(d)));return a}
+function fertTot(d,area){const q=num(d.q);if(q==null)return null;const u=String(d.un||'').startsWith('kg')?'kg':'L';if(/total/.test(d.un))return{v:q,u};return area?{v:q*area,u}:null}
+function fertCost(x){x=FN(x);let c=0,ok=false;for(const d of x.adubos){const l=insOf(d),t=fertTot(d,+x.area||0);if(l&&num(l.preco)!=null&&t){c+=t.v*num(l.preco);ok=true}}return ok?c:null}
+const parseNPK=t=>{const m=String(t||'').match(/(\d+(?:[.,]\d+)?)\s*-\s*(\d+(?:[.,]\d+)?)\s*-\s*(\d+(?:[.,]\d+)?)/);return m?{n:num(m[1]),p:num(m[2]),k:num(m[3])}:null};
+const nutTxt=(a,d=1)=>NUT.filter(([k])=>a[k]).map(([k,l])=>`${l} <b>${fn(a[k],d)}</b>`).join(' · ');
+// unidades por parcela num ano: fertirrega + adubações + adubos foliares dos tratamentos
+function nutParc(ano){const out={};const add=(pid,src,a)=>{const o=(out[pid]=out[pid]||{fr:{},ad:{},fo:{}});for(const k in a)o[src][k]=(o[src][k]||0)+a[k]};
+ for(const x of all('fertirrega').map(FN))if(x.estado==='Realizado'&&year(x.data)===ano){const a=fertNut(x);for(const p of x.parcelas)add(p,'fr',a)}
+ for(const x of all('adubacoes'))if(year(x.data)===ano&&x.parcela)add(x.parcela,'ad',{n:num(x.n)||0,p:num(x.p)||0,k:num(x.k)||0,ca:num(x.ca)||0});
+ for(const x of tratAll())if(x.estado==='Realizado'&&year(x.data)===ano){const a={};for(const p of x.produtos.filter(p=>p.tp==='adubo')){const l=insOf(p);let kh=null;if(/\/ha$/.test(p.un||''))kh=kgHa(p.dose,p.un==='g/ha'?'g/ha':p.un==='mL/ha'?'mL/ha':p.un,0,l);else{const q=qtyOf(p,1,+x.calda||0);if(q)kh=q.u==='L'?q.v*(num(l?.dens)||1):q.v}nutAdd(a,l,kh)}for(const p of x.parcelas)add(p,'fo',a)}
+ return out}
+function fertRows(){let r=all('fertirrega').map(FN);
+ if(tf.q){const q=tf.q.toLowerCase();r=r.filter(x=>[x.notas,...x.adubos.map(a=>a.nome),...x.parcelas.map(pname)].join(' ').toLowerCase().includes(q))}
+ if(tf.parcela)r=r.filter(x=>x.parcelas.includes(tf.parcela));if(tf.ano)r=r.filter(x=>year(x.data)===tf.ano);
+ return r.sort((a,b)=>(a.data<b.data?1:-1)*(tf.dir<0?1:-1))}
+function vFert(){
+ setCurMod(MOD.fertirrega);const ano=tf.ano||today().slice(0,4),T=all('fertirrega').map(FN),r=fertRows();
+ const anos=[...new Set([...T.map(x=>year(x.data)),today().slice(0,4)])].filter(Boolean).sort().reverse();
+ const feitos=T.filter(x=>x.estado==='Realizado'&&year(x.data)===ano),plan=T.filter(x=>x.estado==='Planeado').sort((a,b)=>a.data<b.data?-1:1);
+ const agua=sum(feitos.map(x=>x.agua)),custo=sum(feitos.map(fertCost).filter(v=>v!=null));
+ const np=nutParc(ano),ps=all('parcelas').sort((a,b)=>String(a.nome).localeCompare(String(b.nome),'pt'));
+ const kp=[['Fertirregas em '+ano,feitos.length],['Planeadas',plan.length],['Água aplicada',agua?fn(agua,0)+' m³':'–'],['Custo em adubos',custo?fn(custo,0)+' €':'–']];
+ const tot=o=>{const t={};for(const s of['fr','ad','fo'])for(const k in (o?.[s]||{}))t[k]=(t[k]||0)+o[s][k];return t};
+ return `<div class="top"><div><h1>Fertirrega</h1><p>Adubos no sistema de rega: quantidades, unidades fertilizantes por hectare e custo</p></div>
+ </div>
+ <button class="btn p bignew" data-new="fertirrega">+ Nova fertirrega</button>
+ <div class="row" style="margin-bottom:16px"><a class="btn sm" href="#insumos">Adubos (${aduLib().length})</a><button class="btn sm" id="bCsv">Exportar CSV</button></div>
+ <div class="grid k4" style="margin-bottom:16px">${kp.map(([l,v])=>`<div class="card kpi"><div class="l">${l}</div><div class="v">${esc(v)}</div></div>`).join('')}</div>
+ <div class="card" style="margin-bottom:16px"><h2>Unidades fertilizantes por parcela em ${ano} (kg/ha)</h2><p class="note">Soma da fertirrega, das adubações registadas e dos adubos foliares nos tratamentos. Os adubos precisam da composição na base de dados.</p>
+  ${ps.length?`<div class="scroll"><table class="stack" style="margin-top:8px"><thead><tr><th>Parcela</th>${NUT.map(([,l])=>`<th>${l}</th>`).join('')}<th>Origem</th></tr></thead><tbody>${ps.map(p=>{const o=np[p.id],t=tot(o);return `<tr><td>${esc(p.nome)}</td>${NUT.map(([k])=>`<td>${t[k]?fn(t[k],1):'–'}</td>`).join('')}<td class="note" style="margin:0">${o?[['fr','fertirrega'],['ad','adubações'],['fo','foliar']].filter(([s])=>Object.values(o[s]).some(v=>v)).map(([,l])=>l).join(' + ')||'–':'–'}</td></tr>`}).join('')}</tbody></table></div>`:'<p class="note">Registe as parcelas.</p>'}</div>
+ <div class="card">
+  <div class="row" style="margin-bottom:10px"><input id="fq" type="search" placeholder="Pesquisar adubo, parcela…" value="${esc(tf.q)}" style="flex:2 1 200px">
+  <select id="fp" style="flex:1 1 150px"><option value="">Todas as parcelas</option>${ps.map(p=>`<option value="${esc(p.id)}" ${p.id===tf.parcela?'selected':''}>${esc(p.nome)}</option>`).join('')}</select>
+  <select id="fa" style="flex:1 1 110px"><option value="">Todos os anos</option>${anos.map(a=>`<option ${a===tf.ano?'selected':''}>${a}</option>`).join('')}</select></div>
+  ${r.length?`<div class="scroll"><table class="stack"><thead><tr><th>Data</th><th>Parcelas</th><th>Adubos</th><th>Por hectare</th><th>Água</th><th></th></tr></thead><tbody>${r.map(x=>`<tr>
+   <td>${fdate(x.data)}${x.estado==='Planeado'?' <span class="tag t1">Planeada</span>':''}</td>
+   <td>${esc(x.parcelas.map(pname).join(', '))}${x.area?'<br><span class="note" style="margin:0">'+fn(x.area,2)+' ha</span>':''}</td>
+   <td>${x.adubos.map(a=>`<b>${esc(a.nome)}</b> ${esc(fdz(a.q))} ${esc(a.un||'')}`).join('<br>')}</td>
+   <td>${nutTxt(fertNut(x))||'–'}</td><td>${x.agua?fn(x.agua,1)+' m³':''}${x.horas?'<br><span class="note" style="margin:0">'+fn(x.horas,1)+' h</span>':''}</td>
+   <td style="white-space:nowrap"><button class="btn sm" data-edit="${esc(x.id)}">Editar</button> <button class="btn sm" data-copy="${esc(x.id)}">Repetir</button> <button class="btn sm x" data-del="${esc(x.id)}">Apagar</button></td></tr>`).join('')}</tbody></table></div>`
+  :`<div class="empty"><h3>${T.length?'Nenhum resultado com estes filtros':'Ainda não há fertirregas'}</h3><p>${T.length?'Altere a pesquisa ou os filtros.':'Clique em «+ Nova fertirrega». Os adubos que escrever ficam guardados para as próximas vezes.'}</p></div>`}</div>`;
+}
+function csvFert(){const q=v=>{v=v==null?'':typeof v==='number'?String(v).replace('.',','):String(v);return /[;"\n]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v};
+ const L=[['Data','Estado','Parcelas','Área (ha)','Adubo','Quantidade','Unidade','Total','N (kg/ha)','P₂O₅ (kg/ha)','K₂O (kg/ha)','CaO (kg/ha)','MgO (kg/ha)','Água (m³)','Duração (h)','pH','CE (mS/cm)','Notas'].join(';')];
+ for(const x of fertRows())for(const d of (x.adubos.length?x.adubos:[{}])){const xa=aOfT(x)||0,l=insOf(d),a=nutAdd({},l,kgHa(d.q,d.un,xa,l)),t=fertTot(d,xa);
+  L.push([x.data,x.estado,x.parcelas.map(pname).join(', '),xa||'',d.nome,d.q,d.un,t?fn(t.v,2)+' '+t.u:'',...NUT.map(([k])=>a[k]!=null?+a[k].toFixed(2):''),x.agua,x.horas,x.ph,x.ce,x.notas].map(q).join(';'))}
+ return L.join('\n')}
+function afterFert(){$('#bCsv').onclick=()=>saveFile('fertirrega-'+today()+'.csv','﻿'+csvFert(),'text/csv')}
+function openFert(rec={},copy=false){
+ rec=rec.id||rec.adubos?FN(rec):{estado:'Realizado',parcelas:[],adubos:[{}]};
+ if(copy){rec={...rec,adubos:rec.adubos.map(a=>({...a}))};delete rec.id;rec.data=today();rec.estado='Realizado'}
+ let A=rec.adubos.length?rec.adubos.map(a=>({...a})):[{}];const parc=all('parcelas'),c=cfg();
+ const opts=cur=>{const L=aduLib();return `<option value="">— escolher adubo (${L.length}) —</option>`+L.map(l=>`<option value="${esc(l.id)}" ${l.id===cur?'selected':''}>${esc(l.nome)}${l.comp?' — '+esc(l.comp):(l.n!=null||l.k!=null?` — ${fn(l.n||0)}-${fn(l.p||0)}-${fn(l.k||0)}`:'')}</option>`).join('')+`<option value="__novo" ${cur==='__novo'?'selected':''}>+ Novo adubo (escrever o nome)</option>`};
+ const info=(a)=>{const l=insOf(a);if(!a.nome&&!a.pid)return '';const area=num($('#frm [name=area]')?.value)||+rec.area||0;
+  if(!l)return `<span class="note">Adubo novo: fica guardado na base de dados ao gravar.${a.npk&&parseNPK(a.npk)?'':' Indique o N-P-K para calcular as unidades.'}</span>`;
+  const n=nutAdd({},l,kgHa(a.q,a.un,area,l)),t=fertTot(a,area);return `<span class="note">${esc(l.cat||'')}${l.comp?' · '+esc(l.comp):''}${t?' · total <b>'+fn(t.v,t.v<10?2:1)+' '+t.u+'</b>':''}${nutTxt(n)?' · por ha: '+nutTxt(n):''}${!NUT.some(([k])=>num(l[k])!=null)?' · <a href="#insumos">sem composição na base de dados</a>':''}</span>`};
+ const row=(a,i)=>{const l=insOf(a),cur=l?.id||(a.nome?'__novo':'');return `<div class="prow fr" data-i="${i}">
+  <label class="pl2"><span class="lt">Adubo</span><select data-k="pid">${opts(cur)}</select>
+   <span class="du" ${cur==='__novo'?'':'hidden'} style="margin-top:6px"><input data-k="nome" placeholder="Nome comercial" value="${esc(l?'':a.nome||'')}"><input data-k="npk" placeholder="N-P-K ex.: 15-5-30" value="${esc(a.npk||'')}" style="flex:0 1 150px"></span></label>
+  <label>Quantidade<span class="du"><input data-k="q" inputmode="decimal" value="${esc(a.q??'')}"><select data-k="un">${FUN.map(u=>`<option ${u===(a.un||c.fertUn||'kg/ha')?'selected':''}>${u}</option>`).join('')}</select></span></label>
+  <button type="button" class="btn sm x rmx" data-rm="${i}" aria-label="Remover adubo ${i+1}" ${A.length<2?'disabled':''}>✕</button>
+  <div class="pinfo" data-info="${i}">${info(a)}</div></div>`};
+ $('#frm').innerHTML=`<div class="row" style="justify-content:space-between"><h2>${rec.id?'Editar':'Nova'} fertirrega</h2><button type="button" class="btn sm" id="fx">Fechar</button></div>
+ <div class="tq"><label>Quando?<input type="date" name="data" value="${esc(rec.data||today())}" required></label>
+  <label class="chip" style="align-self:end"><input type="checkbox" name="plan" ${rec.estado==='Planeado'?'checked':''}>Ainda por fazer (planeada)</label></div>
+ <div class="tq1"><div class="tl">Onde? <span class="note" id="tarea" style="margin:0"></span></div>${parc.length?`<div class="chips">${parc.map(p=>`<label class="chip"><input type="checkbox" name="parc" value="${esc(p.id)}" ${rec.parcelas.includes(p.id)?'checked':''}>${esc(p.nome)}</label>`).join('')}</div>`:'<p class="note">Registe primeiro as parcelas.</p>'}</div>
+ <div class="tq1"><div class="tl">Que adubos?</div><div id="prows">${A.map(row).join('')}</div>
+  <div class="row" style="margin-top:10px"><button type="button" class="btn sm" id="padd">+ Adubo</button></div></div>
+ <div class="calc" id="tcalc"></div>
+ <details class="tmore"><summary>Mais detalhes <span class="note" style="margin:0">— área, água, duração, pH, CE, notas</span></summary>
+ <div class="fg"><label>Área (ha)<input name="area" inputmode="decimal" value="${esc(rec.area??'')}"></label>
+  <label>Água (m³)<input name="agua" inputmode="decimal" value="${esc(rec.agua??'')}"></label>
+  <label>Duração (h)<input name="horas" inputmode="decimal" value="${esc(rec.horas??'')}"></label>
+  <label>pH da solução<input name="ph" inputmode="decimal" value="${esc(rec.ph??'')}"></label>
+  <label>CE (mS/cm)<input name="ce" inputmode="decimal" value="${esc(rec.ce??'')}"></label></div>
+  <label class="w" style="display:block">Notas<textarea name="notas">${esc(rec.notas||'')}</textarea></label></details>
+ <div class="row" style="justify-content:flex-end;margin-top:14px"><button type="button" class="btn" id="fc">Cancelar</button><button class="btn p" id="fs" value="ok">Guardar</button></div>`;
+ const F=$('#frm'),E=F.elements;
+ const readA=()=>{A=[...F.querySelectorAll('.prow')].map(r=>{const o={};r.querySelectorAll('[data-k]').forEach(e=>o[e.dataset.k]=e.value.trim());const l=S.insumos.get(o.pid);if(l)o.nome=l.nome;else if(o.pid==='__novo')o.pid='';return o})};
+ const parcSel=()=>[...F.querySelectorAll('input[name=parc]:checked')].map(e=>e.value);
+ const calc=()=>{readA();const area=num(E.area.value)||0;$('#tarea').textContent=area?fn(area,2)+' ha':'';
+  A.forEach((a,i)=>{const el=F.querySelector(`[data-info="${i}"]`);if(el)el.innerHTML=info(a)});
+  const tot={};let custo=0,hc=false;for(const a of A){let l=insOf(a);if(!l&&a.npk){const v=parseNPK(a.npk);if(v)l=v}nutAdd(tot,l,kgHa(a.q,a.un,area,l));const L=insOf(a),t=fertTot(a,area);if(L&&num(L.preco)!=null&&t){custo+=t.v*num(L.preco);hc=true}}
+  $('#tcalc').innerHTML=`<div class="tsum">${nutTxt(tot)?`<span>Por hectare: ${nutTxt(tot)}</span>`:`<span class="note" style="margin:0">${area?'Escolha os adubos e as quantidades':'Escolha as parcelas'}</span>`}${hc?`<span>Custo <b>${fn(custo,0)} €</b></span>`:''}</div>`};
+ const sumArea=()=>{const a=sum(parcSel().map(id=>aReal(S.parcelas.get(id))));if(a)E.area.value=+a.toFixed(4);calc()};
+ const redraw=()=>{$('#prows').innerHTML=A.map(row).join('');calc()};
+ F.addEventListener('input',e=>{if(e.target.name==='parc')sumArea();else calc()});
+ F.addEventListener('change',e=>{if(e.target.name==='data')E.plan.checked=E.data.value>today();
+  if(e.target.dataset.k==='pid'){const r=e.target.closest('.prow'),v=e.target.value,l=S.insumos.get(v);const box=r.querySelector('[data-k=nome]').parentElement;box.hidden=v!=='__novo';
+   if(l&&l.dose!=null&&l.dose!==''&&FUN.includes(l.un)){r.querySelector('[data-k=q]').value=l.dose;r.querySelector('[data-k=un]').value=l.un}
+   if(v==='__novo')r.querySelector('[data-k=nome]').focus();else r.querySelector('[data-k=q]').focus();calc()}});
+ F.addEventListener('click',e=>{const rm=e.target.closest('[data-rm]');if(rm){readA();A.splice(+rm.dataset.rm,1);redraw()}});
+ $('#padd').onclick=()=>{readA();A.push({});redraw();F.querySelector('.prow:last-child [data-k=pid]').focus()};
+ const close=()=>{$('#dlg').close();render()};$('#fx').onclick=close;$('#fc').onclick=close;
+ F.onsubmit=async e=>{e.preventDefault();if(!F.reportValidity())return;readA();
+  for(const a of A.filter(a=>!a.pid&&a.nome)){const ex=insLib().find(l=>fold(l.nome)===fold(a.nome));if(ex){a.pid=ex.id;continue}
+   const v=parseNPK(a.npk)||{};const n=await put('insumos',{nome:a.nome,cat:'Adubo de fertirrega',...(a.npk?{comp:a.npk}:{}),...v,un:FUN.slice(0,2).includes(a.un)?a.un:''});a.pid=n.id}
+  const ad=A.filter(a=>a.nome).map(a=>({pid:a.pid,nome:a.nome,q:num(a.q),un:a.un}));if(!ad.length){toast('Indique pelo menos um adubo');return}
+  const parcs=parcSel(),o={...(copy?{}:rec)};
+  Object.assign(o,{data:E.data.value,estado:E.plan.checked?'Planeado':'Realizado',parcelas:parcs,parcela:parcs[0]||'',area:num(E.area.value),adubos:ad,
+   adubo:ad.map(a=>a.nome).join(' + '),agua:num(E.agua.value),horas:num(E.horas.value),ph:num(E.ph.value),ce:num(E.ce.value),notas:E.notas.value.trim()});
+  const nu=fertNut(o);for(const[k]of NUT)o[k]=nu[k]!=null?+nu[k].toFixed(2):null;
+  const u=ad[0].un;if(u&&u!==c.fertUn)put('config',{...c,id:'geral',fertUn:u});
+  $('#dlg').close();await put('fertirrega',o);toast('Fertirrega guardada')};
+ $('#dlg').showModal();if(rec.area==null)sumArea();calc();
+}
+function afterTrat(){
+ $('#fe')&&($('#fe').onchange=e=>{tf.estado=e.target.value;render()});
+ $('#fcamp')&&($('#fcamp').onchange=e=>{tf.camp=e.target.value;render()});
+ $('#bCsv').onclick=()=>saveFile('tratamentos-'+today()+'.csv','﻿'+csvTrat(),'text/csv');
+ $('#bCad').onclick=()=>saveFile('caderno-tratamentos-'+(tfCamp()!=null?campLbl(tfCamp()).replace('/','-'):today())+'.html',cadernoHtml(),'text/html');
+}
+
+/* ---------- Catálogo DGAV (SIFITO) ---------- */
+let CAT=null,catSub=null;const CF={q:'',i:'',f:'',bio:false,n:60};
+function loadCat(){
+ if(catSub||!DB)return;
+ try{catSub=DB.collection('sifito').onSnapshot(s=>{const L=[];let meta=null;
+  s.docs.forEach(d=>{const o=d.data();if(d.id==='_meta')meta=o;else(o?.p||[]).forEach(x=>L.push(x))});
+  L.sort((a,b)=>a.nome.localeCompare(b.nome,'pt'));CAT={list:L,meta,by:new Map(L.map(x=>[x.id,x])),byName:new Map(L.map(x=>[x.nome.toLowerCase(),x]))};
+  if(document.querySelector('dialog[open]')){const f=document.getElementById('tcalc');if(f&&window._tcat)window._tcat()}else if(['catalogo','tratamentos','produtos'].includes(route()))render()},()=>{catSub=null})}catch(e){catSub=null}
+}
+const nrm=s=>String(s||'').replace(/\(.*?\)/g,'').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'').split(/[^a-z0-9]+/).filter(Boolean);
+function alvoMatch(alvo,ini,func){
+ if(!alvo||alvo==='Outro')return true;
+ if(alvo==='Herbicida')return /infestant/i.test(ini);
+ if(alvo==='Monda química')return /monda|desbast|frutific/i.test(ini);
+ if(alvo==='Regulador de crescimento')return /reg/i.test(func||'')||/crescim|ladr|vingament|frutific/i.test(ini);
+ if(alvo.startsWith('Cancro'))return /cancro|nectria/i.test(ini);
+ if(alvo.startsWith('Lepid'))return /lagarta|lepid|traca|tortric|pandemis|capua|eulia|zeuzera/i.test(nrm(ini).join(' '));
+ const a=nrm(alvo),b=nrm(ini);if(!a.length||!b.length)return false;
+ return a[0].slice(0,5)===b[0].slice(0,5)&&(a.length<2||b.length<2||a[1].slice(0,4)===b[1].slice(0,4));
+}
+const catOf=p=>{if(!CAT)return null;const l=libOf(p);return (l?.sid&&CAT.by.get(l.sid))||CAT.byName.get(String(p.nome||l?.nome||'').toLowerCase())||null};
+const nums=s=>(String(s||'').match(/\d+(?:[.,]\d+)?/g)||[]).map(v=>+v.replace(',','.'));
+const isOfU=u=>{const v=String(u.is||'').split('/')[0];const n=nums(v);return n.length?n[0]:null};
+const nOfU=u=>{const v=String(u.n||'').split('/')[0];const n=nums(v);return n.length?n[0]:null};
+const intOfU=u=>{const t=String(u.n||'').split('/')[1]||'';const m=t.match(/^\s*(\d+)?\s*-?\s*(\d+)?\s*$/);if(!m)return '';const[a,b]=[m[1],m[2]];return a&&b?a+' a '+b+' dias':a?'mín. '+a+' dias':b?'máx. '+b+' dias':''};
+const nTxt=n=>n==null?'':n===1?'1 aplicação por campanha':n+' aplicações por campanha';
+const maxIni=(c,i)=>{const v=c.usos.filter(u=>u.i===i).map(nOfU).filter(x=>x!=null);return v.length?Math.min(...v):null};
+/* ordem de cada produto em cada tratamento, dentro da campanha (fitofármacos) */
+function prodOrd(){const out={},cnt={};for(const x of tratAll().sort((a,b)=>((a.data+(a.hora||''))+a.id<(b.data+(b.hora||''))+b.id?-1:1))){const c=campOf(x.data);for(const p of x.produtos){if(p.tp||!p.nome)continue;const k=c+'|'+prodKey(p);cnt[k]=(cnt[k]||0)+1;out[x.id+'|'+prodKey(p)]=cnt[k]}}return out}
+function doseOfU(u){
+ for(const s of [u.conc,u.dose]){if(!s)continue;const m=String(s).match(/(mL|L|g|kg)\s*\/\s*(hL|ha)/i);const n=nums(s);if(m&&n.length){const un=(m[1].toLowerCase()==='ml'?'mL':m[1].toLowerCase()==='l'?'L':m[1].toLowerCase())+'/'+m[2].replace(/^h(l)$/i,'hL').replace(/^ha$/i,'ha');return{dose:Math.max(...n),un}}}
+ return null;
+}
+const usoTxt=u=>[u.dose&&'dose '+u.dose,u.conc&&'conc. '+u.conc,u.n&&u.n!=='- / -'&&'máx. '+u.n.replace(' / ',' aplic. (intervalo ')+(u.n.includes('/')&&!/\/\s*-\s*$/.test(u.n)?' dias)':')'),isOfU(u)!=null&&'IS '+isOfU(u)+' dias'].filter(Boolean).join(' · ').replace(' (intervalo -)','');
+function libFromCat(c,alvo){
+ const us=c.usos.filter(u=>!alvo||alvoMatch(alvo,u.i,c.func));const U=us.length?us:c.usos;
+ const isv=U.map(isOfU).filter(v=>v!=null),nv=U.map(nOfU).filter(v=>v!=null),d=U.map(doseOfU).find(Boolean);
+ const tipo=/herbic/i.test(c.func)?'Herbicida':/bacteric/i.test(c.func)?'Bactericida':/fungic/i.test(c.func)?'Fungicida':/acaric/i.test(c.func)&&!/insetic/i.test(c.func)?'Acaricida':/insetic/i.test(c.func)?'Inseticida':/reg/i.test(c.func)?'Regulador de crescimento':'Outro';
+ return{nome:c.nome,subst:c.subst+(c.teor?' ('+c.teor+')':''),apv:c.apv,tipo,grupo:c.grupo||'',sid:c.id,dose:d?.dose??null,un:d?.un||'',is:isv.length?Math.max(...isv):null,maxap:nv.length?Math.min(...nv):null,
+  alvos:[...new Set(c.usos.map(u=>u.i))].join(', ').slice(0,400),notas:'Importado do catálogo DGAV (SIFITO) em '+fdate(today())+'. Dose máxima autorizada'+(alvo?' para '+alvo.split(' (')[0]:'')+'; confirme no rótulo.'};
+}
+function vCat(){
+ loadCat();
+ const head=`<div class="top"><div><h1>Catálogo DGAV · pereira</h1><p>Produtos fitofarmacêuticos com usos autorizados em pereira, segundo o SIFITO da DGAV${CAT?.meta?' · atualizado em '+fdate(CAT.meta.atualizado.slice(0,10))+' · '+CAT.meta.produtos+' produtos, '+CAT.meta.usos+' usos':''}</p></div><div class="row"><a class="btn" href="#produtos">A minha lista (${all('produtos').length})</a></div></div>`;
+ if(!DB)return head+emptyBox('Catálogo indisponível neste modo','O catálogo vem da base de dados partilhada da aplicação. Abra a aplicação a partir do Claude para o consultar.');
+ if(!CAT)return head+`<div class="card"><p>A carregar o catálogo…</p></div>`;
+ const ini={};CAT.list.forEach(c=>c.usos.forEach(u=>ini[u.i]=(ini[u.i]||0)+1));
+ const fun=[...new Set(CAT.list.map(c=>c.func))].sort();
+ const q=CF.q.toLowerCase();
+ let r=CAT.list.filter(c=>(!q||(c.nome+' '+c.subst+' '+c.apv+' '+(c.tit||'')).toLowerCase().includes(q))&&(!CF.f||c.func===CF.f)&&(!CF.bio||c.mpb)&&(!CF.i||c.usos.some(u=>u.i===CF.i)));
+ const mine=new Set(all('produtos').map(p=>p.sid).filter(Boolean)),mineN=new Set(all('produtos').map(p=>String(p.nome).toLowerCase()));
+ const lim=d=>d&&d<addD(today(),365);
+ return head+`<div class="card" style="margin-bottom:16px"><div class="row">
+  <input id="cq" type="search" placeholder="Produto, substância ativa, n.º de autorização…" value="${esc(CF.q)}" style="flex:2 1 220px">
+  <select id="ci" style="flex:1 1 200px"><option value="">Todos os inimigos</option>${Object.entries(ini).sort((a,b)=>a[0].localeCompare(b[0],'pt')).map(([k,n])=>`<option value="${esc(k)}" ${k===CF.i?'selected':''}>${esc(k)} (${n})</option>`).join('')}</select>
+  <select id="cf" style="flex:1 1 160px"><option value="">Todas as funções</option>${fun.map(k=>`<option ${k===CF.f?'selected':''}>${esc(k)}</option>`).join('')}</select>
+  <label class="chip"><input type="checkbox" id="cb" ${CF.bio?'checked':''}>Modo de produção biológico</label></div>
+  <p class="note">${r.length} produtos. Informação de apoio: confirme sempre o rótulo e as condições de utilização antes de aplicar.</p></div>
+  ${r.slice(0,CF.n).map(c=>{const us=c.usos.filter(u=>!CF.i||u.i===CF.i);const has=mine.has(c.id)||mineN.has(c.nome.toLowerCase());
+  return `<details class="card catp" style="margin-bottom:10px"><summary><div class="row" style="justify-content:space-between;align-items:flex-start;gap:10px"><div><b style="font-size:17px">${esc(c.nome)}</b> <span class="note" style="margin:0">${esc(c.apv)}</span><br><span>${esc(c.subst)}${c.teor?' · '+esc(c.teor):''}</span><br><span class="note" style="margin:0">${esc(c.func)}${c.form?' · '+esc(c.form):''}${c.tit?' · '+esc(c.tit):''}${c.grupo?' · grupo '+esc(c.grupo):''}</span></div>
+   <div class="row" style="gap:6px;justify-content:flex-end">${c.mpb?'<span class="tag t0">MPB</span>':''}${c.br?'<span class="tag t0">Baixo risco</span>':''}${lim(c.lu)?`<span class="tag t2">Usar até ${fdate(c.lu)}</span>`:''}<span class="tag t9">${c.usos.length} uso${c.usos.length>1?'s':''}</span></div></div></summary>
+   <div class="scroll" style="margin-top:10px"><table class="stack"><thead><tr><th>Inimigo</th><th>Dose / concentração</th><th>Calda</th><th>N.º máx. / intervalo</th><th>IS</th><th>Época e condições</th></tr></thead><tbody>${us.map(u=>`<tr><td><b>${esc(u.i)}</b>${u.c?'<br><span class="note" style="margin:0">'+esc(u.c)+'</span>':''}</td><td>${esc(u.dose||'')}${u.conc?'<br>'+esc(u.conc):''}</td><td>${esc(u.vol||'')}</td><td>${esc(u.n||'')}</td><td>${isOfU(u)!=null?isOfU(u)+' dias':'–'}</td><td><span class="note" style="margin:0">${esc(u.ep||'')}${u.cond?'<br>'+esc(u.cond):''}${u.lu?'<br><b>Uso autorizado até '+fdate(u.lu)+'</b>':''}</span></td></tr>`).join('')}</tbody></table></div>
+   <div class="row" style="margin-top:10px;justify-content:flex-end">${has?'<span class="tag t0">Na minha lista</span>':`<button class="btn sm p" data-catadd="${esc(c.id)}">Adicionar à minha lista</button>`}</div></details>`}).join('')}
+  ${r.length>CF.n?`<div class="row" style="justify-content:center"><button class="btn" id="cmore">Mostrar mais (${r.length-CF.n})</button></div>`:''}`;
+}
+function afterCat(){
+ const cq=$('#cq');if(cq)cq.oninput=()=>{CF.q=cq.value;CF.n=60;const p=cq.selectionStart;render();const n=$('#cq');n.focus();n.setSelectionRange(p,p)};
+ $('#ci')&&($('#ci').onchange=e=>{CF.i=e.target.value;CF.n=60;render()});$('#cf')&&($('#cf').onchange=e=>{CF.f=e.target.value;CF.n=60;render()});
+ $('#cb')&&($('#cb').onchange=e=>{CF.bio=e.target.checked;CF.n=60;render()});$('#cmore')&&($('#cmore').onclick=()=>{CF.n+=60;render()});
+ document.querySelectorAll('[data-catadd]').forEach(b=>b.onclick=async()=>{const c=CAT.by.get(b.dataset.catadd);if(!c)return;
+  const alvo=CF.i?ALVOS.find(a=>alvoMatch(a,CF.i))||'':'';await put('produtos',libFromCat(c,alvo));toast(c.nome+' adicionado à sua lista de produtos')});
+}
+// verificação na ficha de tratamento
+function catCheck(p,alvo){
+ if(p.tp)return null;const c=catOf(p);if(!CAT||!p.nome)return null;
+ if(!c)return{n:1,t:`${p.nome}: não consta do catálogo DGAV para pereira — confirme se está autorizado`};
+ const us=p.ini?c.usos.filter(u=>u.i===p.ini):c.usos.filter(u=>alvoMatch(alvo,u.i,c.func));
+ if(!us.length&&!p.ini&&!alvo)return null;
+ if(!us.length)return{n:2,t:`${c.nome}: sem uso autorizado em pereira para ${String(alvo).split(' (')[0]} (autorizado para: ${[...new Set(c.usos.map(u=>u.i))].slice(0,6).join(', ')})`};
+ const u=us[0],d=doseOfU(u),dv=num(p.dose);
+ let t=`${c.nome} · ${u.i}: ${usoTxt(u)}`,n=0;
+ if(d&&dv!=null&&p.un===d.un&&dv>d.dose*1.0001){t=`${c.nome}: a dose indicada (${fdz(dv)} ${p.un}) é superior à máxima autorizada para ${u.i} (${fdz(d.dose)} ${d.un})`;n=2}
+ if(c.lu&&c.lu<today()){t+=' — prazo de utilização terminado em '+fdate(c.lu);n=2}
+ return{n,t};
+}
+export {UNID,JUST,TEST,tf,TN,tratAll,prodLib,insLib,libOf,TPN,tpTag,isFito,isEnd,substs,qtyOf,fdz,fq_,custoOf,campStart,campOf,campLbl,campNow,tratNums,tfCamp,tratStats,parcIS,tratRows,vTrat,janTag,meteoAt,catByName,prodKey,maxOf,splitSA,subsList,prodsOfSA,fold,prodSearch,prodOpts,cbSync,combo,cbAll,pinfo,openTrat,csvTrat,cadernoHtml,FUN,NUT,aduLib,insOf,kgHa,nutAdd,FN,fertNut,fertTot,fertCost,parseNPK,nutTxt,nutParc,fertRows,vFert,csvFert,afterFert,openFert,afterTrat,CAT,catSub,CF,loadCat,nrm,alvoMatch,catOf,nums,isOfU,nOfU,intOfU,nTxt,maxIni,prodOrd,doseOfU,usoTxt,libFromCat,vCat,afterCat,catCheck};

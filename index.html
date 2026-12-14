@@ -1,0 +1,25 @@
+<!DOCTYPE html>
+<html lang="pt-PT">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#1f4a2c">
+<title>AppRocha</title>
+<link rel="icon" type="image/png" href="img/icon.png">
+<link rel="apple-touch-icon" href="img/apple.png">
+<meta name="claude:search" content="Aplicação de gestão agrícola para pomares de pera Rocha: monitorização de estações meteorológicas (Ecowitt, Weather Underground, Weathercloud), horas de frio (Utah, modelo dinâmico, horas abaixo de 7,2 °C), comparação entre anos, previsão do tempo a 7 dias, parcelas importadas do P3 ou do Pedido Único com mapa sobre ortofoto onde se desenham os contornos das parcelas, modelos de risco de pragas e doenças (pedrado, estenfiliose, fogo bacteriano, bichado, psila), caderno de campo com tratamentos, regas, adubações, trabalhos, observações e produções por parcela. Painel verde com gráficos de temperatura e chuva, alertas e tabelas editáveis. Semelhante a um caderno de campo digital ou software de gestão de exploração agrícola.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Outfit:wght@500;600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/estilo.css">
+</head>
+<body>
+<div class="app">
+<nav id="nav" aria-label="Módulos"></nav><div id="scrim"></div>
+<main id="main"><p>A carregar o pomar…</p></main>
+</div>
+<dialog id="dlg"><form id="frm" method="dialog"></form></dialog>
+<div id="toast" role="status"><span id="tmsg"></span><button id="tbtn" type="button"></button></div>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.js"></script>
+<script type="module" src="js/main.js"></script>
+</body>
+</html>

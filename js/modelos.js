@@ -1,0 +1,269 @@
+import {$,addD,ds,esc,fdate,fn,pad,pd,sum,today,year} from './util.js';
+import {all,cfg,days,lastDay,stationOf,wet} from './dados.js';
+import {tratAll} from './tratamentos.js';
+import {PV} from './meteo.js';
+import {prevDays} from './painel.js';
+import {emptyBox} from './main.js';
+/* ================= modelos ================= */
+// Os parâmetros estão aqui reunidos para serem ajustados/validados com os Avisos Agrícolas (DGAV/DRAP) e técnicos.
+const P={
+ // pedrado da pereira: horas mínimas de molhagem para infeção das folhas por ascósporos de Venturia pirina (Villalta et al., 2000)
+ pirina:[[4,27],[8,15],[10,13],[12,11],[15,10],[20,9],[25,9]],
+ stemph:{tmin:10,tmax:30,topt:[20,25],wmin:6,acum:3,alerta:0.6,grave:1.2},
+ fogo:{base:15.6,teto:31.1,dias:4,lim:[150,300,500,800]},
+ bichado:{base:10,teto:31,fases:[[139,'Início da eclosão – 1.ª geração'],[250,'Pico de eclosão – 1.ª geração'],[556,'Início do 2.º voo'],[694,'Início da eclosão – 2.ª geração'],[1111,'Início do 3.º voo'],[1250,'Início da eclosão – 3.ª geração']]},
+ psila:{base:5.5},
+ ped:{tmin:4,curativo:5},// curativo até 5 dias depois do início da infeção (Sobreiro, Unirocha, 2001)
+ kc:[0,0,0.45,0.6,0.85,1.05,1.1,1.1,0.9,0.7,0,0]
+};
+const interp=(tab,x)=>{if(x<=tab[0][0])return tab[0][1];for(let i=1;i<tab.length;i++){if(x<=tab[i][0]){const[a,b]=tab[i-1],[c,d]=tab[i];return b+(d-b)*(x-a)/(c-a)}}return tab[tab.length-1][1]};
+// períodos húmidos do dia (horários) ou aproximação diária
+function wetPeriod(d){
+ const h=(d.h||[]).filter(Boolean);
+ if(h.length>=12){const w=h.filter(wet);return{W:w.length,T:w.length?sum(w.map(x=>x.t))/w.length:d.tmed}}
+ return{W:d.molh||0,T:d.tmed};
+}
+function pedrado(d){
+ const{W,T}=wetPeriod(d);if(!W||T==null||T<P.ped.tmin)return{n:0,W,T};
+ const need=interp(P.pirina,T);const r=W/need;
+ return{n:r>=2?3:r>=1.33?2:r>=1?1:0,W,T,need};
+}
+function stemIdx(d){
+ const{W,T}=wetPeriod(d);const s=P.stemph;if(!W||T==null||T<s.tmin||T>s.tmax||W<s.wmin)return 0;
+ const f=T<s.topt[0]?(T-s.tmin)/(s.topt[0]-s.tmin):T>s.topt[1]?(s.tmax-T)/(s.tmax-s.topt[1]):1;
+ return Math.min(1,W/20)*f;
+}
+function dhDay(d){
+ const f=P.fogo,h=(d.h||[]).filter(x=>x&&x.t!=null);
+ if(h.length>=12)return sum(h.map(x=>Math.max(0,Math.min(x.t,f.teto)-f.base)));
+ if(d.tmax==null)return 0;const tx=Math.min(d.tmax,f.teto);return Math.max(0,tx-f.base)*8;
+}
+function gd(d,base,teto){if(d.tmax==null||d.tmin==null)return 0;const tx=Math.min(d.tmax,teto),tn=Math.max(d.tmin,base);return Math.max(0,(tx+tn)/2-base)}
+function et0(d,lat){
+ if(d.tmax==null||d.tmin==null)return null;
+ const J=Math.round((pd(d.data)-new Date(pd(d.data).getFullYear(),0,0))/864e5);
+ const phi=(lat??39.3)*Math.PI/180,dr=1+0.033*Math.cos(2*Math.PI*J/365),dl=0.409*Math.sin(2*Math.PI*J/365-1.39);
+ const ws=Math.acos(Math.max(-1,Math.min(1,-Math.tan(phi)*Math.tan(dl))));
+ const Ra=24*60/Math.PI*0.082*dr*(ws*Math.sin(phi)*Math.sin(dl)+Math.cos(phi)*Math.cos(dl)*Math.sin(ws));
+ const tm=d.tmed??(d.tmax+d.tmin)/2;
+ return Math.max(0,0.0023*(tm+17.8)*Math.sqrt(Math.max(0,d.tmax-d.tmin))*Ra*0.408);
+}
+// período com frutos: do vingamento (Definições, por defeito 15 de abril) até à última colheita registada (ou 15 de setembro)
+function frutoWin(y){const[dd,mm]=(cfg().frutoIni||'15-04').split('-').map(Number);const ini=y+'-'+pad(mm||4)+'-'+pad(dd||15);
+ const h=all('producoes').filter(x=>year(x.data)===String(y)&&x.data>=ini).map(x=>x.data).sort().pop();return[ini,h||y+'-09-15']}
+function models(est){
+ const out={ok:false};if(!est)return out;
+ const last=lastDay(est.id);if(!last)return out;
+ out.ok=true;out.last=last;const c=cfg();
+ const d30=days(est.id,addD(last,-29),last);out.d30=d30;
+ const PDh=pedHoras(horas(est,addD(last,-40),last));out.ped=d30.map(d=>{const z=PDh[d.data];return{d:d.data,n:z?.n||0,W:z?.W||0,T:z?.T??d.tmed,need:z?.need??null}});
+ out.stem=d30.map(d=>({d:d.data,i:stemIdx(d)}));
+ out.stemAc=out.stem.map((x,i)=>sum(out.stem.slice(Math.max(0,i-P.stemph.acum+1),i+1).map(y=>y.i)));
+ out.dh=d30.map(d=>dhDay(d));{const mp=new Map(days(est.id,addD(last,-33),last).map(d=>[d.data,d]));out.mb=d30.map(d=>mbDay(x=>mp.get(x),d.data))}out.dh4=out.dh.map((x,i)=>sum(out.dh.slice(Math.max(0,i-P.fogo.dias+1),i+1)));
+ const y=last.slice(0,4);
+ const bio=c.biofix&&c.biofix.slice(0,4)===y?c.biofix:null;out.biofix=bio;
+ out.gdB=bio?sum(days(est.id,bio,last).map(d=>gd(d,P.bichado.base,P.bichado.teto))):null;
+ out.gdP=sum(days(est.id,y+'-01-01',last).map(d=>gd(d,P.psila.base,99)));
+ const fw=frutoWin(y);out.fruIni=fw[0];out.fruFim=fw[1];out.frutos=last>=fw[0]&&last<=fw[1];
+ const mo=+last.slice(5,7);out.psilaOn=mo>=3&&mo<=11;
+ const d7=days(est.id,addD(last,-6),last);
+ out.et07=sum(d7.map(d=>et0(d,est.lat)||0));out.chuva7=sum(d7.map(d=>d.chuva||0));
+ out.kc=P.kc[pd(last).getMonth()];out.etc7=out.et07*out.kc;
+ return out;
+}
+const LV=['Sem risco','Leve','Moderado','Grave'];
+function alertsFor(M){
+ const a=[];if(!M.ok)return a;
+ const pl=M.ped.slice(-3).reduce((m,x)=>x.n>m.n?x:m,{n:0});
+ a.push({n:pl.n>=2?2:pl.n?1:0,t:'Pedrado',s:pl.n?`Infeção ${LV[pl.n].toLowerCase()} a ${fdate(pl.d)} (${pl.W} h de humectação a ${fn(pl.T)} °C)`:'Sem períodos de infeção nos últimos 3 dias'});
+ const sa=M.stemAc[M.stemAc.length-1]||0;
+ a.push({n:sa>=P.stemph.grave?2:sa>=P.stemph.alerta?1:0,t:'Estenfiliose',s:`Índice acumulado ${P.stemph.acum} dias: ${fn(sa,2)} (alerta a partir de ${P.stemph.alerta})`});
+ const mz=M.mb[M.mb.length-1];
+ a.push({n:mz?.lv||0,t:'Fogo bacteriano',s:mbTxt(mz)});
+ for(const x of a){const k={Pedrado:'ped',Estenfiliose:'stem','Fogo bacteriano':'fogo'}[x.t];if(k&&!EPOCA[k][1](M.last)){x.n=9;x.s='Fora de época (conta-se '+EPOCA[k][0]+'). '+x.s}}
+ if(M.psilaOn)a.push({n:0,t:'Psila',s:`${fn(M.gdP,0)} graus-dia (base ${P.psila.base} °C) desde 1 de janeiro · confirme com as observações de posturas e ninfas`});
+ if(!M.frutos){}else if(M.gdB!=null){const nx=P.bichado.fases.find(f=>f[0]>M.gdB);a.push({n:nx&&nx[0]-M.gdB<40?1:0,t:'Bichado',s:`${fn(M.gdB,0)} GD desde o biofix`+(nx?` · faltam ${fn(nx[0]-M.gdB,0)} GD para: ${nx[1].toLowerCase()}`:'')})}
+ else a.push({n:9,t:'Bichado',s:'Defina o biofix (1.ª captura contínua) em Definições'});
+ const bal=M.etc7-M.chuva7*0.8;a.push({n:bal>25?1:0,t:'Rega',s:`ETc 7 dias ${fn(M.etc7,0)} mm · chuva ${fn(M.chuva7,0)} mm · défice ≈ ${fn(Math.max(0,bal),0)} mm`});
+ return a;
+}
+const col=n=>n===2||n===3?'var(--alert)':n===1?'var(--amber)':n===9?'var(--mute)':'var(--ok)';
+
+/* ---------- fichas das doenças (bibliografia portuguesa) ---------- */
+function fichasDoencas(est){let jc=null;try{jc=janelaCorte(est)}catch(_){}
+ const Q=[['Oxicloreto de cobre (Cuprital, Cuproxi Flo)','bacteriostático','queda da folha; B a C'],['Laminarina (Marina)','indutor das defesas','D a G–H'],['Fosetil-Al (Aliette Flash, Maestro 80 WG, Alfil…)','indutor das defesas','E a F2'],['Aureobasidium pullulans (Blossom Protect)','fungo antagonista','E a F2'],['Bacillus amyloliquefaciens QST 713 (Serenade ASO)','bacteriostático','E a F2'],['Prohexadiona-cálcio (Regalis Plus)','regulador de crescimento','G a I']];
+ const L=(u,t)=>`<a href="${u}" target="_blank" rel="noopener">${t}</a>`;
+ return `<h2 class="sec" style="margin-bottom:8px">Fichas das doenças</h2>
+ <div class="grid c2e fichas">
+ <details class="card"><summary><h3 style="margin:0">Fogo bacteriano <small class="note">Erwinia amylovora</small></h3></summary>
+  <p>A Rocha é mais sensível do que a maioria das variedades. A bactéria passa o ano nos cancros dos ramos e do tronco e entra pelas flores e por feridas, levada pela chuva, insetos, vento e pelas próprias operações culturais. Os períodos críticos são o início e o fim da floração, e as flores tardias.</p>
+  <p><b>Próxima janela para cortes:</b> ${jc?fdate(jc)+' (3 dias sem chuva e sem chuva prevista nos 2 seguintes)':'nenhuma nos dias da previsão'}.</p>
+  <ul class="note" style="font-size:14px">
+   <li>Cortar <b>50 cm abaixo</b> dos sintomas; cancro no tronco principal → arrancar a árvore. Queimar o material no local.</li>
+   <li>Cortar só em tempo seco e nunca de manhã cedo; desinfetar as ferramentas entre cortes (lixívia a 5 % ou álcool a 70 %).</li>
+   <li>Depois dos cortes e depois da colheita: cobre ou calda bordalesa a 5 %; cicatrizante nos cortes grossos.</li>
+   <li>Granizo ou vento forte: cicatrizante nas 24 h seguintes (a app avisa quando estão previstos).</li>
+   <li>Os sintomas aparecem 4 a 10 dias depois da infeção; depois de um dia de infeção a app indica quando procurar. As infeções de fim de verão e outono também formam cancros para o ano seguinte (Luz e Amaro, ${L('https://repositorio.ipcb.pt/handle/10400.11/1748','IPCB, 2013')}).</li>
+   <li>Trabalhar das zonas sãs para as afetadas; eliminar rebentos do porta-enxerto; não colher com folhas e ramos.</li>
+  </ul>
+  <h3 style="margin-top:12px">Tratamentos preventivos em pomares de risco</h3>
+  <div class="tw"><table class="stack"><thead><tr><th>Substância (produtos)</th><th>Ação</th><th>Estados</th></tr></thead><tbody>${Q.map(r=>`<tr><td>${r[0]}</td><td>${r[1]}</td><td>${r[2]}</td></tr>`).join('')}</tbody></table></div>
+  <p class="note">Quadro 1 do guia «Medidas para o controlo do Fogo Bacteriano» (DGAV, COTHN, ANP e INIAV, 2025). Não misturar os biológicos com fungicidas de síntese. Confirme sempre a autorização no ${L('https://sifito.dgav.pt/','SIFITO')}. Mais: ${L('https://www.iniav.pt/images/publicacoes/2016/Fogo_Bacteriano.pdf','dossier do INIAV (2016)')}.</p>
+ </details>
+ <details class="card"><summary><h3 style="margin:0">Estenfiliose <small class="note">Stemphylium vesicarium</small></h3></summary>
+  <p>Infeta flores, folhas e frutos da floração à colheita: no GO ProtecEstenfilio, a infeção nas flores e nos frutos pequenos deu sobretudo manchas na fossa apical à colheita. Infeta sobretudo entre 20 e 25 °C com pelo menos cerca de 6 h de folha molhada. A Rocha é moderadamente sensível, mas a doença causou cerca de 30 M€ de perdas no Oeste entre 2014 e 2016.</p>
+  <ul class="note" style="font-size:14px">
+   <li>O fungo passa o inverno na <b>lenha de poda</b> (esporos em 75–96 % das amostras) e nas <b>folhas caídas</b> (92–100 %): triturar ou retirar a lenha e a folhada reduz o inóculo.</li>
+   <li>Também vive nas infestantes do pomar; as mais frequentes foram a tasneirinha (<i>Senecio vulgaris</i>), a corriola (<i>Convolvulus arvensis</i>), a cevada-dos-ratos (<i>Hordeum murinum</i>), o azevém (<i>Lolium multiflorum</i>) e a labaça (<i>Rumex crispus</i>).</li>
+   <li>Os sintomas são muitas vezes de um complexo com <i>Alternaria</i>: a observação visual pode enganar.</li>
+   <li>O modelo BSPcast (Girona) foi testado no Oeste (Isidoro & Azevedo, 2003; ensaio do ISA em Alcobaça): poupa 30–40 % dos tratamentos. A app usa um índice simplificado com a mesma estrutura, à espera dos coeficientes.</li>
+   <li><b>Resistências no Oeste:</b> em laboratório (10 mg/L, 18 isolados), nenhum foi travado por fluopirame, tebuconazol, tirame ou trifloxistrobina; o fluaziname travou 14 de 18. Alterne modos de ação.</li>
+   <li>Juntar ácido salicílico ou fosfonato aos fungicidas, em maio e junho, deu 64–69 % de eficácia média (93 % com os fungicidas sozinhos).</li>
+  </ul>
+  <p class="note">Fontes: teses do ISA (${L('https://repositorio.ulisboa.pt/handle/10400.5/18392','Santos 2019')}, ${L('https://repositorio.ulisboa.pt/handle/10400.5/29554','Pereira 2022 — GO ProtecEstenfilio')}), livro «Grupos Operacionais de Fruticultura 2018–2022» (${L('https://repositorio.ipcb.pt/handle/10400.11/7902','IPCB, 2021')}), Boletim Técnico INIAV 03/2024, revista FLF (jan. 2024).</p>
+ </details>
+ <details class="card"><summary><h3 style="margin:0">Pedrado <small class="note">Venturia pirina</small></h3></summary>
+  <p>Proteger a partir da ponta verde (C3–D). As infeções primárias vêm dos ascósporos na folhada; as secundárias dos conídios das manchas. No Oeste há entre 10 e mais de 25 períodos de infeção por ano.</p>
+  <ul class="note" style="font-size:14px">
+   <li>Um fungicida preventivo protege 7 a 10 dias. Um curativo deve ser aplicado até 5 dias depois do início da infeção e protege mais 3 a 4 dias; a app indica essa data em cada infeção.</li>
+   <li>Ureia a 4 kg/100 L no início da queda da folha dificulta a formação das pseudotecas e baixa o inóculo da primavera seguinte.</li>
+  </ul>
+  <div class="tw"><table class="stack" style="white-space:nowrap"><thead><tr><th>Temperatura média</th>${P.pirina.slice(0,7).map(r=>`<th>${r[0]} °C</th>`).join('')}</tr></thead><tbody><tr><td>Horas de molhagem</td>${P.pirina.slice(0,7).map(r=>`<td>${r[1]} h</td>`).join('')}</tr></tbody></table></div>
+  <p class="note">Mínimo para infeção das folhas (Villalta et al., 2000). Nos frutos são precisas mais horas: de 10 h a 24 °C até 25 h a 7 °C (Spotts & Cervantes, 1991). Prática no Oeste: Sobreiro, Unirocha (${L('https://repositorio.ipcb.pt/handle/10400.11/5774','Agroforum, 2001')}).</p>
+ </details>
+ <details class="card"><summary><h3 style="margin:0">Fenologia e frio da Rocha</h3></summary>
+  <ul class="note" style="font-size:14px">
+   <li>Necessidade de frio: 500–550 h entre 0 e 7,2 °C, de outubro a meados de fevereiro (Couto, 1979, também no Caderno de Especificações da Pera Rocha do Oeste); outros autores indicam até 800 h. O Painel conta as horas entre 0 e 7,2 °C.</li>
+   <li>INIAV, Quinta Nova (Alcobaça), 1995–2018: início da floração ≈ 30 de março, plena floração ≈ 10 de abril (a mais precoce a 25 de março de 2000).</li>
+   <li>Da plena floração à colheita: 133 a 135 dias. Ponto de colheita: dureza entre 5,5 e 6,5 kg/0,5 cm² (penetrómetro).</li>
+   <li>As datas por defeito da app seguem estes valores; ajuste-as em ${'<a href="#definicoes">Definições</a>'} com as do seu pomar.</li>
+  </ul>
+ </details>
+ </div>`}
+/* ---------- Modelos ---------- */
+function vModelos(){
+ const est=stationOf(),M=models(est);
+ const head=`<div class="top"><div><h1>Modelos de risco · pera Rocha</h1><p>${est?esc(est.nome)+(M.ok?' · dados até '+fdate(M.last):''):'Sem estação'} · a estação ativa escolhe-se em Definições</p></div></div>`;
+ if(!M.ok)return head+emptyBox('Sem dados meteorológicos','Os modelos usam as leituras horárias da estação (temperatura, humidade, chuva e humectação foliar).','<a class="btn p" href="#meteo">Ir para Meteorologia</a>');
+ const al=alertsFor(M),c=cfg();
+ const bf=P.bichado.fases;const maxB=bf[bf.length-1][0];
+ return head+`
+ <div class="grid k4">${al.map(a=>`<div class="card"><div class="row" style="justify-content:space-between"><h3>${a.t}</h3><span class="tag t${a.n===9?9:Math.min(a.n,2)}">${a.n===9?'Inativo':a.n>=2?'Risco alto':a.n===1?'Atenção':'Baixo'}</span></div><p class="note" style="font-size:14px">${esc(a.s)}</p></div>`).join('')}</div>
+ <div class="card sec"><h2>Pedrado — períodos de infeção (V. pirina, Villalta et al. 2000)</h2><p class="note">Períodos húmidos contínuos, contados hora a hora e mesmo que atravessem a meia-noite (o período só acaba ao fim de ${P.ped.seco} h secas seguidas), comparados com as horas de molhagem que a <i>Venturia pirina</i> precisa à temperatura média do período (Villalta et al., 2000: 27 h a 4 °C, 15 h a 8 °C, 11 h a 12 °C, 10 h a 15 °C, 9 h entre 20 e 25 °C; abaixo de 4 °C não conta). Esta tabela é própria do pedrado da pereira; a de Mills foi feita para a macieira. Moderada = 1,33 × o mínimo; grave = 2 ×. Barra = horas húmidas do período; linha = mínimo para infeção leve. Conta-se ${EPOCA.ped[0]}.</p><div class="chart"><canvas id="chPed"></canvas></div>
+  <div class="legend"><span><i style="background:var(--ok)"></i>Sem infeção</span><span><i style="background:var(--amber)"></i>Leve</span><span><i style="background:#e07a2b"></i>Moderada</span><span><i style="background:var(--alert)"></i>Grave</span></div></div>
+ <div class="grid c2e sec">
+  <div class="card"><h2>Estenfiliose — índice diário</h2><p class="note">Índice 0–1 por dia (duração da humectação × favorabilidade térmica, ótimo ${P.stemph.topt[0]}–${P.stemph.topt[1]} °C, pelo menos ${P.stemph.wmin} h de molhagem); linha = soma de ${P.stemph.acum} dias. Alerta ≥ ${P.stemph.alerta}. Índice simplificado com a estrutura do BSPcast (humectação e temperatura do dia), à espera dos coeficientes do artigo original. Conta-se ${EPOCA.stem[0]}.</p><div class="chart" style="height:220px"><canvas id="chSte"></canvas></div></div>
+  <div class="card"><h2>Fogo bacteriano — Maryblyt</h2><p class="note">O modelo usado pela DRAP Centro. Com flores abertas, junta três condições: potencial epifítico <b>EIP ≥ 100</b> (110 graus-hora acima de ${P.fogo.base} °C em ${P.fogo.dias} dias), <b>molhagem</b> (chuva ≥ 0,25 mm ou orvalho no dia, ou ≥ 2,5 mm na véspera) e <b>temperatura média ≥ ${fn(P.fogo.tmed,1)} °C</b>. As três = infeção (vermelho); duas = risco moderado. Barras = EIP de cada dia. Conta-se ${EPOCA.fogo[0]}.</p><div class="chart" style="height:220px"><canvas id="chFog"></canvas></div></div>
+ </div>
+ <div class="grid c2e sec">
+  <div class="card"><h2>Bichado — graus-dia desde o biofix</h2>
+   ${!M.frutos?`<p class="note">Só se mostra quando há frutos: de ${fdate(M.fruIni)} até à colheita (${fdate(M.fruFim)}${all('producoes').some(x=>x.data===M.fruFim)?'':', data provisória'}). A data de início do vingamento muda-se em Definições.</p>`:M.gdB==null?`<p class="note">Indique o biofix (data da 1.ª captura contínua nas armadilhas) em Definições para ativar o modelo.</p>`:`<p style="margin:8px 0"><b style="font:600 30px Outfit,sans-serif">${fn(M.gdB,0)} GD</b> <span class="note">base ${P.bichado.base} °C desde ${fdate(M.biofix)}</span></p>
+   <div class="bar"><i style="width:${Math.min(100,M.gdB/maxB*100)}%"></i></div>
+   <div class="steps" style="margin-top:12px">${bf.map(f=>`<div class="step ${M.gdB>=f[0]?'done':''}"><span>${f[1]}</span><b>${f[0]} GD</b></div>`).join('')}</div>`}
+  </div>
+  <div class="card"><h2>${M.psilaOn?'Psila e rega':'Rega'}</h2>
+   ${M.psilaOn?`<p style="margin:8px 0"><b style="font:600 30px Outfit,sans-serif">${fn(M.gdP,0)} GD</b> <span class="note">psila, base ${P.psila.base} °C desde 1 de janeiro</span></p>
+   <p class="note">Use em conjunto com as observações de posturas e ninfas registadas em Observações. A psila mostra-se de março a novembro.</p>
+   <h3 style="margin-top:18px">Balanço hídrico — 7 dias</h3>`:'<p class="note">Balanço hídrico dos últimos 7 dias. A psila mostra-se de março a novembro.</p>'}
+   ${[['ET₀',M.et07],['ETc (Kc '+fn(M.kc,2)+')',M.etc7],['Chuva efetiva (80 %)',M.chuva7*0.8]].map(([l,v])=>`<div style="margin-top:10px"><div class="row" style="justify-content:space-between;font-size:14px"><span>${l}</span><b>${fn(v,1)} mm</b></div><div class="bar"><i style="width:${Math.min(100,v/Math.max(1,M.et07,M.chuva7)*100)}%"></i></div></div>`).join('')}
+   <p class="note">Necessidade de rega estimada ≈ <b>${fn(Math.max(0,M.etc7-M.chuva7*0.8),0)} mm</b> nos últimos 7 dias (≈ ${fn(Math.max(0,M.etc7-M.chuva7*0.8)*10,0)} m³/ha), antes de descontar regas já feitas.</p>
+  </div>
+ </div>
+ ${fichasDoencas(est)}
+ <p class="note">Os modelos são ferramentas de apoio à decisão com parâmetros de referência (pedrado: Villalta et al. 2000; estenfiliose: índice simplificado tipo BSPcast; fogo bacteriano: Maryblyt, o modelo usado pela DRAP Centro; graus-dia de Cydia pomonella). Confirme sempre com as observações de campo e os Avisos Agrícolas da sua região antes de tratar.</p>`;
+}
+/* ---------- motor de risco das doenças, hora a hora (observado + previsão) ---------- */
+// Fogo bacteriano: modelo Maryblyt (Steiner), o usado pela DRAP Centro e validado no Oeste com o COTHN e o INIAV.
+// Com flores abertas, há infeção quando se juntam: (H) potencial epifítico EIP ≥ 100, isto é 110 graus-hora acima de 18,3 °C nos últimos 4 dias;
+// (W) molhagem: chuva ≥ 0,25 mm ou orvalho (≥ 2 h húmidas) no dia, ou chuva ≥ 2,5 mm na véspera; (T) temperatura média do dia ≥ 15,6 °C.
+// 3 condições (com a flor) = infeção (risco elevado); 2 = risco moderado.
+Object.assign(P.fogo,{base:18.3,teto:99,dias:4,eip:110,tmed:15.6,molha:2,chuva:0.25,chuvaV:2.5,lim:[55,110,110,220]});
+function mbDay(get,d){const o=get(d),f=P.fogo;if(!o)return null;let dh=0;for(let j=0;j<f.dias;j++){const x=get(addD(d,-j));if(x)dh+=dhDay(x)}
+ const v=get(addD(d,-1)),eip=dh/f.eip*100,H=eip>=100,W=(o.chuva||0)>=f.chuva||(o.molh||0)>=f.molha||(v?.chuva||0)>=f.chuvaV,T=o.tmed!=null&&o.tmed>=f.tmed,n=H+W+T;
+ return{d,eip,dh,H,W,T,n,tmed:o.tmed,lv:n>=3?2:n>=2?1:0}}
+const mbTxt=z=>!z?'Sem dados.':`${z.lv===2?'Infeção prevista: as 4 condições do Maryblyt juntam-se':z.lv===1?'Faltam 2 das 4 condições do Maryblyt':'Condições pouco favoráveis'} · EIP ${fn(z.eip,0)} ${z.H?'✓':'(< 100)'} · molhagem ${z.W?'✓':'não'} · T média ${fn(z.tmed,1)} °C ${z.T?'✓':'(< 15,6)'}${z.lv===2&&z.d?` · procure sintomas de ${fdate(addD(z.d,4)).slice(0,5)} a ${fdate(addD(z.d,10)).slice(0,5)} (incubação de 4 a 10 dias na pereira)`:''}`;
+// janela para cortes (poda sanitária): 3 dias seguidos sem chuva e sem chuva prevista nos 2 dias seguintes (guia DGAV/COTHN/ANP/INIAV, 2025)
+function janelaCorte(est){const p=PV(),t0=today(),ch={},seco=d=>ch[d]!=null&&ch[d].mm<0.5&&(ch[d].pp==null||ch[d].pp<40);
+ if(est)for(const d of days(est.id,addD(t0,-4),t0))ch[d.data]={mm:d.chuva||0};
+ if(p)p.d.time.forEach((d,i)=>{if(d>=t0)ch[d]={mm:Math.max(p.d.p[i]||0,d===t0?ch[d]?.mm||0:0),pp:p.d.pp?.[i]}});
+ const fim=p?p.d.time[p.d.time.length-1]:t0;
+ for(let d=t0;addD(d,2)<=fim;d=addD(d,1))if([-3,-2,-1,0,1,2].every(j=>seco(addD(d,j))))return d;return null}
+P.ped.seco=8;// pedrado: um período húmido acaba ao fim de 8 h secas seguidas (as horas secas não contam)
+// Estados fenológicos que ligam cada doença (dia-mês, ajustáveis em Definições)
+// por defeito: médias do INIAV na Quinta Nova (Alcobaça), 1995–2018: início da floração ≈ 30/03, plena floração ≈ 10/04; colheita ≈ 133 dias depois da plena floração
+const FEN=[['pv','Ponta verde (abrolhamento)','05-03'],['fi','Início da floração','30-03'],['pf','Plena floração','10-04'],['ff','Fim da floração','25-04'],['col','Colheita','20-08']];
+function fen(k,y){const def=FEN.find(f=>f[0]===k)[2],v=String(cfg()['fen_'+k]||def).split('-').map(Number);return y+'-'+pad(v[1]||+def.slice(3))+'-'+pad(v[0]||+def.slice(0,2))}
+const EPOCA={ped:['da ponta verde à colheita',d=>{const y=d.slice(0,4);return d>=fen('pv',y)&&d<=fen('col',y)}],
+ stem:['da floração à colheita',d=>{const y=d.slice(0,4);return d>=fen('fi',y)&&d<=fen('col',y)}],// GO ProtecEstenfilio: há infeção nas flores e nos frutos pequenos
+ fogo:['na floração e nas flores tardias (até 2 semanas depois)',d=>{const y=d.slice(0,4);return d>=addD(fen('fi',y),-3)&&d<=addD(fen('ff',y),14)}]};
+// série horária: leituras da estação e, a seguir, a previsão
+function horas(est,from,to){const out=[],seen=new Set();
+ for(const d of days(est.id,from,to))for(const x of (d.h||[]))if(x&&x.t!=null){out.push({d:d.data,h:x.h,t:x.t,hr:x.hr,p:x.p,w:x.w,fc:0});seen.add(d.data+'|'+x.h)}
+ for(const d of prevDays())if(d.data>=from&&d.data<=to)for(const x of d.h)if(x.t!=null&&!seen.has(d.data+'|'+x.h))out.push({d:d.data,h:x.h,t:x.t,hr:x.hr,p:x.p,w:x.w,fc:1});
+ return out.sort((a,b)=>a.d<b.d?-1:a.d>b.d?1:a.h-b.h)}
+const hIdx=x=>Math.round(Date.UTC(+x.d.slice(0,4),+x.d.slice(5,7)-1,+x.d.slice(8,10))/36e5)+x.h;
+// pedrado: períodos húmidos contínuos (atravessam a meia-noite) comparados com a tabela de Villalta (V. pirina)
+function pedHoras(H){const dia={};let cur=null;
+ for(const x of H){const i=hIdx(x);if(cur&&i-cur.ult>P.ped.seco)cur=null;if(!wet(x))continue;
+  if(!cur)cur={W:0,sT:0,n:0,ini:x.d,ult:i};cur.W++;cur.sT+=x.t;cur.ult=i;
+  const T=cur.sT/cur.W,o=dia[x.d]||(dia[x.d]={n:0,W:0});if(cur.W>=o.W){o.W=cur.W;o.T=T;o.ini=cur.ini;o.need=T>=P.ped.tmin?interp(P.pirina,T):null}
+  if(T>=P.ped.tmin){const r=cur.W/interp(P.pirina,T),n=r>=2?3:r>=1.33?2:r>=1?1:0;if(n>cur.n){cur.n=n;if(n>o.n){o.n=n;o.fc=x.fc;o.Wi=cur.W;o.Ti=T;o.needI=interp(P.pirina,T)}}}}
+ return dia}
+function diasDeHoras(H){const m=new Map();for(const x of H){let o=m.get(x.d);if(!o)m.set(x.d,o={data:x.d,h:[],fc:0,nObs:0});o.h.push(x);if(x.fc)o.fc=1;else o.nObs++}
+ for(const o of m.values()){const T=o.h.map(x=>x.t);o.tmax=Math.max(...T);o.tmed=sum(T)/T.length;o.chuva=sum(o.h.map(x=>x.p||0));o.molh=o.h.filter(wet).length}
+ return m}
+const molhado=o=>!!o&&(o.molh>=P.fogo.molha||o.chuva>=0.25);
+// calendário de risco: 14 dias para trás, hoje e 7 de previsão
+function riskCal(est){const t0=today(),from=addD(t0,-14),to=addD(t0,7);if(!est)return null;
+ const H=horas(est,addD(from,-12),to);if(!H.length)return null;const PD=pedHoras(H),DM=diasDeHoras(H);
+ const ds=[];for(let d=from;d<=to;d=addD(d,1))ds.push(d);
+ const get=d=>DM.get(d),okDay=o=>o&&o.h.length>=18;
+ const accS=d=>{let s=0;for(let j=0;j<P.stemph.acum;j++){const o=get(addD(d,-j));if(o)s+=stemIdx(o)}return s};
+ const accF=d=>{let s=0;for(let j=0;j<P.fogo.dias;j++){const o=get(addD(d,-j));if(o)s+=dhDay(o)}return s};
+ const lvS=v=>v>=P.stemph.grave?2:v>=P.stemph.alerta?1:0,L=P.fogo.lim,lvF=v=>v>=L[2]?2:v>=L[1]?1:0;
+ // proteção dos tratamentos realizados: P.trat.prot dias ou até P.trat.lavagem mm de chuva
+ const feitos=tratAll().filter(x=>x.estado==='Realizado');
+ const txt=x=>[x.alvo,...x.produtos.map(q=>[q.nome,q.alvo,q.ini,q.subst].join(' '))].join(' ');
+ const prot=re=>feitos.filter(x=>re.test(txt(x))&&x.data<=to&&x.data>=addD(from,-P.trat.prot)).map(x=>{let fim=addD(x.data,P.trat.prot-1),mm=0,lav=null;
+  for(let d=addD(x.data,1);d<=fim;d=addD(d,1)){mm+=get(d)?.chuva||0;if(mm>=P.trat.lavagem){fim=d;lav=mm;break}}
+  return{ini:x.data,fim,lav,id:x.id,nome:x.produtos.map(q=>q.nome).filter(Boolean).join(' + ')||'tratamento'}});
+ const rows=DOEN.map(([k,nome,re])=>{const pr=prot(re),em=EPOCA[k];
+  const cells=ds.map(d=>{const o=get(d),on=em[1](d),fc=d>t0||(d===t0&&o?.fc),pp=pr.find(q=>d>=q.ini&&d<=q.fim)||null;
+   if(!o||(!okDay(o)&&d<t0))return{d,lv:9,on,fc,prot:pp,info:'Sem dados meteorológicos suficientes neste dia.'};
+   if(k==='ped'){const z=PD[d];const lv=z&&z.n?(z.n>=2?2:1):0;
+    return{d,lv,on,fc,prot:pp,v:z?.W||0,info:z&&z.n?`Infeção ${['','leve','moderada','grave'][z.n]}: ${z.Wi} h de humectação contínua a ${fn(z.Ti,1)} °C (a tabela da V. pirina pede ${fn(z.needI,0)} h para infeção leve)${z.ini<d?', período começado a '+fdate(z.ini).slice(0,5):''}. Um fungicida curativo ainda atua até ${fdate(addD(z.ini,P.ped.curativo)).slice(0,5)} (${P.ped.curativo} dias depois do início).`:z?`${z.W} h húmidas a ${fn(z.T,1)} °C: ${z.need?'precisa de '+fn(z.need,0)+' h para infeção':'temperatura baixa demais'}.`:'Sem humectação.'}}
+   if(k==='stem'){const v=accS(d);return{d,lv:lvS(v),on,fc,prot:pp,v,info:`Índice de ${P.stemph.acum} dias: ${fn(v,2)} (alerta a partir de ${fn(P.stemph.alerta,1)}, grave a partir de ${fn(P.stemph.grave,1)}); ${o.molh} h húmidas a ${fn(o.tmed,1)} °C de média.`}}
+   const z=mbDay(get,d);return{d,lv:z.lv,on,fc,prot:pp,v:z.eip,info:mbTxt(z)+'.'}});
+  return{k,nome,cells,prot:pr,epoca:em[0]}});
+ return{t0,ds,rows}}
+let RC=null,RCsel=null;
+function riskCalCard(){const est=stationOf();let R=null;try{R=riskCal(est)}catch(e){console.error(e)}RC=R;
+ if(!R)return `<div class="card"><h2>Risco de doenças</h2><p class="note">Sem dados meteorológicos da estação.</p></div>`;
+ const n=R.ds.length,ix=d=>R.ds.indexOf(d),wd=d=>pd(d).toLocaleDateString('pt-PT',{weekday:'narrow'});
+ const head=R.ds.map(d=>`<span class="rch${d===R.t0?' hj':''}${d>R.t0?' fc':''}">${wd(d)}<b>${+d.slice(8)}</b></span>`).join('');
+ const LVT=['sem risco','risco moderado','risco elevado'];
+ const rows=R.rows.map((r,ri)=>{const algum=r.cells.some(c=>c.on);
+  const cells=r.cells.map((c,i)=>`<button type="button" class="rcc l${c.on?c.lv:'x'}${c.fc?' fc':''}${c.d===R.t0?' hj':''}" data-rc="${ri}:${i}" aria-label="${esc(r.nome)}, ${fdate(c.d)}: ${c.on?(c.lv===9?'sem dados':LVT[c.lv]):'fora de época'}${c.prot?', protegido':''}"></button>`).join('');
+  const bars=r.prot.map(q=>{const a=Math.max(0,ix(q.ini)),b=ix(q.fim)<0?(q.fim>R.ds[n-1]?n-1:-1):ix(q.fim);if(b<0||q.fim<R.ds[0])return '';
+   return `<span class="rcp${q.lav?' lav':''}" style="grid-column:${a+2}/${b+3}" title="${esc(q.nome)} · ${fdate(q.ini)}${q.lav?' · lavado por '+fn(q.lav,0)+' mm':''}">${ix(q.ini)>=0?esc(q.nome):''}</span>`}).join('');
+  return `<div class="rcr"><span class="rcl" title="Ativa ${r.epoca}">${r.nome}${algum?'':'<small>fora de época</small>'}</span>${cells}</div><div class="rcr pr"><span class="rcl s">proteção</span>${bars}</div>`}).join('');
+ return `<div class="card rcal"><div class="row" style="justify-content:space-between;align-items:center"><div><h2 style="margin:0">Risco de doenças</h2><p class="note" style="margin:2px 0 0">${esc(est.nome)} · 14 dias passados, hoje e 7 dias de previsão · toque num dia para ver o porquê</p></div><a class="btn sm" href="#modelos">Modelos</a></div>
+ <div class="rcw" id="rcw"><div class="rcg" style="--n:${n}"><div class="rcr"><span class="rcl"></span>${head}</div>${rows}</div></div>
+ <div class="rcd" id="rcd" aria-live="polite"></div>
+ <div class="legend"><span><i class="l0"></i>Sem risco</span><span><i class="l1"></i>Moderado</span><span><i class="l2"></i>Elevado</span><span><i class="lx"></i>Fora de época</span><span><i class="l9"></i>Sem dados</span><span><i class="lfc"></i>Previsão</span><span><i class="lp"></i>Protegido</span></div></div>`}
+function rcShow(ri,i){if(!RC)return;const r=RC.rows[ri],c=r?.cells[i],el=$('#rcd');if(!c||!el)return;RCsel=[ri,i];
+ document.querySelectorAll('.rcc.sel').forEach(x=>x.classList.remove('sel'));document.querySelector(`[data-rc="${ri}:${i}"]`)?.classList.add('sel');
+ const dl=c.d===RC.t0?'Hoje':c.d===addD(RC.t0,1)?'Amanhã':c.d===addD(RC.t0,-1)?'Ontem':pd(c.d).toLocaleDateString('pt-PT',{weekday:'long',day:'numeric',month:'long'}).replace(/^./,x=>x.toUpperCase());
+ const st=!c.on?`<span class="tag t9">Fora de época</span>`:c.lv===9?`<span class="tag t9">Sem dados</span>`:`<span class="tag t${c.lv}">${['Sem risco','Risco moderado','Risco elevado'][c.lv]}</span>`;
+ el.innerHTML=`<div class="row" style="gap:8px;align-items:center"><b>${r.nome} · ${dl}</b>${st}${c.fc?'<span class="tag t9">previsão</span>':''}</div>
+ <p style="margin:6px 0 0">${c.info}${!c.on?` Esta doença só se conta ${r.epoca} (datas em Definições).`:''}</p>
+ ${c.prot?`<p class="note" style="margin:4px 0 0">Protegido pelo tratamento de ${fdate(c.prot.ini)} (${esc(c.prot.nome)}), até ${fdate(c.prot.fim)}${c.prot.lav?`, quando a chuva (${fn(c.prot.lav,0)} mm) o lavou`:''}.</p>`:c.on&&c.lv>=1&&c.lv<9?'<p class="note" style="margin:4px 0 0">Sem tratamento a proteger este dia.</p>':''}`}
+function rcBind(){const w=$('#rcw');if(!w||!RC)return;document.querySelectorAll('[data-rc]').forEach(b=>b.onclick=()=>{const[a,c]=b.dataset.rc.split(':').map(Number);rcShow(a,c)});
+ const hj=w.querySelector('.rch.hj');if(hj)w.scrollLeft=Math.max(0,hj.offsetLeft-w.clientWidth*.55);
+ // começa no dia de hoje com maior risco
+ const i=RC.ds.indexOf(RC.t0);let best=0;RC.rows.forEach((r,ri)=>{const c=r.cells[i];if(c&&c.on&&c.lv<9&&c.lv>(RC.rows[best].cells[i].on?RC.rows[best].cells[i].lv%9:-1))best=ri});
+ rcShow(...(RCsel&&RC.rows[RCsel[0]]?.cells[RCsel[1]]?RCsel:[best,i]))}
+/* ---------- Alertas de tratamento (Painel, atalho Tratar e notificações no telemóvel) ---------- */
+P.fogo.vento=60;P.trat={epoca:['03-01','08-31'],prot:10,lavagem:20,janela:14};// dias de proteção de um tratamento; mm de chuva que o lavam; dias em que se vigia a lavagem
+const DOEN=[['ped','Pedrado',/pedrad|venturi/i],['stem','Estenfiliose',/estenf|stemph/i],['fogo','Fogo bacteriano',/fogo|erwin/i]];
+export {P,interp,wetPeriod,pedrado,stemIdx,dhDay,gd,et0,frutoWin,models,LV,alertsFor,col,fichasDoencas,vModelos,mbDay,mbTxt,janelaCorte,FEN,fen,EPOCA,horas,hIdx,pedHoras,diasDeHoras,molhado,riskCal,RC,RCsel,riskCalCard,rcShow,rcBind,DOEN};

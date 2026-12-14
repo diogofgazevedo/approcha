@@ -1,0 +1,20 @@
+{
+  "permissions": {
+    "deny": [
+      "Read(./sync/**/*.json)",
+      "Read(./sync/**/*.jsonl)",
+      "Read(./sync/**/*.txt)",
+      "Read(./sync/**/*.log)",
+      "Read(./**/*.jsonl)",
+      "Read(./**/*.geojson)",
+      "Read(./**/*.shp)",
+      "Read(./**/*.shx)",
+      "Read(./**/*.dbf)",
+      "Read(./**/*.prj)",
+      "Read(./**/*.zip)",
+      "Read(./**/*.pdf)",
+      "Read(./**/*.csv)",
+      "Read(./**/*.log)"
+    ]
+  }
+}

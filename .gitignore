@@ -1,0 +1,18 @@
+# Dados (vivem no Supabase, não no repositório)
+sync/db/
+sync/escritas/
+sync/months/
+sync/out/
+sync/sifito_docs/
+sync/*.json
+sync/*.jsonl
+sync/*.txt
+sync/*.log
+*.jsonl
+*.log
+# Segredos e locais
+.env
+.env.*
+.claude/settings.local.json
+__pycache__/
+node_modules/

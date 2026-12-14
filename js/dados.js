@@ -1,0 +1,62 @@
+import {COLS,sum,uid} from './util.js';
+import {render,toast} from './main.js';
+/* ================= dados ================= */
+const S=Object.fromEntries(COLS.map(c=>[c,new Map()]));
+let DB=null,mode='a ligar',canWrite=true;
+const LK='pomar-rocha-v1';
+const loadLocal=()=>{try{const o=JSON.parse(localStorage.getItem(LK)||'{}');for(const c of COLS)S[c]=new Map(Object.entries(o[c]||{}))}catch(e){}};
+const saveLocal=()=>{try{localStorage.setItem(LK,JSON.stringify(Object.fromEntries(COLS.map(c=>[c,Object.fromEntries(S[c])]))))}catch(e){toast('Sem espaço no armazenamento local')}};
+const all=c=>[...S[c].values()];
+const cfg=()=>S.config.get('geral')||{};
+
+async function put(c,rec){
+ rec={...rec};rec.id=rec.id||uid();rec._upd=Date.now();
+ S[c].set(rec.id,rec);
+ if(DB){try{await DB.collection(c).doc(rec.id).set(rec)}catch(e){toast(e?.code==='quota_exceeded'?'Base de dados cheia: apague registos antigos':'Não foi possível guardar ('+(e?.code||'erro')+')');if(e?.code==='invalid_argument')canWrite=false}}
+ else saveLocal();
+ render();return rec;
+}
+async function del(c,id){
+ const old=S[c].get(id);S[c].delete(id);
+ if(DB){try{await DB.collection(c).doc(id).delete()}catch(e){toast('Não foi possível apagar')}}else saveLocal();
+ render();if(old)toast('Registo apagado','Anular',()=>put(c,old));
+}
+async function putMany(c,recs){
+ for(const r of recs){S[c].set(r.id,r)}
+ if(DB){for(const r of recs){try{await DB.collection(c).doc(r.id).set(r)}catch(e){toast('Falha ao importar ('+(e?.code||'erro')+')');break}}}else saveLocal();
+ render();
+}
+
+/* ================= meteorologia: agregação ================= */
+// documento meteo: {id: est_YYYY-MM-DD, est, data, h:[{h,t,hr,p,w,v}], tmin,tmax,tmed,hr,chuva,molh,et0?}
+function summarize(d){
+ const h=(d.h||[]).filter(x=>x&&x.t!=null);
+ if(h.length){
+  const t=h.map(x=>x.t);
+  d.tmin=Math.min(...t);d.tmax=Math.max(...t);d.tmed=sum(t)/t.length;
+  const hr=h.filter(x=>x.hr!=null).map(x=>x.hr);d.hr=hr.length?sum(hr)/hr.length:null;
+  d.chuva=sum(h.map(x=>x.p||0));
+  d.molh=h.filter(wet).length;
+ }
+ return d;
+}
+const wet=x=>x&&((x.w!=null&&x.w>0)||(x.p||0)>=0.2||(x.w==null&&(x.hr||0)>=90));
+function days(est,from,to){
+ return all('meteo').filter(d=>d.est===est&&d.data>=from&&d.data<=to).sort((a,b)=>a.data<b.data?-1:1);
+}
+function stationOf(){const e=all('estacoes');const sel=cfg().estacao;return e.find(x=>x.id===sel)||e[0]||null}
+function lastDay(est){const d=all('meteo').filter(x=>x.est===est).map(x=>x.data).sort();return d[d.length-1]||null}
+
+/* ---------- Módulos genéricos ---------- */
+const flt={q:'',parcela:'',ano:'',sort:null,dir:-1};
+
+// documentos mensais (sincronização automática): {est, mes, data, fonte, dias:{'AAAA-MM-DD':{...}}} → um registo por dia
+function expandMeteo(docs){
+ const m=new Map(),single=[];
+ for(const d of docs){const o=d.data();if(o&&o.dias&&typeof o.dias==='object'){for(const[k,v]of Object.entries(o.dias)){if(v&&typeof v==='object'&&/^\d{4}-\d{2}-\d{2}$/.test(k))m.set(o.est+'_'+k,{...v,est:o.est,data:k,fonte:v.fonte||o.fonte,id:o.est+'_'+k,_m:d.id})}}else single.push([d.id,{...o,id:d.id}])}
+ for(const[k,v]of single)if(!(v.demo&&m.has(k)))m.set(k,v); // registos manuais/CSV sobrepõem-se; exemplo nunca se sobrepõe a dados reais
+ return m;
+}
+const setMode=v=>(mode=v);
+const setDB=v=>(DB=v);
+export {S,DB,mode,canWrite,LK,loadLocal,saveLocal,all,cfg,put,del,putMany,summarize,wet,days,stationOf,lastDay,flt,expandMeteo,setMode,setDB};

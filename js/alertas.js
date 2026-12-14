@@ -1,0 +1,48 @@
+import {addD,esc,fdate,fn,pad,pd,sum,today} from './util.js';
+import {all,days,stationOf} from './dados.js';
+import {DOEN,P,fen,janelaCorte,models,riskCal} from './modelos.js';
+import {tratAll} from './tratamentos.js';
+import {PV,prevAnalysis} from './meteo.js';
+import {pname} from './main.js';
+// alertas só na época ativa do pomar: da pré-floração (início de março) ao fim de agosto
+const alertOn=(d=today())=>d.slice(5)>=P.trat.epoca[0]&&d.slice(5)<=P.trat.epoca[1];
+function treatAlerts(){if(!alertOn())return [];
+ const out=[],t0=today(),est=stationOf(),M=est?models(est):{ok:false},p=PV(),A=p?prevAnalysis(p):[];
+ const dnm=d=>d===t0?'hoje':d===addD(t0,1)?'amanhã':pd(d).toLocaleDateString('pt-PT',{weekday:'long',day:'numeric',month:'numeric'});
+ const T=tratAll(),feitos=T.filter(x=>x.estado==='Realizado'&&x.data<=t0).sort((a,b)=>a.data<b.data?1:-1);
+ const txt=x=>[x.alvo,...x.produtos.map(q=>[q.nome,q.alvo,q.subst].join(' '))].join(' ');
+ const prods=x=>x.produtos.map(q=>q.nome).filter(Boolean).join(' + ')||'tratamento';
+ const chuvaDesde=d=>est?sum(days(est.id,addD(d,1),t0).map(x=>x.chuva||0)):0;
+ const estado=re=>{const lt=feitos.find(x=>re.test(txt(x)));if(!lt)return{lt:null,prot:false};
+  const dias=Math.round((pd(t0)-pd(lt.data))/864e5),mm=chuvaDesde(lt.data);return{lt,dias,mm,prot:dias<P.trat.prot&&mm<P.trat.lavagem}};
+ // 1) risco das doenças (calendário de risco): só dias na época da doença e sem tratamento a proteger
+ let RCa=null;try{RCa=riskCal(est)}catch(_){}
+ if(RCa)for(const [ri,[k,nome,re]] of DOEN.entries()){const r=RCa.rows[ri],c=r.cells.find(c=>c.d>=addD(t0,-2)&&c.on&&c.lv>=1&&c.lv<9&&!c.prot);if(!c)continue;
+  if(T.some(x=>x.estado==='Planeado'&&x.data>=t0&&re.test(txt(x))))continue;// já há tratamento planeado: o alerta do plano chega
+  const E=estado(re),ult=E.lt?` Último tratamento a ${fdate(E.lt.data)} (${esc(prods(E.lt))})${E.mm>=P.trat.lavagem?`, lavado por ${fn(E.mm,0)} mm de chuva`:`, há ${E.dias} dias`}.`:' Sem tratamento registado para esta doença.';
+  out.push({id:`risco:${k}:${c.lv}`,n:c.lv,tipo:'risco',t:`${nome}: tratar`,s:`${c.d===t0?'Hoje':c.d<t0?fdate(c.d).slice(0,5):dnm(c.d).replace(/^./,x=>x.toUpperCase())}: ${c.info}${ult}`,dia:c.d})}
+ // 2) chuva que lavou um tratamento recente
+ const vistos=new Set();
+ for(const x of feitos){if(Math.round((pd(t0)-pd(x.data))/864e5)>P.trat.janela)break;const dz=DOEN.find(([, ,re])=>re.test(txt(x)));const k=dz?dz[0]:'outro';if(vistos.has(k))continue;vistos.add(k);
+  const mm=chuvaDesde(x.data);if(mm>=P.trat.lavagem)out.push({id:`lav:${x.id}`,n:1,tipo:'lavagem',t:'Chuva lavou o tratamento',s:`${fn(mm,0)} mm de chuva desde ${fdate(x.data)} sobre ${esc(prods(x))}${x.alvo?' ('+esc(x.alvo.split(' (')[0])+')':''}. Verifique se é preciso repetir.`,dia:x.data,trat:x.id})}
+ // 3) tratamentos planeados: em atraso, hoje e amanhã
+ for(const x of T.filter(x=>x.estado==='Planeado'&&x.data<=addD(t0,1)).sort((a,b)=>a.data<b.data?-1:1)){
+  const i=p?p.d.time.indexOf(x.data):-1,bl=i>=0?A[i].blocos:[],jan=bl.length?` Melhor janela: ${bl.map(b=>pad(b[0])+'–'+pad(b[1]+1)+' h').join(', ')}.`:i>=0?' Sem boa janela prevista (vento ou chuva).':'';
+  const q=x.data<t0?['atraso','Tratamento planeado em atraso',`Estava marcado para ${fdate(x.data)}`,2]:x.data===t0?['hoje','Tratamento planeado para hoje','Hoje',2]:['vespera','Tratamento planeado para amanhã','Amanhã',1];
+  out.push({id:`plan:${x.id}:${q[0]}${q[0]==='atraso'?':'+t0:''}`,n:q[3],tipo:'plano',t:q[1],s:`${q[2]}${x.hora?' às '+esc(x.hora):''}: ${esc(prods(x))}${x.alvo?' contra '+esc(x.alvo.split(' (')[0].toLowerCase()):''}${x.parcelas.length?' · '+(x.parcelas.length>=all('parcelas').length&&x.parcelas.length>2?'todas as parcelas':x.parcelas.map(pname).map(esc).join(', ')):''}.${jan}`,dia:x.data,trat:x.id})}
+ // 4) fogo bacteriano: granizo ou vento forte abrem feridas → cicatrizante nas 24 h seguintes (guia DGAV 2025)
+ if(p)p.d.time.forEach((d,i)=>{if(d<t0||d>addD(t0,2))return;const y=d.slice(0,4);if(d<fen('pv',y)||d>fen('col',y))return;
+  const gr=[96,99].includes(p.d.wc?.[i]),g=p.d.g?.[i]||0;if(!gr&&g<P.fogo.vento)return;
+  out.push({id:`trauma:${d}`,n:1,tipo:'risco',t:'Fogo bacteriano: '+(gr?'granizo previsto':'vento forte previsto'),s:`${dnm(d).replace(/^./,x=>x.toUpperCase())}: ${gr?'trovoada com possível granizo':'rajadas até '+fn(g,0)+' km/h'}. As feridas abrem a porta à bactéria: aplique um cicatrizante (ou cobre) nas 24 h seguintes.`,dia:d})});
+ // 5) janela para cortes, quando houve fogo bacteriano observado nos últimos 6 meses
+ if(all('registos').some(r=>/fogo|erwin/i.test(r.alvo||'')&&r.data>=addD(t0,-180))){const jc=janelaCorte(est);
+  if(jc)out.push({id:`corte:${jc}`,n:0,tipo:'corte',t:'Janela para cortes do fogo bacteriano',s:`${dnm(jc).replace(/^./,x=>x.toUpperCase())}: 3 dias sem chuva e sem chuva prevista nos 2 seguintes. Corte 50 cm abaixo dos sintomas, desinfete as ferramentas e queime o material.`,dia:jc})}
+ return out.sort((a,b)=>b.n-a.n||(a.dia<b.dia?-1:1))}
+function alertCard(){const L=treatAlerts();
+ const ic={risco:'M12 3l9 16H3z M12 10v4 M12 17h.01',lavagem:'M12 3s6 7 6 11a6 6 0 0 1-12 0c0-4 6-11 6-11z',plano:'M4 6h16v14H4z M4 10h16 M8 3v5 M16 3v5',corte:'M6 6a3 3 0 1 0 0 .1 M6 18a3 3 0 1 0 0 .1 M8.5 7.5L20 18 M8.5 16.5L20 6'};
+ if(!L.length)return `<div class="card alc ok"><div class="row" style="gap:12px;align-items:center"><span class="ali t0"><svg viewBox="0 0 24 24"><path d="M5 13l4 4L19 7"/></svg></span><div><h2 style="margin:0">${alertOn()?'Sem alertas de tratamento':'Alertas em pausa até março'}</h2><p class="note" style="margin:2px 0 0">${!alertOn()?'Os alertas estão desligados fora da época: voltam a 1 de março (pré-floração) e acompanham o pomar até ao fim de agosto.':'Nenhuma doença em risco sem proteção, nenhum tratamento lavado e nada planeado para hoje ou amanhã.'}</p></div></div></div>`;
+ return `<div class="card alc"><div class="row" style="justify-content:space-between;align-items:center"><h2 style="margin:0">Alertas de tratamento <span class="alnum">${L.length}</span></h2><a class="btn sm" href="#tratamentos">Tratamentos</a></div>
+ <div class="all">${L.map(a=>`<div class="alr n${a.n}"><span class="ali t${a.n}"><svg viewBox="0 0 24 24"><path d="${ic[a.tipo]}"/></svg></span><div class="alt"><b>${a.t}</b><span>${a.s}</span></div>
+  ${a.tipo==='corte'?'<a class="btn sm" href="#modelos">Ver</a>':`<button class="btn sm${a.tipo==='plano'?'':' p'}" data-alr="${a.trat?esc(a.trat):''}" data-cp="${a.tipo==='lavagem'?1:''}">${a.tipo==='plano'?'Abrir':a.tipo==='lavagem'?'Repetir':'Registar'}</button>`}</div>`).join('')}</div>
+ <p class="note" style="margin:8px 0 0">Também recebe estes alertas no telemóvel quando surgem (das 7h às 22h). Um tratamento protege ${P.trat.prot} dias, ou até ${P.trat.lavagem} mm de chuva.</p></div>`}
+export {alertOn,treatAlerts,alertCard};
