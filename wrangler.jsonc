@@ -1,7 +1,8 @@
-// Cloudflare Workers (só ficheiros estáticos): publica a raiz do repositório,
-// menos o que está em .assetsignore (sync/, docs/, testes/, configurações). Não precisa de comando de build.
+// Cloudflare Workers (só ficheiros estáticos): o próprio "wrangler deploy" corre publicar.sh,
+// que copia para publica/ só os ficheiros do site. Não é preciso comando de build no painel.
 {
   "name": "approcha",
   "compatibility_date": "2025-06-01",
-  "assets": { "directory": "./" }
+  "build": { "command": "bash publicar.sh" },
+  "assets": { "directory": "./publica" }
 }
