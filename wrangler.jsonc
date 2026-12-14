@@ -1,0 +1,6 @@
+// Cloudflare Workers (só ficheiros estáticos): o build corre "bash publicar.sh" e publica a pasta publica/.
+{
+  "name": "approcha",
+  "compatibility_date": "2026-12-01",
+  "assets": { "directory": "./publica" }
+}
