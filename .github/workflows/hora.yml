@@ -1,0 +1,48 @@
+# Tarefa de hora a hora da AppRocha: tempo atual, histórico/previsão (de 3 em 3 h) e alertas (1/3 a 31/8).
+# Corre das 5:53 às 21:53 UTC (6h–22h de Lisboa no verão, 5h–21h no inverno).
+name: Hora a hora
+on:
+  schedule:
+    - cron: '53 5-21 * * *'
+  workflow_dispatch:
+    inputs:
+      tudo:
+        description: 'Forçar histórico e previsão'
+        type: boolean
+        default: false
+concurrency: { group: dados, cancel-in-progress: false }
+permissions: { contents: read }
+jobs:
+  hora:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+      SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
+      SUPABASE_DONO: ${{ secrets.SUPABASE_DONO }}
+      NTFY_TOPICO: ${{ secrets.NTFY_TOPICO }}
+      WU_KEY: ${{ secrets.WU_KEY }}
+      EC_APP: ${{ secrets.EC_APP }}
+      EC_KEY: ${{ secrets.EC_KEY }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Época dos alertas?
+        id: epoca
+        run: |
+          md=$(TZ=Europe/Lisbon date +%m-%d)
+          if [[ "$md" > "02-31" && "$md" < "09-01" ]]; then echo "sim=1" >> "$GITHUB_OUTPUT"; fi
+      - uses: actions/setup-node@v4
+        if: steps.epoca.outputs.sim
+        with: { node-version: 20 }
+      - name: Playwright (só na época dos alertas)
+        if: steps.epoca.outputs.sim
+        uses: actions/cache@v4
+        with: { path: ~/.cache/ms-playwright, key: pw-1.49-chromium }
+      - if: steps.epoca.outputs.sim
+        run: npm i --no-save --no-audit --no-fund playwright@1.49.1 && npx playwright install --with-deps chromium
+      - name: Descarregar dados do Supabase
+        run: python3 sync/supabase.py baixar config meteo estacoes parcelas tratamentos
+      - name: Correr a hora
+        run: python3 sync/hora.py ${{ inputs.tudo && '--tudo' || '' }} > sync/saida.json
+      - name: Gravar no Supabase e notificar
+        run: python3 sync/supabase.py gravar sync/saida.json

@@ -1,0 +1,26 @@
+# Teste rápido (Painel, gráficos, alertas, entrada no modo site) sempre que o código muda.
+name: Testes
+on:
+  push:
+    paths: ['index.html', 'css/**', 'js/**', 'testes/**', 'sync/alertas.js', '.github/workflows/testes.yml']
+  workflow_dispatch:
+permissions: { contents: read }
+jobs:
+  rapido:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+      SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 20 }
+      - uses: actions/cache@v4
+        with: { path: ~/.cache/ms-playwright, key: pw-1.49-chromium }
+      - run: npm i --no-save --no-audit --no-fund playwright@1.49.1 && npx playwright install --with-deps chromium
+      - name: Dados de teste (do Supabase)
+        run: python3 sync/supabase.py baixar config meteo estacoes parcelas tratamentos insumos
+      - run: node testes/rapido.js sync/db
+      - run: node testes/rapido.js --supabase sync/db
+      - run: node testes/rapido.js sync/db 2026-05-15

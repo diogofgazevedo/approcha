@@ -21,10 +21,10 @@
 - Pedidos curtos e concretos: ir direto ao sítio indicado (ex.: "cartão de tratamentos do Painel"), sem varrer a app inteira.
 - Trabalho pesado (logs das tarefas agendadas, catálogo DGAV, pesquisas no código todo): quando o pedido começar por "Usa um subagente para…", fazê-lo num subagente e trazer só o resultado.
 
-## Tarefas agendadas
+## Tarefas agendadas (GitHub Actions)
 
-- Uma só tarefa de hora a hora, das 6h às 22h (Lisboa), na sessão dedicada «AppRocha — tarefas agendadas» (não nesta conversa): `sync/hora.py` decide o que fazer em cada hora e prepara as escritas; o Claude só descarrega as coleções, corre o script, grava e envia a notificação.
-- Tempo atual sempre; histórico WU/ERA5 e previsão às 6, 9, 12, 15, 18 e 21 h; alertas só de 1/3 a 31/8.
-- As chaves vêm das variáveis de ambiente `WU_KEY`, `EC_APP` e `EC_KEY`, definidas pelo utilizador nas definições do ambiente.
-- Ao alterar um script de `sync/` ou a app, publicar no artifact: a sessão dedicada volta a buscar os ficheiros às 6h (ou se faltarem).
-- Catálogo DGAV: mensal, continua como estava.
+- `.github/workflows/hora.yml`: de hora a hora (5:53–21:53 UTC). `sync/supabase.py baixar` traz as coleções do Supabase para `sync/db/`, `sync/hora.py` decide o que fazer nessa hora, `sync/supabase.py gravar` grava as escritas e envia a notificação pelo ntfy.
+- Tempo atual sempre; histórico WU/ERA5 e previsão às 6, 9, 12, 15, 18 e 21 h (Lisboa); alertas só de 1/3 a 31/8 (só nessa época se instala o Playwright).
+- `.github/workflows/dgav.yml`: catálogo DGAV no dia 1 de cada mês. `.github/workflows/testes.yml`: teste rápido a cada alteração do código.
+- Chaves nos segredos do repositório: `WU_KEY`, `EC_APP`, `EC_KEY`, `SUPABASE_URL`, `SUPABASE_SERVICE_KEY`, `SUPABASE_DONO`, `NTFY_TOPICO`. Nunca em ficheiros.
+- Durante a transição, a tarefa antiga do Claude continua a escrever só no artifact.
