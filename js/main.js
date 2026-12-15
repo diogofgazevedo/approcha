@@ -191,7 +191,8 @@ document.addEventListener('click',e=>{
 let lastR=null;
 window.addEventListener('hashchange',()=>{const r=route();if(r!==lastR){flt.q='';flt.sort=null;flt.dir=MOD[r]&&!MOD[r].date?1:-1;flt.estado='';lastR=r}render();window.scrollTo(0,0)});
 $('#dlg').addEventListener('close',()=>setTimeout(render,0));
-let tT;function toast(msg,btn,fnc){$('#tmsg').textContent=msg;const b=$('#tbtn');b.textContent=btn||'';b.style.display=btn?'':'none';b.onclick=()=>{fnc&&fnc();$('#toast').style.display='none'};$('#toast').style.display='flex';clearTimeout(tT);tT=setTimeout(()=>$('#toast').style.display='none',btn?7000:3000)}
+const REDE={n:0,offline:false};
+let tT;function toast(msg,btn,fnc){if(REDE.offline&&/guardad|apagad/i.test(msg))msg+=' no telemóvel · vai ser enviado quando houver rede';$('#tmsg').textContent=msg;const b=$('#tbtn');b.textContent=btn||'';b.style.display=btn?'':'none';b.onclick=()=>{fnc&&fnc();$('#toast').style.display='none'};$('#toast').style.display='flex';clearTimeout(tT);tT=setTimeout(()=>$('#toast').style.display='none',btn?7000:3000)}
 matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change',render);
 new MutationObserver(render).observe(document.documentElement,{attributes:true,attributeFilter:['data-theme']});
 /* ---------- entrada (Supabase) ---------- */
@@ -206,6 +207,16 @@ function ligarLogin(){
   try{await entrar(f.get('email'),f.get('senha'));LOGIN=false;ligarSupabase()}catch(x){b.disabled=false;$('#lg_m').textContent=/invalid/i.test(x?.message||'')?'Email ou palavra-passe errados.':'Não foi possível entrar ('+(x?.message||'erro')+').'}};
  $('#lg_l').onclick=()=>{LOGIN=false;setMode('neste navegador');render()};
 }
+/* ---------- sem rede: estado da fila de registos por enviar ---------- */
+window.addEventListener('approcha-fila',e=>{const d=e.detail||{};if(d.erro){toast(d.erro);return}
+ const era=REDE.n;Object.assign(REDE,d);let b=document.getElementById('rede');
+ if(!b){document.body.insertAdjacentHTML('beforeend','<div id="rede" role="status" hidden></div>');b=document.getElementById('rede')}
+ const t=REDE.offline?'Sem rede'+(REDE.n?' · '+REDE.n+(REDE.n>1?' registos':' registo')+' por enviar':' · a mostrar os dados guardados no aparelho'):REDE.n?'A enviar '+REDE.n+(REDE.n>1?' registos':' registo')+'…':'';
+ b.hidden=!t||LOGIN;b.textContent=t;b.classList.toggle('off',REDE.offline);
+ if(!REDE.offline&&era&&!REDE.n)toast('Registos feitos sem rede já foram enviados');
+ if(REDE.offline&&/sincroniz|carregar|confirmar|lenta/.test(mode)){setMode('sem rede · dados guardados no aparelho');render()}
+ else if(!REDE.offline&&/sem rede/.test(mode)){setMode('base de dados partilhada');render()}});
+if('serviceWorker' in navigator&&!window.claude&&isSecureContext)addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}));
 /* ---------- arranque ---------- */
 lastR=route();flt.dir=MOD[lastR]&&!MOD[lastR].date?1:-1;
 loadLocal();setMode('neste navegador');render();
@@ -223,7 +234,7 @@ async function ligarSupabase(){
 function ligarBD(db,supa=false){
  SUPA=supa;setDB(db);setMode('a sincronizar…');for(const c of COLS)S[c]=new Map();render();
  const got=new Set(),ok=new Set();let slow=false,rT=null;
- const upd=()=>{setMode(ok.size===COLS.length?'base de dados partilhada':got.size<COLS.length?`a carregar dados (${got.size} de ${COLS.length})…`+(slow?' · ligação lenta':''):slow?'ligação lenta · a mostrar os dados guardados':'a confirmar a ligação…');
+ const upd=()=>{setMode(REDE.offline&&got.size===COLS.length?'sem rede · dados guardados no aparelho':ok.size===COLS.length?'base de dados partilhada':got.size<COLS.length?`a carregar dados (${got.size} de ${COLS.length})…`+(slow?' · ligação lenta':''):slow?'ligação lenta · a mostrar os dados guardados':'a confirmar a ligação…');
   clearTimeout(rT);rT=setTimeout(render,got.size<COLS.length?120:0)};// junta várias chegadas seguidas num só desenho
  const timer=setTimeout(()=>{slow=true;upd()},20000);
  const subs=COLS.map(c=>{

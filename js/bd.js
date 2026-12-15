@@ -12,8 +12,24 @@ async function cliente(){
  return sb;
 }
 
+// Guardado no aparelho (IndexedDB): cópia das coleções e fila de escritas por enviar.
+// Sem rede a app abre com a cópia e os registos ficam na fila até haver ligação.
+const IDB={db:null,
+ abrir(){if(this.db)return this.db;this.db=new Promise((ok,er)=>{try{const r=indexedDB.open('approcha',1);r.onupgradeneeded=()=>{const d=r.result;d.createObjectStore('col');d.createObjectStore('fila',{keyPath:'k'})};r.onsuccess=()=>ok(r.result);r.onerror=()=>er(r.error)}catch(e){er(e)}});return this.db},
+ async op(st,modo,f){const d=await this.abrir();return new Promise((ok,er)=>{const t=d.transaction(st,modo),o=t.objectStore(st);let res;const q=f(o);if(q)q.onsuccess=()=>res=q.result;t.oncomplete=()=>ok(res);t.onerror=()=>er(t.error);t.onabort=()=>er(t.error)})},
+ lerCol:c=>IDB.op('col','readonly',o=>o.get(c)).catch(()=>null),
+ gravarCol:(c,m)=>IDB.op('col','readwrite',o=>o.put(Object.fromEntries(m),c)).catch(()=>{}),
+ fila:()=>IDB.op('fila','readonly',o=>o.getAll()).then(l=>(l||[]).sort((a,b)=>a.t-b.t)).catch(()=>[]),
+ porNaFila:x=>IDB.op('fila','readwrite',o=>o.put(x)),
+ tirarDaFila:k=>IDB.op('fila','readwrite',o=>o.delete(k)).catch(()=>{})
+};
+// falha de rede (tenta outra vez mais tarde) ou erro do servidor (não adianta repetir)?
+const semRede=e=>!navigator.onLine||!e||!e.code||/fetch|network|load failed|timeout|abort/i.test(e.message||'');
+const avisarFila=d=>window.dispatchEvent(new CustomEvent('approcha-fila',{detail:d}));
+
 const PAG=1000;
 async function lerColecao(c){
+ await cliente();
  const m=new Map();
  for(let i=0;;i+=PAG){
   const {data,error}=await sb.from('docs').select('id,dados').eq('colecao',c).order('id').range(i,i+PAG-1);
@@ -27,23 +43,56 @@ async function lerColecao(c){
 function criarBD(){
  const cache=new Map();      // colecao → Map(id → dados)
  const ouvintes=new Map();   // colecao → Set({ok,err})
- let canal=null;
- const snap=c=>({docs:[...(cache.get(c)||new Map())].map(([id,d])=>({id,data:()=>d})),metadata:{fromCache:false}});
- const avisar=c=>{const s=snap(c);for(const o of ouvintes.get(c)||[])try{o.ok(s)}catch(e){console.error(e)}};
+ let canal=null,offline=false,nFila=0,aEnviar=null;
+ const snap=(c,fc=false)=>({docs:[...(cache.get(c)||new Map())].map(([id,d])=>({id,data:()=>d})),metadata:{fromCache:fc}});
+ const avisar=(c,fc)=>{const s=snap(c,fc);for(const o of ouvintes.get(c)||[])try{o.ok(s)}catch(e){console.error(e)}};
  const pend=new Set();let pT=null;
- const agendar=c=>{pend.add(c);clearTimeout(pT);pT=setTimeout(()=>{const l=[...pend];pend.clear();l.forEach(avisar)},60)};
- function ligarTempoReal(){
-  if(canal)return;
+ const agendar=c=>{pend.add(c);clearTimeout(pT);pT=setTimeout(()=>{const l=[...pend];pend.clear();l.forEach(x=>avisar(x))},60)};
+ const estado=()=>avisarFila({n:nFila,offline,aEnviar:!!aEnviar});
+ async function ligarTempoReal(){
+  if(canal)return;try{await cliente()}catch(e){return}if(canal)return;
   canal=sb.channel('docs').on('postgres_changes',{event:'*',schema:'public',table:'docs'},p=>{
    const r=p.eventType==='DELETE'?p.old:p.new;const c=r?.colecao;if(!c||!cache.has(c))return;
    if(p.eventType==='DELETE')cache.get(c).delete(r.id);else cache.get(c).set(r.id,r.dados);
-   agendar(c);
+   agendar(c);guardarCopia(c);
   }).subscribe();
  }
- const local=(c,id,d)=>{if(!cache.has(c))return;if(d===undefined)cache.get(c).delete(id);else cache.get(c).set(id,d);agendar(c)};
+ const gT={};const guardarCopia=c=>{clearTimeout(gT[c]);gT[c]=setTimeout(()=>cache.has(c)&&IDB.gravarCol(c,cache.get(c)),1500)};
+ const local=(c,id,d)=>{if(!cache.has(c))return;if(d===undefined)cache.get(c).delete(id);else cache.get(c).set(id,d);agendar(c);guardarCopia(c)};
+ // envia a fila pela ordem em que foi feita; para na primeira falha de rede
+ async function enviar(){
+  if(aEnviar)return aEnviar;
+  aEnviar=(async()=>{const l=await IDB.fila();nFila=l.length;if(!l.length){offline=false;estado();return}estado();
+   try{await cliente()}catch(e){offline=true;return}
+   for(const x of l){
+    const {error}=x.dados===null?await sb.from('docs').delete().eq('colecao',x.c).eq('id',x.id):await sb.from('docs').upsert({colecao:x.c,id:x.id,dados:x.dados},{onConflict:'colecao,id'});
+    if(error&&semRede(error)){offline=true;break}
+    if(error)avisarFila({erro:'Um registo não foi aceite pelo servidor ('+(error.message||error.code)+')'});
+    await IDB.tirarDaFila(x.k);nFila--;offline=false;estado();
+   }})().finally(()=>{aEnviar=null;estado()});
+  return aEnviar;
+ }
+ async function escrever(c,id,d){
+  local(c,id,d);
+  try{await IDB.porNaFila({k:c+'|'+id,c,id,dados:d===undefined?null:d,t:Date.now()})}
+  catch(e){await cliente();const {error}=d===undefined?await sb.from('docs').delete().eq('colecao',c).eq('id',id):await sb.from('docs').upsert({colecao:c,id,dados:d},{onConflict:'colecao,id'});if(error)throw error;return} // sem IndexedDB: envio direto, como antes
+  nFila++;await enviar();
+ }
+ // ao voltar a rede: enviar a fila e trazer de novo as coleções
+ async function refrescar(){await enviar();if(offline)return;for(const c of ouvintes.keys())ler(c,true)}
+ window.addEventListener('online',()=>refrescar());
+ document.addEventListener('visibilitychange',()=>{if(!document.hidden&&(offline||nFila))refrescar()});
+ setInterval(()=>{if(nFila&&navigator.onLine)enviar()},60000);
+ async function ler(c,silencioso){
+  try{const m=await lerColecao(c);for(const x of await IDB.fila())if(x.c===c){if(x.dados===null)m.delete(x.id);else m.set(x.id,x.dados)}
+   cache.set(c,m);offline=false;estado();avisar(c);IDB.gravarCol(c,m)}
+  catch(e){if(semRede(e)&&cache.has(c)){offline=true;estado();if(!silencioso)avisar(c,true)}else if(!silencioso)for(const x of ouvintes.get(c)||[])x.err(e)}
+ }
+ IDB.fila().then(l=>{nFila=l.length;if(nFila)enviar();else estado()});
  return {
   // importação em bloco: lista de {colecao,id,dados}, em lotes
   async importar(lista,progresso){
+   await cliente();
    for(let i=0;i<lista.length;i+=20){
     const lote=lista.slice(i,i+20);
     const {error}=await sb.from('docs').upsert(lote.map(d=>({colecao:d.colecao,id:d.id,dados:d.dados})),{onConflict:'colecao,id'});
@@ -52,16 +101,17 @@ function criarBD(){
     progresso&&progresso(Math.min(i+20,lista.length),lista.length);
    }
   },
+  enviar,
   collection(c){return{
    doc(id){return{
-    async set(obj){const {error}=await sb.from('docs').upsert({colecao:c,id,dados:obj},{onConflict:'colecao,id'});if(error)throw error;local(c,id,obj)},
-    async delete(){const {error}=await sb.from('docs').delete().eq('colecao',c).eq('id',id);if(error)throw error;local(c,id)}
+    set:obj=>escrever(c,id,obj),
+    delete:()=>escrever(c,id,undefined)
    }},
    onSnapshot(ok,err){
-    const o={ok,err:err||(()=>{})};if(!ouvintes.has(c))ouvintes.set(c,new Set());ouvintes.get(c).add(o);
+    const o={ok,err:err||(()=>{})};const novo=!ouvintes.has(c);if(novo)ouvintes.set(c,new Set());ouvintes.get(c).add(o);
     ligarTempoReal();
-    if(cache.has(c))setTimeout(()=>ok(snap(c)),0);
-    else lerColecao(c).then(m=>{if(!cache.has(c))cache.set(c,m);avisar(c)},e=>{for(const x of ouvintes.get(c)||[])x.err(e)});
+    if(cache.has(c))setTimeout(()=>ok(snap(c,offline)),0);
+    else if(novo)(async()=>{const g=await IDB.lerCol(c);if(g&&!cache.has(c)){const m=new Map(Object.entries(g));for(const x of await IDB.fila())if(x.c===c){if(x.dados===null)m.delete(x.id);else m.set(x.id,x.dados)}cache.set(c,m);avisar(c,true)}ler(c)})();
     return()=>ouvintes.get(c)?.delete(o);
    }
   }}
@@ -69,8 +119,11 @@ function criarBD(){
 }
 
 // Sessão ---------------------------------------------------------------
+// sem rede vale a sessão guardada no aparelho (a fila só é enviada quando o Supabase a aceitar)
+const sessaoGuardada=()=>{try{return Object.keys(localStorage).some(k=>/^sb-.*-auth-token$/.test(k))}catch(e){return false}};
 export async function sessao(){
- try{await cliente();const {data}=await sb.auth.getSession();return data.session||null}catch(e){console.error(e);return null}
+ try{await cliente();const {data,error}=await sb.auth.getSession();if(data.session)return data.session;if(error&&semRede(error)&&sessaoGuardada())return {offline:true};return null}
+ catch(e){console.error(e);return sessaoGuardada()?{offline:true}:null}
 }
 export async function entrar(email,senha){
  await cliente();const {error}=await sb.auth.signInWithPassword({email,password:senha});if(error)throw error;
