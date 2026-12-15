@@ -28,7 +28,7 @@ const ICD='M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM4 12h2M18 12h2M12 4v2M12 18v2';
 // Menu lateral: poucos temas; cada tema abre a primeira página e mostra as restantes como separadores no topo
 const HUBS=[
  ['painel','Painel',[['painel','Painel']]],
- ['pomar','Pomar',[['mapa','Mapa'],['parcelas','Parcelas'],['estacoes','Estações']]],
+ ['pomar','Exploração',[['mapa','Mapa'],['parcelas','Parcelas'],['estacoes','Estações']]],
  ['tempo','Tempo',[['meteo','Meteorologia'],['previsao','Previsão'],['frio','Horas de frio'],['comparar','Comparar anos']]],
  ['riscos','Riscos',[['modelos','Modelos de risco']]],
  ['tratar','Tratamentos',[['tratamentos','Tratamentos'],['produtos','Fitofármacos'],['insumos','Adubos e adjuvantes'],['catalogo','Catálogo DGAV']]],
