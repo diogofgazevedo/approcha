@@ -53,7 +53,7 @@ const MODS=[
 {id:'registos',t:'Observações',sing:'observação',grp:'Caderno de campo',ic:'M4 4h16v16H4zM8 9h8M8 13h8M8 17h5',date:'data',
  f:[['data','Data','date',1],['parcela','Parcela','parcela',1],['estado','Estado fenológico','select',0,BBCH],['alvo','Praga / doença observada','select',0,['—',...ALVOS]],['nivel','Nível / % órgãos atacados','number'],['armadilha','Capturas na armadilha','number'],['limiar','Acima do nível económico?','select',0,['Não','Sim']],['notas','Notas','textarea']],
  cols:['data','parcela','estado','alvo','nivel','armadilha','limiar']},
-{id:'calibres',t:'Calibre dos frutos',sing:'medição',grp:'Resultados',ic:'M12 4a8 8 0 1 0 0 16a8 8 0 0 0 0-16zM4 12h16M8 7v10M16 7v10',date:'data',
+{id:'calibres',t:'Calibre dos frutos',sing:'medição',grp:'Caderno de campo',ic:'M12 4a8 8 0 1 0 0 16a8 8 0 0 0 0-16zM4 12h16M8 7v10M16 7v10',date:'data',
  f:[['data','Data','date',1],['parcela','Parcela','parcela',1],['diam','Diâmetros dos frutos (mm), separados por espaços','textarea'],['notas','Notas','textarea']],
  cols:['data','parcela','_n','_dmed','_pmed']},
 {id:'producoes',t:'Produções',sing:'colheita',grp:'Resultados',ic:'M12 7c-3 0-5 3-5 7s2 7 5 7 5-3 5-7-2-7-5-7zM12 7c0-2 1-4 3-4',date:'data',

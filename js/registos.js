@@ -169,7 +169,7 @@ function openForm(mid,rec={},copy=false){
  if(mid==='calibres'){const t=$('#f_diam');if(t)t.placeholder='Ex.: 52 55 49 58 61 50 …  (20 a 50 frutos marcados ou ao acaso, diâmetro máximo em mm)'}
 }
 // folha "Registar": um toque para cada tipo de atividade + repetir as últimas
-const QK=[['tratamentos','Tratamento','tratar'],['trabalhos','Trabalho','caderno'],['registos','Observação','riscos'],['regas','Rega','tempo'],['adubacoes','Adubação','caderno'],['fertirrega','Fertirrega','caderno'],['producoes','Colheita','colheita'],['calibres','Calibre','colheita']];
+const QK=[['tratamentos','Tratamento','tratar'],['trabalhos','Trabalho','caderno'],['registos','Observação','riscos'],['calibres','Calibre','colheita'],['regas','Rega','tempo'],['adubacoes','Adubação','caderno'],['fertirrega','Fertirrega','caderno'],['producoes','Colheita','colheita']];
 function openQuick(NIC){
  const rec=[];for(const[mid]of QK){if(!S[mid])continue;const L=all(mid).filter(x=>x.data&&(mid!=='tratamentos'||x.estado!=='Planeado')).sort((a,b)=>(b.data||'').localeCompare(a.data||''));if(L[0])rec.push([mid,L[0]])}
  rec.sort((a,b)=>(b[1].data||'').localeCompare(a[1].data||''));

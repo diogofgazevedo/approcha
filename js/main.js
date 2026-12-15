@@ -32,8 +32,8 @@ const HUBS=[
  ['tempo','Tempo',[['meteo','Meteorologia'],['previsao','Previsão'],['frio','Horas de frio'],['comparar','Comparar anos']]],
  ['riscos','Riscos',[['modelos','Modelos de risco']]],
  ['tratar','Tratamentos',[['tratamentos','Tratamentos'],['produtos','Fitofármacos'],['insumos','Adubos e adjuvantes'],['catalogo','Catálogo DGAV']]],
- ['caderno','Caderno de campo',[['trabalhos','Trabalhos'],['registos','Observações'],['regas','Regas'],['fertirrega','Fertirrega'],['adubacoes','Adubações']]],
- ['colheita','Colheita',[['calibres','Calibres'],['producoes','Produções']]],
+ ['caderno','Caderno de campo',[['trabalhos','Trabalhos'],['registos','Observações'],['calibres','Calibres'],['regas','Regas'],['fertirrega','Fertirrega'],['adubacoes','Adubações']]],
+ ['colheita','Colheita',[['producoes','Produções']]],
  ['definicoes','Definições',[['definicoes','Definições']]]
 ];
 const HIC={pomar:'mapa',tempo:'meteo',riscos:'modelos',tratar:'tratamentos',caderno:'trabalhos',colheita:'producoes'};
