@@ -116,22 +116,73 @@ function field(f,rec){
 }
 // tamanho das amostras para estimar o risco (Clemente, 2001, proteção integrada da pereira Rocha no Oeste)
 const AMOST=[[/psila/i,'Psila: observar 100 lançamentos e fazer a técnica das pancadas em 50 ramos.'],[/bichado/i,'Bichado: armadilha sexual (contar pelo menos 1 vez por semana) e observar 1000 frutos.'],[/afíd/i,'Afídeos: observar 100 lançamentos.'],[/aranhiço/i,'Aranhiço vermelho: observar 100 folhas.'],[/cochonilha/i,'Cochonilha de S. José: observação dirigida.'],[/hoplocampa/i,'Hoplocampa: observar 100 corimbos e usar armadilha cromotrópica.'],[/mosca/i,'Mosca do Mediterrâneo: armadilha sexual.'],[/zeuzera/i,'Zeuzera (broca): observar 100 árvores.']];
+// registo rápido: campos essenciais à vista, o resto em "Mais detalhes"; lembra os últimos valores
+const QUICK={regas:['horas','mm'],adubacoes:['adubo','tipo','qtd'],trabalhos:['tipo','estado','pessoas','horas'],registos:['estado','alvo','nivel'],calibres:['diam'],producoes:['kg','calibre','categoria']};
+const MULTI=new Set(['regas','adubacoes','trabalhos','registos']); // um registo por parcela escolhida
+const NOMEM=new Set(['data','notas','diam','kg','nivel','armadilha','mm','m3','qtd']);
+const ultGet=mid=>{try{return JSON.parse(localStorage.getItem('ar_ult')||'{}')[mid]||{}}catch(e){return {}}};
+const ultSet=(mid,o)=>{try{const a=JSON.parse(localStorage.getItem('ar_ult')||'{}');a[mid]=o;localStorage.setItem('ar_ult',JSON.stringify(a))}catch(e){}};
+function qField(f,rec,multi){
+ const[k,l,ty,req,opt]=f,id='f_'+k;
+ if(ty==='parcela'){const src=all('parcelas');if(!src.length)return field(f,rec);const cur=multi?(rec._parcs||[]):[rec[k]];
+  return `<div class="w qf"><div class="tl">${multi?'Onde? <span class="note" style="margin:0">pode escolher várias</span>':'Onde?'}</div><div class="chips">${src.map(x=>`<label class="chip"><input type="${multi?'checkbox':'radio'}" name="${k}" value="${esc(x.id)}" ${cur.includes(x.id)?'checked':''} ${!multi&&req?'required':''}>${esc(x.nome)}</label>`).join('')}${multi&&src.length>1?'<button type="button" class="chip qall">Todas</button>':''}</div></div>`}
+ if(ty==='select'&&Array.isArray(opt)&&opt.length<=12){const v=rec[k]??(k==='estado'&&opt.includes('Feito')?'Feito':'');
+  return `<div class="w qf"><div class="tl">${l}</div><div class="chips">${opt.map((x,i)=>`<label class="chip"><input type="radio" name="${k}" value="${esc(x)}" ${x===v?'checked':''} ${req&&!i?'required':''}>${esc(x)}</label>`).join('')}</div></div>`}
+ if(ty==='date'){const v=rec[k]||today(),on=d=>v===d?'on':'';
+  return `<div class="w qf qd"><div class="tl">Quando?</div><div class="chips"><button type="button" class="chip ${on(today())}" data-qd="0">Hoje</button><button type="button" class="chip ${on(addD(today(),-1))}" data-qd="-1">Ontem</button><input id="${id}" name="${k}" type="date" value="${esc(v)}" ${req?'required':''}></div></div>`}
+ return field(f,rec);
+}
 function openForm(mid,rec={},copy=false){
  if(mid==='tratamentos')return openTrat(rec||{},copy);
  if(mid==='fertirrega')return openFert(rec||{},copy);
- const m=MOD[mid];if(copy){rec={...rec};delete rec.id;delete rec.geo;delete rec.areaSig;if(m.date)rec[m.date]=today()}
+ const m=MOD[mid],novoR=!rec?.id||copy;rec=rec||{};
+ if(copy){rec={...rec};delete rec.id;delete rec.geo;delete rec.areaSig;if(m.date)rec[m.date]=today()}
+ const multi=novoR&&MULTI.has(mid)&&m.f.some(f=>f[2]==='parcela');
+ if(!rec.id&&!copy&&!Object.keys(rec).length){const u=ultGet(mid);rec={...u};if(multi)rec._parcs=u._parcs||(u.parcela?[u.parcela]:[])}
+ else if(multi)rec._parcs=rec.parcela?[rec.parcela]:[];
+ const q=QUICK[mid],ess=f=>!q||f[3]||f[2]==='date'||f[2]==='parcela'||q.includes(f[0]);
+ const A=m.f.filter(ess),B=m.f.filter(f=>!ess(f));
  $('#frm').innerHTML=`<div class="row" style="justify-content:space-between"><h2>${rec.id?'Editar '+m.sing:novo(m)}</h2><button type="button" class="btn sm" id="fx" aria-label="Fechar">Fechar</button></div>
- <div class="fg">${m.f.map(f=>field(f,rec)).join('')}</div>
- <div class="row" style="justify-content:flex-end"><button type="button" class="btn" id="fc">Cancelar</button><button class="btn p" id="fs" value="ok">Guardar</button></div>`;
- const close=()=>{$('#dlg').close();render()};
+ <div class="fg qfg">${A.map(f=>qField(f,rec,multi)).join('')}</div>
+ ${B.length?`<details class="tmore"><summary>Mais detalhes <span class="note" style="margin:0">— ${B.map(f=>f[1].split(' (')[0].toLowerCase()).join(', ')}</span></summary><div class="fg">${B.map(f=>field(f,rec)).join('')}</div></details>`:''}
+ <div class="row qbt"><button type="button" class="btn" id="fc">Cancelar</button>${novoR?'<button class="btn" id="fs2" value="mais">Guardar e registar outro</button>':''}<button class="btn p" id="fs" value="ok">Guardar</button></div>`;
+ const F=$('#frm'),close=()=>{$('#dlg').close();render()};
  $('#fx').onclick=close;$('#fc').onclick=close;
- $('#frm').onsubmit=async e=>{e.preventDefault();if(!$('#frm').reportValidity())return;
-  const o={...(copy?{}:rec)};for(const f of m.f){const el=$('#frm').elements[f[0]];if(!el)continue;o[f[0]]=f[2]==='number'?num(el.value):el.value.trim()}
-  $('#dlg').close();await put(mid,o);toast('Registo guardado')};
+ F.querySelectorAll('[data-qd]').forEach(b=>b.onclick=()=>{const i=F.querySelector('.qd input');i.value=addD(today(),+b.dataset.qd);F.querySelectorAll('[data-qd]').forEach(x=>x.classList.toggle('on',x===b))});
+ F.querySelector('.qd input')?.addEventListener('input',e=>F.querySelectorAll('[data-qd]').forEach(x=>x.classList.toggle('on',addD(today(),+x.dataset.qd)===e.target.value)));
+ const qa=F.querySelector('.qall');if(qa)qa.onclick=()=>{const cb=[...F.querySelectorAll('input[name=parcela]')],t=!cb.every(x=>x.checked);cb.forEach(x=>x.checked=t)};
+ let mais=false;F.querySelectorAll('button[value]').forEach(b=>b.addEventListener('click',()=>mais=b.value==='mais'));
+ F.onsubmit=async e=>{e.preventDefault();if(!F.reportValidity())return;
+  const parcs=multi?[...F.querySelectorAll('input[name=parcela]:checked')].map(x=>x.value):null;
+  if(multi&&!parcs.length){toast('Escolha pelo menos uma parcela');return}
+  const o={...(copy?{}:rec)};delete o._parcs;
+  for(const f of m.f){if(f[2]==='parcela'&&multi)continue;const el=F.elements[f[0]];if(!el)continue;const v=el.value??'';o[f[0]]=f[2]==='number'?num(v):String(v).trim()}
+  const u={};for(const f of m.f)if(!NOMEM.has(f[0])&&f[2]!=='parcela'&&o[f[0]]!=null&&o[f[0]]!=='')u[f[0]]=o[f[0]];
+  if(mid==='trabalhos')delete u.estado;if(multi)u._parcs=parcs;else if(o.parcela)u.parcela=o.parcela;ultSet(mid,u);
+  $('#dlg').close();
+  if(multi){for(const p of parcs)await put(mid,{...o,parcela:p})}else await put(mid,o);
+  toast(multi&&parcs.length>1?parcs.length+' registos guardados (um por parcela)':'Registo guardado');
+  if(mais)setTimeout(()=>openForm(mid),60)};
  $('#dlg').showModal();
  if(mid==='registos'){const sl=$('#f_alvo');if(sl){const n=document.createElement('p');n.className='note';n.style.gridColumn='1/-1';n.style.margin='0';sl.closest('label').after(n);
   const up=()=>{const a=AMOST.find(([re])=>re.test(sl.value));n.textContent=a?'Amostra recomendada: '+a[1]+' (Clemente, 2001)':''};sl.addEventListener('change',up);up()}}
  if(mid==='calibres'){const t=$('#f_diam');if(t)t.placeholder='Ex.: 52 55 49 58 61 50 …  (20 a 50 frutos marcados ou ao acaso, diâmetro máximo em mm)'}
 }
+// folha "Registar": um toque para cada tipo de atividade + repetir as últimas
+const QK=[['tratamentos','Tratamento','tratar'],['trabalhos','Trabalho','caderno'],['registos','Observação','riscos'],['regas','Rega','tempo'],['adubacoes','Adubação','caderno'],['fertirrega','Fertirrega','caderno'],['producoes','Colheita','colheita'],['calibres','Calibre','colheita']];
+function openQuick(NIC){
+ const rec=[];for(const[mid]of QK){if(!S[mid])continue;const L=all(mid).filter(x=>x.data&&(mid!=='tratamentos'||x.estado!=='Planeado')).sort((a,b)=>(b.data||'').localeCompare(a.data||''));if(L[0])rec.push([mid,L[0]])}
+ rec.sort((a,b)=>(b[1].data||'').localeCompare(a[1].data||''));
+ const desc=(mid,x)=>mid==='tratamentos'?(x.produto||x.produtos?.map(p=>p.nome).join(' + ')||'Tratamento'):mid==='trabalhos'?x.tipo||'Trabalho':mid==='adubacoes'?x.adubo||'Adubação':mid==='registos'?(x.alvo&&x.alvo!=='—'?x.alvo.split(' (')[0]:x.estado||'Observação'):MOD[mid].sing[0].toUpperCase()+MOD[mid].sing.slice(1);
+ const onde=x=>(x.parcelas?.length?x.parcelas:x.parcela?[x.parcela]:[]).map(pname).join(', ');
+ $('#frm').innerHTML=`<div class="row" style="justify-content:space-between"><h2>O que fez hoje?</h2><button type="button" class="btn sm" id="fx" aria-label="Fechar">Fechar</button></div>
+ <div class="qgrid">${QK.map(([mid,t,ic])=>`<button type="button" class="qbtn" data-q="${mid}"><svg viewBox="0 0 24 24">${mid==='tratamentos'?NIC.tratar:`<path d="${MOD[mid].ic}"/>`}</svg><span>${t}</span></button>`).join('')}</div>
+ ${rec.length?`<div class="tl" style="margin-top:18px">Repetir para hoje <span class="note" style="margin:0">— abre já preenchido, é só confirmar</span></div><div class="qrep">${rec.slice(0,4).map(([mid,x])=>`<button type="button" class="qr" data-qr="${mid}" data-id="${esc(x.id)}"><b>${esc(desc(mid,x))}</b><span>${esc(MOD[mid].sing)} · ${fdate(x.data)}${onde(x)?' · '+esc(onde(x)):''}</span></button>`).join('')}</div>`:''}`;
+ const F=$('#frm');$('#fx').onclick=()=>$('#dlg').close();
+ F.onsubmit=e=>e.preventDefault();
+ F.querySelectorAll('[data-q]').forEach(b=>b.onclick=()=>{$('#dlg').close();setTimeout(()=>openForm(b.dataset.q),40)});
+ F.querySelectorAll('[data-qr]').forEach(b=>b.onclick=()=>{const mid=b.dataset.qr,x=S[mid].get(b.dataset.id);$('#dlg').close();setTimeout(()=>mid==='tratamentos'?openTrat(x,'hoje'):openForm(mid,x,true),40)});
+ $('#dlg').showModal();
+}
 const setCurMod=v=>(curMod=v);
-export {curMod,cellVal,cellHtml,rowsOf,summaryOf,vMod,CAL,pesoD,diamP,calStats,calPrev,calibreCard,field,AMOST,openForm,setCurMod};
+export {curMod,cellVal,cellHtml,rowsOf,summaryOf,vMod,CAL,pesoD,diamP,calStats,calPrev,calibreCard,field,AMOST,openForm,openQuick,setCurMod};

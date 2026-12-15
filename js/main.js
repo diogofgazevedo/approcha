@@ -3,7 +3,7 @@ import {sessao,entrar,sair,abrirBD} from './bd.js';
 import {DB,S,all,cfg,del,expandMeteo,flt,loadLocal,mode,put,putMany,saveLocal,setDB,setMode} from './dados.js';
 import {FEN,P,rcBind,vModelos} from './modelos.js';
 import {treatAlerts} from './alertas.js';
-import {curMod,openForm,rowsOf,vMod} from './registos.js';
+import {curMod,openForm,openQuick,rowsOf,vMod} from './registos.js';
 import {afterCat,afterFert,afterTrat,loadCat,openTrat,vCat,vFert,vTrat} from './tratamentos.js';
 import {afterMapa,openPU,vMapa} from './parcelas.js';
 import {CH,chuvaNav,CHILL,CP,demoData,metEst,openDay,openImport,setFrEst,setFrMod,setMetDays,setMetEst,vComp,vFrio,vMeteo} from './meteo.js';
@@ -74,6 +74,7 @@ function render(){
  document.body.classList.toggle('login',LOGIN);
  if(LOGIN){$('#nav').classList.remove('open');$('#nav').innerHTML='';killCharts();$('#main').innerHTML=vLogin();ligarLogin();return}
  const r=route();try{ALN=treatAlerts().length}catch(e){ALN=0}$('#nav').classList.remove('open');const pill=$('#navfull a.on')?.getBoundingClientRect();$('#nav').innerHTML=navHtml(r==='frio-detalhe'?'frio':r);deslizaMenu(pill);killCharts();
+ if(!$('#fab')){document.body.insertAdjacentHTML('beforeend','<button type="button" id="fab" aria-label="Registar atividade"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg><span>Registar</span></button>');$('#fab').onclick=()=>openQuick(NIC)}
  const m=$('#main');
  if(r==='painel')m.innerHTML=vPainel();
  else if(r==='meteo')m.innerHTML=vMeteo();

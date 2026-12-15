@@ -173,7 +173,9 @@ function pinfo(p){if(!p.nome)return '';
   ${u.ep||u.cond?`<details><summary>Época e condições de utilização</summary><p class="note" style="margin:4px 0 0">${esc(u.ep||'')}${u.cond?'<br>'+esc(u.cond):''}</p></details>`:''}</div>`}
 function openTrat(rec={},copy=false){
  rec=rec.id||rec.produto||rec.produtos?TN(rec):{estado:'Realizado',parcelas:[],produtos:[{}]};
- if(copy){rec={...rec,produtos:rec.produtos.map(p=>({...p}))};delete rec.id;rec.data=today();rec.estado='Planeado';delete rec.meteo}
+ if(copy){rec={...rec,produtos:rec.produtos.map(p=>({...p}))};delete rec.id;rec.data=today();rec.estado=copy==='hoje'?'Realizado':'Planeado';delete rec.meteo;delete rec.hora}
+ const novoT=!rec.id&&!copy;if(novoT&&!rec.parcelas.length){try{rec.parcelas=(JSON.parse(localStorage.getItem('ar_ult')||'{}').tratamentos||{})._parcs||[]}catch(e){}}
+ const repT=novoT?(()=>{const v=new Set();return tratRows().filter(x=>x.estado==='Realizado'&&x.produto).sort((a,b)=>(b.data||'').localeCompare(a.data||'')).filter(x=>!v.has(x.produto)&&v.add(x.produto)).slice(0,3)})():[];
  let P_=rec.produtos.length?rec.produtos.map(p=>({...p})):[{}];
  const lib=prodLib(),parc=all('parcelas'),c=cfg();
  const sel=(n,o,v,req)=>`<select name="${n}" id="t_${n}" ${req?'required':''}>${req?'':'<option value=""></option>'}${o.map(x=>`<option ${x===v?'selected':''}>${esc(x)}</option>`).join('')}</select>`;
@@ -205,9 +207,10 @@ function openTrat(rec={},copy=false){
  const m=rec.meteo||{};
  const plan0=rec.estado==='Planeado';
  $('#frm').innerHTML=`<div class="row" style="justify-content:space-between"><h2>${rec.id?'Editar':'Novo'} tratamento</h2><button type="button" class="btn sm" id="fx">Fechar</button></div>
+ ${repT.length?`<div class="tq1 qrept"><div class="tl">Repetir uma calda recente <span class="note" style="margin:0">— fica tudo preenchido com a data de hoje</span></div><div class="qrep">${repT.map(x=>`<button type="button" class="qr" data-rt="${esc(x.id)}"><b>${esc(x.produto)}</b><span>${fdate(x.data)} · ${esc(x.parcelas.map(pname).join(', ')||'—')}</span></button>`).join('')}</div></div>`:''}
  <div class="tq"><label>Quando?<input type="date" name="data" value="${esc(rec.data||today())}" required></label>
   <label class="chip" style="align-self:end"><input type="checkbox" name="plan" ${plan0?'checked':''}>Ainda por fazer (planeado)</label></div>
- <div class="tq1"><div class="tl">Onde? <span class="note" id="tarea" style="margin:0"></span></div>${parc.length?`<div class="chips">${parc.map(p=>`<label class="chip"><input type="checkbox" name="parc" value="${esc(p.id)}" ${rec.parcelas.includes(p.id)?'checked':''}>${esc(p.nome)}</label>`).join('')}</div>`:'<p class="note">Registe primeiro as parcelas.</p>'}</div>
+ <div class="tq1"><div class="tl">Onde? <span class="note" id="tarea" style="margin:0"></span></div>${parc.length?`<div class="chips">${parc.map(p=>`<label class="chip"><input type="checkbox" name="parc" value="${esc(p.id)}" ${rec.parcelas.includes(p.id)?'checked':''}>${esc(p.nome)}</label>`).join('')}${parc.length>1?'<button type="button" class="chip qall" id="tall">Todas</button>':''}</div>`:'<p class="note">Registe primeiro as parcelas.</p>'}</div>
  <input type="hidden" name="alvo" value="${esc(rec.alvo||'')}">
  <div class="tq1"><div class="tl">O que leva a calda? <span class="tag t9" id="pcount">${P_.length}</span></div><div id="prows">${P_.map(prow).join('')}</div>
   <div class="row" style="margin-top:10px"><button type="button" class="btn sm" id="padd">+ Fitofármaco</button><button type="button" class="btn sm" data-addtp="adubo">+ Adubo</button><button type="button" class="btn sm" data-addtp="adj">+ Adjuvante</button></div></div>
@@ -282,7 +285,9 @@ function openTrat(rec={},copy=false){
   if(k==='tp'){readP();const i=+row.dataset.i;P_[i]={tp:e.target.value};redraw();F.querySelector(`.prow[data-i="${i}"] [data-k=${e.target.value?'lib':'sa'}]`)?.focus();return}
   if(k==='lib')onLib(row);else if(k==='sa')onSA(row);else if(k==='prod')onProd(row);else if(k==='ini'){if(!row.classList.contains('ins'))applyUse(row);setAlvo();calc()}
   if(e.target.name==='parc')sumArea()});
- F.addEventListener('click',e=>{const rm=e.target.closest('[data-rm]');if(rm){readP();P_.splice(+rm.dataset.rm,1);redraw()}
+ F.addEventListener('click',e=>{const rt=e.target.closest('[data-rt]');if(rt){const x=tratAll().find(t=>t.id===rt.dataset.rt);if(x){$('#dlg').close();setTimeout(()=>openTrat(x,'hoje'),40)}return}
+  if(e.target.id==='tall'){const cb=[...F.querySelectorAll('input[name=parc]')],t=!cb.every(x=>x.checked);cb.forEach(x=>x.checked=t);sumArea();return}
+  const rm=e.target.closest('[data-rm]');if(rm){readP();P_.splice(+rm.dataset.rm,1);redraw()}
   const at=e.target.closest('[data-addtp]');if(at){readP();P_.push({tp:at.dataset.addtp});redraw();const last=F.querySelector('.prow:last-child [data-k=lib]');last.scrollIntoView({block:'center',behavior:'smooth'});last.focus({preventScroll:true})}});
  const redraw=()=>{$('#prows').innerHTML=P_.map(prow).join('');const n=$('#pcount');if(n)n.textContent=P_.filter(p=>p.nome).length||P_.length;calc()};
  $('#padd').onclick=()=>{readP();P_.push({});redraw();const ls=F.querySelector('.prow:last-child [data-k=sa]'),last=ls._cb||ls;last.scrollIntoView({block:'center',behavior:'smooth'});last.focus({preventScroll:true})};
@@ -296,7 +301,7 @@ function openTrat(rec={},copy=false){
   const ps=P_.filter(p=>p.nome).map(p=>{const o={nome:p.nome};if(p.tp){o.tp=p.tp;if(p.comp)o.comp=p.comp}if(p.pid)o.pid=p.pid;if(p.sid)o.sid=p.sid;if(p.ini)o.ini=p.ini;if(p.subst)o.subst=p.subst;if(p.dose!=='')o.dose=num(p.dose)??p.dose;if(p.un)o.un=p.un;if(p.is!=='')o.is=num(p.is);const g=p.tp?'':libOf(p)?.grupo;if(g)o.grupo=g;return o});
   if(!ps.length){toast('Indique pelo menos um produto');return}
   if(!E.alvo.value){const p0=ps.find(isFito);if(p0){const c=catByName(p0.nome,p0.sid);E.alvo.value=p0.ini?ALVOS.find(a=>a!=='Outro'&&alvoMatch(a,p0.ini,c?.func))||'Outro':'Outro'}else E.alvo.value=ps[0].ini||(ps[0].tp==='adj'?'Adjuvante':'Nutrição foliar')}
-  const parcs=parcSel();
+  const parcs=parcSel();try{const a=JSON.parse(localStorage.getItem('ar_ult')||'{}');a.tratamentos={_parcs:parcs};localStorage.setItem('ar_ult',JSON.stringify(a))}catch(e){}
   const o={...(copy?{}:rec)};delete o.substancia;delete o.dose;delete o.condicoes;
   Object.assign(o,{data:E.data.value,hora:E.hora.value,estado:E.plan.checked?'Planeado':'Realizado',alvo:E.alvo.value,estadoFen:E.estadoFen.value,just:E.just.value,
    parcelas:parcs,parcela:parcs[0]||'',area:num(E.area.value),calda:num(E.calda.value),cap:num(E.cap.value),produtos:ps,
@@ -403,7 +408,7 @@ function openFert(rec={},copy=false){
  $('#frm').innerHTML=`<div class="row" style="justify-content:space-between"><h2>${rec.id?'Editar':'Nova'} fertirrega</h2><button type="button" class="btn sm" id="fx">Fechar</button></div>
  <div class="tq"><label>Quando?<input type="date" name="data" value="${esc(rec.data||today())}" required></label>
   <label class="chip" style="align-self:end"><input type="checkbox" name="plan" ${rec.estado==='Planeado'?'checked':''}>Ainda por fazer (planeada)</label></div>
- <div class="tq1"><div class="tl">Onde? <span class="note" id="tarea" style="margin:0"></span></div>${parc.length?`<div class="chips">${parc.map(p=>`<label class="chip"><input type="checkbox" name="parc" value="${esc(p.id)}" ${rec.parcelas.includes(p.id)?'checked':''}>${esc(p.nome)}</label>`).join('')}</div>`:'<p class="note">Registe primeiro as parcelas.</p>'}</div>
+ <div class="tq1"><div class="tl">Onde? <span class="note" id="tarea" style="margin:0"></span></div>${parc.length?`<div class="chips">${parc.map(p=>`<label class="chip"><input type="checkbox" name="parc" value="${esc(p.id)}" ${rec.parcelas.includes(p.id)?'checked':''}>${esc(p.nome)}</label>`).join('')}${parc.length>1?'<button type="button" class="chip qall" id="tall">Todas</button>':''}</div>`:'<p class="note">Registe primeiro as parcelas.</p>'}</div>
  <div class="tq1"><div class="tl">Que adubos?</div><div id="prows">${A.map(row).join('')}</div>
   <div class="row" style="margin-top:10px"><button type="button" class="btn sm" id="padd">+ Adubo</button></div></div>
  <div class="calc" id="tcalc"></div>
@@ -429,7 +434,9 @@ function openFert(rec={},copy=false){
   if(e.target.dataset.k==='pid'){const r=e.target.closest('.prow'),v=e.target.value,l=S.insumos.get(v);const box=r.querySelector('[data-k=nome]').parentElement;box.hidden=v!=='__novo';
    if(l&&l.dose!=null&&l.dose!==''&&FUN.includes(l.un)){r.querySelector('[data-k=q]').value=l.dose;r.querySelector('[data-k=un]').value=l.un}
    if(v==='__novo')r.querySelector('[data-k=nome]').focus();else r.querySelector('[data-k=q]').focus();calc()}});
- F.addEventListener('click',e=>{const rm=e.target.closest('[data-rm]');if(rm){readA();A.splice(+rm.dataset.rm,1);redraw()}});
+ F.addEventListener('click',e=>{const rt=e.target.closest('[data-rt]');if(rt){const x=tratAll().find(t=>t.id===rt.dataset.rt);if(x){$('#dlg').close();setTimeout(()=>openTrat(x,'hoje'),40)}return}
+  if(e.target.id==='tall'){const cb=[...F.querySelectorAll('input[name=parc]')],t=!cb.every(x=>x.checked);cb.forEach(x=>x.checked=t);sumArea();return}
+  const rm=e.target.closest('[data-rm]');if(rm){readA();A.splice(+rm.dataset.rm,1);redraw()}});
  $('#padd').onclick=()=>{readA();A.push({});redraw();F.querySelector('.prow:last-child [data-k=pid]').focus()};
  const close=()=>{$('#dlg').close();render()};$('#fx').onclick=close;$('#fc').onclick=close;
  F.onsubmit=async e=>{e.preventDefault();if(!F.reportValidity())return;readA();
