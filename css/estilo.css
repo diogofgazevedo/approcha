@@ -310,3 +310,23 @@ body.login .btn.p{background:var(--pear);color:#15221a;border-color:transparent}
 .subnav a:hover{border-color:var(--pear)}
 .subnav a.on{background:var(--pear);border-color:var(--pear);color:#15221a;font-weight:600}
 @media(max-width:760px){.subnav{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}.subnav a{flex:none}}
+/* ===== cores do símbolo: verdes claros, amarelo da pera, caixas transparentes ===== */
+:root{--bg:light-dark(#eef5df,#0d1810);--cardo:light-dark(#fbfdf5,#15231a);--card:light-dark(rgba(255,255,255,.58),rgba(32,56,36,.46));
+--line:light-dark(rgba(84,140,28,.2),rgba(170,220,120,.14));--side:light-dark(#3f7f1d,#173419);--pear:light-dark(#f2bb0c,#f6c624);--pearbg:light-dark(#fdf1bf,#3b3110);
+--leaf:light-dark(#4b8d16,#8fd05a);--ok:light-dark(#3f8a1f,#86d063);--sh:light-dark(0 2px 12px rgba(60,110,20,.08),0 2px 14px rgba(0,0,0,.25))}
+body{background:radial-gradient(1100px 650px at 105% -10%,light-dark(rgba(246,196,10,.26),rgba(246,198,36,.10)),transparent 62%),radial-gradient(900px 620px at -10% 105%,light-dark(rgba(146,204,40,.30),rgba(120,190,60,.12)),transparent 62%),linear-gradient(165deg,light-dark(#f4f9e6,#102015),light-dark(#e5f0cf,#0b150d)) fixed}
+.card,.subnav a{-webkit-backdrop-filter:blur(14px) saturate(1.3);backdrop-filter:blur(14px) saturate(1.3)}
+.rcl,dialog,.agb{background:var(--cardo)}
+nav{background:linear-gradient(180deg,light-dark(#4a8c22,#1b3c1d) 0%,light-dark(#356f17,#112613) 100%)}
+nav a:hover{background:rgba(255,255,255,.12)}
+nav a.on{background:var(--pear);color:#1d2a0c;box-shadow:0 4px 16px rgba(120,90,0,.28)}
+main>.top:first-child{background:linear-gradient(120deg,light-dark(#3f7f1d,#183a1b) 0%,light-dark(#6aa524,#2d5a1c) 70%,light-dark(#a9c62a,#4c6a1a) 100%)}
+main>.top:first-child .btn.p,.subnav a.on{background:var(--pear);border-color:var(--pear);color:#1d2a0c}
+.btn.p{background:var(--side)}
+.bar i{background:linear-gradient(90deg,#9ccc2c,var(--pear))}
+@media(max-width:900px){
+nav{background:transparent!important}
+nav .full{background:linear-gradient(180deg,light-dark(#4a8c22,#1b3c1d),light-dark(#356f17,#112613))}
+nav .tabs a.on,nav .tabs button.on{background:rgba(242,187,12,.82)!important;color:#1d2a0c!important}
+:root[data-theme=dark] nav .tabs a.on,:root[data-theme=dark] nav .tabs button.on{background:rgba(246,198,36,.88)!important}}
+@media(max-width:900px) and (prefers-color-scheme:dark){:root:not([data-theme=light]) nav .tabs a.on,:root:not([data-theme=light]) nav .tabs button.on{background:rgba(246,198,36,.88)!important}}
