@@ -5,7 +5,33 @@ import {aReal} from './parcelas.js';
 import {CH,chuvaDados,chuvaAbrir,CHILL,CP,PV,chillSeason,compData,frEst,frMod,frioData,metDays,metEst,necOf,seasonStart} from './meteo.js';
 import {PN,last24,riscos} from './painel.js';
 import {charts,css} from './main.js';
-function drawPainel(){if(!window.Chart)return;const g=css('--line'),mu=css('--mute');
+
+/* ---------- tema comum dos gráficos ---------- */
+const VERM='#d6452b',AZUL='#2563a8',VERDE='#2f7a45';
+const nf=(v,d=1)=>v==null?'—':Number(v).toLocaleString('pt-PT',{maximumFractionDigits:d});
+const cruz={id:'cruz',afterDatasetsDraw(c){const a=c.tooltip?.getActiveElements?.();if(!a?.length||!c.data.datasets.some(d=>(d.type||c.config.type)==='line'))return;
+ const x=a[0].element.x,{top,bottom}=c.chartArea,g=c.ctx;g.save();g.beginPath();g.moveTo(x,top);g.lineTo(x,bottom);g.lineWidth=1;g.strokeStyle=css('--mute');g.globalAlpha=.45;g.setLineDash([3,3]);g.stroke();g.restore()}};
+let temaReg=false;
+function tema(){const C=window.Chart;if(!C)return;const mu=css('--mute'),ink=css('--ink'),D=C.defaults;
+ D.font.family='Inter,system-ui,sans-serif';D.font.size=12;D.color=mu;D.locale='pt-PT';D.animation.duration=350;D.borderColor=css('--line');
+ Object.assign(D.plugins.legend.labels,{usePointStyle:true,pointStyle:'circle',boxWidth:8,boxHeight:8,padding:14,color:mu});
+ Object.assign(D.plugins.tooltip,{backgroundColor:css('--card'),titleColor:ink,bodyColor:ink,footerColor:mu,borderColor:css('--line'),borderWidth:1,padding:10,cornerRadius:10,usePointStyle:true,boxPadding:4,caretSize:0,titleFont:{weight:'600'},footerFont:{weight:'400'}});
+ D.plugins.tooltip.callbacks.labelColor=c=>{const k=c.dataset.borderColor,b=c.dataset.backgroundColor;const col=typeof k==='string'&&(c.dataset.type||c.chart.config.type)==='line'?k:(Array.isArray(b)?b[c.dataIndex]:typeof b==='string'?b:k);return{borderColor:col,backgroundColor:col,borderWidth:0,borderRadius:4}};
+ if(!D.plugins.legend.labels._orig){const g0=C.Legend?.defaults?.labels?.generateLabels||D.plugins.legend.labels.generateLabels;D.plugins.legend.labels._orig=g0;
+  D.plugins.legend.labels.generateLabels=ch=>D.plugins.legend.labels._orig(ch).map(it=>{const ds=ch.data.datasets[it.datasetIndex];if(ds&&(ds.type||ch.config.type)==='line'&&typeof ds.borderColor==='string')it.fillStyle=ds.borderColor;return it})}
+ Object.assign(D.elements.line,{borderWidth:2,tension:.35});Object.assign(D.elements.point,{radius:0,hoverRadius:5,hoverBorderWidth:2,hitRadius:8});
+ Object.assign(D.elements.bar,{borderRadius:4});D.datasets.bar.maxBarThickness=28;
+ if(!temaReg){C.register(cruz);temaReg=true}
+}
+// largura fixa do eixo y para alinhar um gráfico com a faixa de chuva por baixo
+const eixoY=w=>({afterFit:s=>{s.width=w}});
+function tiraChuva(el,lab,vals,extra,xTicks,titulo){if(!el)return;const g=css('--line'),mu=css('--mute');
+ charts.push(new Chart(el,{type:'bar',data:{labels:lab,datasets:[{label:'Chuva',data:vals,backgroundColor:'rgba(37,99,168,.75)',hoverBackgroundColor:AZUL,borderRadius:3,maxBarThickness:18}]},
+  options:{responsive:true,maintainAspectRatio:false,interaction:{mode:'index',intersect:false},plugins:{legend:{display:false},
+   tooltip:{callbacks:{...(titulo?{title:titulo}:{}),label:c=>'Chuva: '+nf(c.raw)+' mm',afterLabel:c=>extra?extra(c.dataIndex):''}}},
+   scales:{x:xTicks||{ticks:{display:false},grid:{display:false},border:{display:false}},y:{...eixoY(44),beginAtZero:true,suggestedMax:1,ticks:{color:mu,maxTicksLimit:3},grid:{color:g},title:{display:true,text:'mm',color:mu,font:{size:11}}}}}}));
+}
+function drawPainel(){tema();if(!window.Chart)return;const g=css('--line'),mu=css('--mute');
  const est=stationOf(),M=models(est),RK=riscos(M);
  const sm=(el,R,thr,lab)=>{if(!el)return;const pts=[...R.hist.map(x=>({...x,f:0})),...R.prev.filter(x=>!R.hist.some(h=>h.d===x.d)).map(x=>({...x,f:1}))];
   charts.push(new Chart(el,{type:'bar',data:{labels:pts.map(x=>pd(x.d).toLocaleDateString('pt-PT',{day:'2-digit',month:'2-digit'})),datasets:[{label:lab,data:pts.map(x=>x.v),backgroundColor:pts.map(x=>{const c_=['#3c8d4f','#d79a14','#d6452b'][R.lv(x.v)];return x.f?c_+'66':c_}),borderRadius:3},
@@ -13,22 +39,38 @@ function drawPainel(){if(!window.Chart)return;const g=css('--line'),mu=css('--mu
    options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{display:false},tooltip:{callbacks:{title:i=>(pts[i[0].dataIndex].f?'Previsão · ':'')+i[0].label}}},scales:{x:{ticks:{color:mu,maxRotation:0,autoSkip:true,maxTicksLimit:7,font:{size:10}},grid:{display:false}},y:{ticks:{color:mu,font:{size:10},maxTicksLimit:4},grid:{color:g},beginAtZero:true}}}}))};
  sm($('#ch_stem'),RK.stem,P.stemph.alerta,'Índice');sm($('#ch_fogo'),RK.fogo,P.fogo.lim[1],'Graus-hora');
  const se=S.estacoes.get(PN.est)||est,el=$('#chEst');if(!se||!el)return;
- const base={responsive:true,maintainAspectRatio:false,interaction:{mode:'index',intersect:false},plugins:{legend:{labels:{color:mu,boxWidth:12}}},scales:{x:{ticks:{color:mu,maxRotation:0,autoSkip:true,maxTicksLimit:12},grid:{display:false}},y:{ticks:{color:mu},grid:{color:g}},y2:{position:'right',ticks:{color:mu},grid:{display:false},beginAtZero:true}}};
- if(PN.per==='24h'){const H=last24(se.id);
-  charts.push(new Chart(el,{data:{labels:H.map(x=>pad(x.h)+'h'),datasets:[{type:'line',label:'Temperatura °C',data:H.map(x=>x.t),borderColor:'#d6452b',pointRadius:0,tension:.3,borderWidth:2.5},{type:'line',label:'HR %',data:H.map(x=>x.hr),borderColor:'#2f7a45',pointRadius:0,tension:.3,borderWidth:1.5,yAxisID:'y3'},{type:'bar',label:'Chuva mm',data:H.map(x=>x.p||0),backgroundColor:'rgba(37,99,168,.55)',yAxisID:'y2'}]},
-   options:{...base,scales:{...base.scales,y3:{display:false,min:0,max:100}}}}))}
- else{const n=PN.per==='7d'?7:30,l=lastDay(se.id);if(!l)return;const d=days(se.id,addD(l,-(n-1)),l);
-  charts.push(new Chart(el,{data:{labels:d.map(x=>pd(x.data).toLocaleDateString('pt-PT',{day:'2-digit',month:'2-digit'})),datasets:[{type:'line',label:'T máx °C',data:d.map(x=>x.tmax),borderColor:'#d6452b',pointRadius:n>7?0:3,tension:.3,borderWidth:2.5},{type:'line',label:'T mín °C',data:d.map(x=>x.tmin),borderColor:'#2563a8',pointRadius:n>7?0:3,tension:.3,borderWidth:2.5},{type:'bar',label:'Chuva mm',data:d.map(x=>x.chuva),backgroundColor:'rgba(37,99,168,.45)',yAxisID:'y2'}]},options:base}))}
+ const X={ticks:{color:mu,maxRotation:0,autoSkip:true,maxTicksLimit:12},grid:{display:false}};
+ const opt=(tt)=>({responsive:true,maintainAspectRatio:false,interaction:{mode:'index',intersect:false},plugins:{legend:{labels:{color:mu}},tooltip:tt||{}},scales:{x:{...X,ticks:{...X.ticks,display:false}},y:{...eixoY(44),ticks:{color:mu,callback:v=>v+'°'},grid:{color:g}}}});
+ const xR={ticks:{color:mu,maxRotation:0,autoSkip:true,maxTicksLimit:12},grid:{display:false}};
+ if(PN.per==='24h'){const H=last24(se.id),lab=H.map(x=>pad(x.h)+'h');
+  const ctx=el.getContext('2d'),gr=ctx.createLinearGradient(0,0,0,el.clientHeight||220);gr.addColorStop(0,'rgba(214,69,43,.22)');gr.addColorStop(1,'rgba(214,69,43,0)');
+  charts.push(new Chart(el,{type:'line',data:{labels:lab,datasets:[{label:'Temperatura',data:H.map(x=>x.t),borderColor:VERM,backgroundColor:gr,fill:'start',borderWidth:2.5,pointHoverBackgroundColor:VERM}]},
+   options:{...opt({callbacks:{label:c=>'Temperatura: '+nf(c.raw)+' °C',afterLabel:c=>{const x=H[c.dataIndex];return [x.hr!=null?'Humidade: '+nf(x.hr,0)+' %':null,x.p?'Chuva: '+nf(x.p)+' mm':null].filter(Boolean)}}}),plugins:{legend:{display:false},tooltip:{callbacks:{label:c=>'Temperatura: '+nf(c.raw)+' °C',afterLabel:c=>{const x=H[c.dataIndex];return [x.hr!=null?'Humidade: '+nf(x.hr,0)+' %':null,x.p?'Chuva: '+nf(x.p)+' mm':null].filter(Boolean)}}}}}}));
+  tiraChuva($('#chEstR'),lab,H.map(x=>x.p||0),i=>H[i].hr!=null?'Humidade: '+nf(H[i].hr,0)+' %':'',xR)}
+ else{const n=PN.per==='7d'?7:30,l=lastDay(se.id);if(!l)return;const d=days(se.id,addD(l,-(n-1)),l),lab=d.map(x=>pd(x.data).toLocaleDateString('pt-PT',{day:'2-digit',month:'2-digit'}));
+  charts.push(new Chart(el,{type:'line',data:{labels:lab,datasets:[
+   {label:'Máxima',data:d.map(x=>x.tmax),borderColor:VERM,backgroundColor:'rgba(214,69,43,.10)',fill:'+1',pointRadius:n>7?0:3,pointBackgroundColor:VERM},
+   {label:'Mínima',data:d.map(x=>x.tmin),borderColor:AZUL,pointRadius:n>7?0:3,pointBackgroundColor:AZUL}]},
+   options:{...opt({callbacks:{label:c=>c.dataset.label+': '+nf(c.raw)+' °C'}})}}));
+  tiraChuva($('#chEstR'),lab,d.map(x=>x.chuva||0),null,xR)}
 }
-function drawMeteo(){
+function drawMeteo(){tema();
  const est=S.estacoes.get(metEst);if(!est||!window.Chart)return;const last=lastDay(est.id);if(!last)return;
  const d=days(est.id,addD(last,-(metDays-1)),last),lab=d.map(x=>pd(x.data).toLocaleDateString('pt-PT',{day:'2-digit',month:'2-digit'}));
  const g=css('--line'),mu=css('--mute');
- const base={responsive:true,maintainAspectRatio:false,interaction:{mode:'index',intersect:false},plugins:{legend:{labels:{color:mu,boxWidth:12}}},scales:{x:{ticks:{color:mu,maxRotation:0,autoSkip:true},grid:{display:false}},y:{ticks:{color:mu},grid:{color:g}},y2:{position:'right',ticks:{color:mu},grid:{display:false}}}};
- const t=$('#chT');if(t)charts.push(new Chart(t,{data:{labels:lab,datasets:[{type:'line',label:'T máx °C',data:d.map(x=>x.tmax),borderColor:'#d6452b',pointRadius:0,tension:.3},{type:'line',label:'T méd °C',data:d.map(x=>x.tmed),borderColor:css('--pear'),pointRadius:0,tension:.3,borderWidth:3},{type:'line',label:'T mín °C',data:d.map(x=>x.tmin),borderColor:'#2563a8',pointRadius:0,tension:.3},{type:'bar',label:'Chuva mm',data:d.map(x=>x.chuva),backgroundColor:'rgba(37,99,168,.45)',yAxisID:'y2'}]},options:base}));
- const h=$('#chH');if(h)charts.push(new Chart(h,{data:{labels:lab,datasets:[{type:'line',label:'HR média %',data:d.map(x=>x.hr),borderColor:'#2f7a45',pointRadius:0,tension:.3},{type:'bar',label:'Humectação h',data:d.map(x=>x.molh),backgroundColor:'rgba(201,211,74,.6)',yAxisID:'y2'}]},options:base}));
+ const X={ticks:{color:mu,maxRotation:0,autoSkip:true,maxTicksLimit:12},grid:{display:false}};
+ const opt=(y,tt)=>({responsive:true,maintainAspectRatio:false,interaction:{mode:'index',intersect:false},plugins:{legend:{labels:{color:mu}},tooltip:tt||{}},scales:{x:X,y:{...eixoY(44),ticks:{color:mu},grid:{color:g},...y}}});
+ const t=$('#chT');if(t)charts.push(new Chart(t,{type:'line',data:{labels:lab,datasets:[
+  {label:'Máxima',data:d.map(x=>x.tmax),borderColor:VERM,backgroundColor:'rgba(214,69,43,.10)',fill:'+2',pointHoverBackgroundColor:VERM},
+  {label:'Média',data:d.map(x=>x.tmed),borderColor:css('--pear'),borderWidth:2.5,pointHoverBackgroundColor:css('--pear')},
+  {label:'Mínima',data:d.map(x=>x.tmin),borderColor:AZUL,pointHoverBackgroundColor:AZUL}]},
+  options:opt({ticks:{color:mu,callback:v=>v+'°'}},{callbacks:{label:c=>c.dataset.label+': '+nf(c.raw)+' °C'}})}));
+ const h=$('#chH');if(h)charts.push(new Chart(h,{type:'line',data:{labels:lab,datasets:[{label:'Humidade relativa média',data:d.map(x=>x.hr),borderColor:VERDE,backgroundColor:'rgba(47,122,69,.10)',fill:'start',pointHoverBackgroundColor:VERDE}]},
+  options:{...opt({suggestedMin:50,max:100,ticks:{color:mu,callback:v=>v+'%',maxTicksLimit:5}},{callbacks:{label:c=>'Humidade: '+nf(c.raw,0)+' %'}}),plugins:{legend:{display:false},tooltip:{callbacks:{label:c=>'Humidade: '+nf(c.raw,0)+' %'}}}}}));
+ const m=$('#chM');if(m)charts.push(new Chart(m,{type:'bar',data:{labels:lab,datasets:[{label:'Humectação',data:d.map(x=>x.molh),backgroundColor:'rgba(184,196,48,.75)',hoverBackgroundColor:'#b8c430',borderRadius:3}]},
+  options:{...opt({beginAtZero:true,suggestedMax:24,ticks:{color:mu,maxTicksLimit:4,callback:v=>v+' h'}}),plugins:{legend:{display:false},tooltip:{callbacks:{label:c=>'Folha molhada: '+nf(c.raw,0)+' h'}}}}}));
 }
-function drawChuva(onOpen){
+function drawChuva(onOpen){tema();
  const el=$('#chChuva'),est=S.estacoes.get(metEst);if(!el||!est||!window.Chart)return;const last=lastDay(est.id);if(!last)return;
  const D=chuvaDados(est.id,last),g=css('--line'),mu=css('--mute');
  const ds=[{label:D.leg?D.leg[0]:'Chuva mm',data:D.A,backgroundColor:'rgba(37,99,168,.8)',hoverBackgroundColor:'#2563a8',borderRadius:4,borderSkipped:'bottom',maxBarThickness:34}];
@@ -40,7 +82,7 @@ function drawChuva(onOpen){
   onClick:(e,els,ch)=>{const p=ch.getElementsAtEventForMode(e,'index',{intersect:false},false);if(p.length&&D.keys){chuvaAbrir(p[0].index);onOpen&&setTimeout(onOpen,0)}},
   onHover:(e,els)=>{e.native&&(e.native.target.style.cursor=D.keys&&els.length?'pointer':'default')}}}));
 }
-function drawModelos(){
+function drawModelos(){tema();
  const est=stationOf(),M=models(est);if(!M.ok||!window.Chart)return;
  const lab=M.d30.map(x=>pd(x.data).toLocaleDateString('pt-PT',{day:'2-digit',month:'2-digit'})),g=css('--line'),mu=css('--mute');
  const sc={x:{ticks:{color:mu,maxRotation:0,autoSkip:true},grid:{display:false}},y:{ticks:{color:mu},grid:{color:g},beginAtZero:true}};
@@ -50,20 +92,20 @@ function drawModelos(){
  const b=$('#chSte');if(b)charts.push(new Chart(b,{data:{labels:lab,datasets:[{type:'bar',label:'Índice diário',data:M.stem.map(x=>+x.i.toFixed(2)),backgroundColor:'rgba(201,211,74,.7)'},{type:'line',label:`Soma ${P.stemph.acum} dias`,data:M.stemAc.map(x=>+x.toFixed(2)),borderColor:'#c63a22',pointRadius:0,tension:.3}]},options:o}));
  const c=$('#chFog');if(c)charts.push(new Chart(c,{data:{labels:lab,datasets:[{type:'bar',label:'EIP (Maryblyt)',data:M.mb.map(z=>z?Math.round(z.eip):null),backgroundColor:M.mb.map(z=>['#2f7a45','#d79a14','#c63a22'][z?.lv||0])},{type:'line',label:'EIP 100 = inóculo suficiente',data:M.mb.map(()=>100),borderColor:mu,borderDash:[5,4],pointRadius:0}]},options:o}));
 }
-function drawHero(){
+function drawHero(){tema();
  const est=stationOf(),M=models(est),el=$('#chHero');if(!M.ok||!el||!window.Chart)return;
  const d=M.d30.slice(-14),lab=d.map(x=>pd(x.data).toLocaleDateString('pt-PT',{day:'2-digit',month:'2-digit'})),g=css('--line'),mu=css('--mute');
  charts.push(new Chart(el,{data:{labels:lab,datasets:[{type:'line',label:'T máx °C',data:d.map(x=>x.tmax),borderColor:'#d6452b',pointRadius:0,tension:.3,borderWidth:2.5},{type:'line',label:'T mín °C',data:d.map(x=>x.tmin),borderColor:'#2563a8',pointRadius:0,tension:.3,borderWidth:2.5},{type:'bar',label:'Chuva mm',data:d.map(x=>x.chuva),backgroundColor:'rgba(184,196,48,.7)',yAxisID:'y2',borderRadius:4}]},
   options:{responsive:true,maintainAspectRatio:false,interaction:{mode:'index',intersect:false},plugins:{legend:{labels:{color:mu,boxWidth:12}}},scales:{x:{ticks:{color:mu,maxRotation:0},grid:{display:false}},y:{ticks:{color:mu},grid:{color:g}},y2:{position:'right',ticks:{color:mu},grid:{display:false},beginAtZero:true,suggestedMax:10}}}}));
 }
-function drawFrioAll(){
+function drawFrioAll(){tema();
  const el=$('#chFrioAll');if(!el||!window.Chart)return;const F=frioData(frEst);if(!F)return;
  const g=css('--line'),mu=css('--mute'),pal=['#1f4a30','#b8c430','#2563a8','#c63a22','#d79a14'];
  const labels=F.cs.rows.map(r=>pd(r.d).toLocaleDateString('pt-PT',{day:'2-digit',month:'short'}));
  charts.push(new Chart(el,{data:{labels,datasets:[...CHILL.map((m,i)=>({type:'line',label:m.t,data:F.cs.rows.map(r=>+(Math.min(100,r[m.k]/necOf(m.k)*100)).toFixed(1)),borderColor:pal[i],borderWidth:m.k==='dyn'?3:2,pointRadius:0,tension:.2})),{type:'line',label:'Objetivo',data:labels.map(()=>100),borderColor:mu,borderDash:[6,4],pointRadius:0}]},
   options:{responsive:true,maintainAspectRatio:false,interaction:{mode:'index',intersect:false},plugins:{legend:{labels:{color:mu,boxWidth:12}},tooltip:{callbacks:{label:c=>c.dataset.label+': '+c.formattedValue+' %'}}},scales:{x:{ticks:{color:mu,maxRotation:0,autoSkip:true,maxTicksLimit:8},grid:{display:false}},y:{min:0,max:105,ticks:{color:mu,callback:v=>v+' %'},grid:{color:g}}}}}));
 }
-function drawFrio(){
+function drawFrio(){tema();
  const el=$('#chFrio');if(!el||!window.Chart)return;const est=S.estacoes.get(frEst);if(!est)return;
  const last=lastDay(est.id),ly=+last.slice(0,4),cy=last>=seasonStart(ly)?ly:ly-1;
  const seasons=[];for(let y=cy;y>=cy-7;y--){const s_=chillSeason(est.id,y);if(s_&&(y===cy||s_.ok))seasons.push(s_)}
@@ -73,17 +115,18 @@ function drawFrio(){
  if(nec)ds.push({type:'line',label:'Necessidade',data:labels.map(()=>nec),borderColor:mu,borderDash:[6,4],pointRadius:0});
  charts.push(new Chart(el,{data:{labels,datasets:ds},options:{responsive:true,maintainAspectRatio:false,interaction:{mode:'index',intersect:false},plugins:{legend:{labels:{color:mu,boxWidth:12}}},scales:{x:{ticks:{color:mu,maxRotation:0,autoSkip:true,maxTicksLimit:8},grid:{display:false}},y:{ticks:{color:mu},grid:{color:g},beginAtZero:true}}}}));
 }
-function drawPrev(){
+function drawPrev(){tema();
  const p=PV();if(!p||!window.Chart)return;const g=css('--line'),mu=css('--mute');
  const lab=p.h.time.slice();const fmt=t=>{const h=t.slice(11,13);return h==='00'?pd(t).toLocaleDateString('pt-PT',{weekday:'short',day:'2-digit'}):h+'h'};
  const tt={callbacks:{title:it=>pd(p.h.time[it[0].dataIndex]).toLocaleDateString('pt-PT',{weekday:'short',day:'2-digit'})+' '+p.h.time[it[0].dataIndex].slice(11,16)}};
  const X={ticks:{color:mu,maxRotation:0,autoSkip:false,callback:(v,i)=>{const h=lab[i].slice(11,13);return h==='00'||h==='12'?fmt(lab[i]):null}},grid:{color:c=>String(p.h.time[c.index]||'').endsWith('00:00')?g:'transparent'}};
- const a=$('#chPv1');if(a)charts.push(new Chart(a,{data:{labels:lab,datasets:[{type:'line',label:'Temperatura °C',data:p.h.t,borderColor:'#d6452b',pointRadius:0,tension:.3,borderWidth:2.5},{type:'bar',label:'Chuva mm/h',data:p.h.p,backgroundColor:'rgba(37,99,168,.55)',yAxisID:'y2'},{type:'line',label:'Prob. chuva %',data:p.h.pp,borderColor:'rgba(37,99,168,.5)',borderDash:[4,3],pointRadius:0,yAxisID:'y3'}]},
-  options:{responsive:true,maintainAspectRatio:false,interaction:{mode:'index',intersect:false},plugins:{legend:{labels:{color:mu,boxWidth:12}},tooltip:tt},scales:{x:X,y:{ticks:{color:mu},grid:{color:g}},y2:{position:'right',ticks:{color:mu},grid:{display:false},beginAtZero:true,suggestedMax:3},y3:{display:false,min:0,max:100}}}}));
- const b=$('#chPv2');if(b)charts.push(new Chart(b,{data:{labels:lab,datasets:[{type:'line',label:'Humidade %',data:p.h.hr,borderColor:'#2f7a45',pointRadius:0,tension:.3},{type:'line',label:'Prob. folha molhada %',data:p.h.lw,borderColor:'#b8c430',backgroundColor:'rgba(184,196,48,.25)',fill:true,pointRadius:0,tension:.3}]},
-  options:{responsive:true,maintainAspectRatio:false,interaction:{mode:'index',intersect:false},plugins:{legend:{labels:{color:mu,boxWidth:12}},tooltip:tt},scales:{x:X,y:{min:0,max:100,ticks:{color:mu},grid:{color:g}}}}}));
+ const a=$('#chPv1');if(a)charts.push(new Chart(a,{type:'line',data:{labels:lab,datasets:[{label:'Temperatura',data:p.h.t,borderColor:VERM,backgroundColor:'rgba(214,69,43,.08)',fill:'start',borderWidth:2.5,pointHoverBackgroundColor:VERM}]},
+  options:{responsive:true,maintainAspectRatio:false,interaction:{mode:'index',intersect:false},plugins:{legend:{display:false},tooltip:{...tt,callbacks:{...tt.callbacks,label:c=>'Temperatura: '+nf(c.raw)+' °C'}}},scales:{x:{...X,ticks:{...X.ticks,display:false}},y:{...eixoY(44),ticks:{color:mu,callback:v=>v+'°'},grid:{color:g}}}}}));
+ tiraChuva($('#chPv1R'),lab,p.h.p,i=>p.h.pp?.[i]!=null?'Probabilidade: '+nf(p.h.pp[i],0)+' %':'',X,tt.callbacks.title);
+ const b=$('#chPv2');if(b)charts.push(new Chart(b,{data:{labels:lab,datasets:[{type:'line',label:'Humidade %',data:p.h.hr,borderColor:VERDE,pointHoverBackgroundColor:VERDE},{type:'line',label:'Prob. folha molhada %',data:p.h.lw,borderColor:'#b8c430',backgroundColor:'rgba(184,196,48,.25)',fill:true,pointRadius:0,tension:.3}]},
+  options:{responsive:true,maintainAspectRatio:false,interaction:{mode:'index',intersect:false},plugins:{legend:{labels:{color:mu,boxWidth:12}},tooltip:tt},scales:{x:X,y:{...eixoY(44),min:0,max:100,ticks:{color:mu,callback:v=>v+'%'},grid:{color:g}}}}}));
 }
-function drawComp(){
+function drawComp(){tema();
  const el=$('#chComp');if(!el||!window.Chart)return;const C=compData();if(!C||!C.list.length)return;
  const sel=CP.anos||C.list.slice(0,6).map(x=>x.Y);const g=css('--line'),mu=css('--mute');
  const pal=['#c63a22','#1f4a30','#2563a8','#b8c430','#d79a14','#7a5aa6','#3a9d9b','#8a5a3c'];
@@ -94,7 +137,7 @@ function drawComp(){
   return{type:'line',label:x.label,data:arr,borderColor:pal[j%pal.length],borderWidth:j===0?3:1.6,pointRadius:0,tension:.2,spanGaps:false}});
  charts.push(new Chart(el,{data:{labels,datasets:series},options:{responsive:true,maintainAspectRatio:false,interaction:{mode:'index',intersect:false},plugins:{legend:{labels:{color:mu,boxWidth:12}},tooltip:{callbacks:{label:c=>c.dataset.label+': '+c.formattedValue+' '+C.V.u}}},scales:{x:{ticks:{color:mu,maxRotation:0,autoSkip:true,maxTicksLimit:12},grid:{display:false}},y:{ticks:{color:mu},grid:{color:g},beginAtZero:C.V.agg==='sum'}}}}));
 }
-function drawMod(m){
+function drawMod(m){tema();
  if(!window.Chart)return;const g=css('--line'),mu=css('--mute');
  const o={responsive:true,maintainAspectRatio:false,plugins:{legend:{labels:{color:mu,boxWidth:12}}},scales:{x:{ticks:{color:mu},grid:{display:false}},y:{ticks:{color:mu},grid:{color:g},beginAtZero:true}}};
  const pal=['#1f4a30','#b8c430','#2563a8','#d6452b','#7a5aa6','#d79a14','#3a9d9b'];
