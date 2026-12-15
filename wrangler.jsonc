@@ -4,5 +4,7 @@
   "name": "approcha",
   "compatibility_date": "2025-06-01",
   "build": { "command": "bash publicar.sh" },
-  "assets": { "directory": "./publica" }
+  "assets": { "directory": "./publica" },
+  // obrigatório para as publicações de ensaio dos ramos (npx wrangler preview); pode ficar vazio
+  "previews": {}
 }
