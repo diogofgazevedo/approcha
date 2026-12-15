@@ -59,9 +59,7 @@ const MODS=[
 {id:'producoes',t:'Produções',sing:'colheita',grp:'Resultados',ic:'M12 7c-3 0-5 3-5 7s2 7 5 7 5-3 5-7-2-7-5-7zM12 7c0-2 1-4 3-4',date:'data',
  f:[['data','Data de colheita','date',1],['parcela','Parcela','parcela',1],['kg','Quantidade (kg)','number',1],['calibre','Calibre dominante','select',0,['55-60','60-65','65-70','70-75','75+','Misto']],['categoria','Categoria','select',0,['Extra','I','II','Indústria']],['destino','Destino / cliente','text'],['preco','Preço (€/kg)','number'],['notas','Notas','textarea']],
  cols:['data','parcela','kg','calibre','categoria','destino','preco','_receita']},
-{id:'ideias',t:'Ideias e melhorias',sing:'ideia',grp:'Resultados',ic:'M9 18h6M10 21h4M12 3a6 6 0 0 0-3 11v2h6v-2a6 6 0 0 0-3-11z',date:null,
- f:[['titulo','Ideia / funcionalidade','text',1],['prioridade','Prioridade','select',0,['Alta','Média','Baixa']],['estado','Estado','select',0,['Por fazer','Em curso','Feito']],['descricao','Descrição','textarea']],
- cols:['titulo','prioridade','estado','descricao']}
+
 ];
 const MOD=Object.fromEntries(MODS.map(m=>[m.id,m]));
 const novo=m=>(['trabalho','tratamento','produto'].includes(m.sing)?'Novo ':'Nova ')+m.sing;
