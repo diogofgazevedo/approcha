@@ -3,7 +3,7 @@ import {S,all,put,putMany} from './dados.js';
 import {P} from './modelos.js';
 import {openForm,setCurMod} from './registos.js';
 import {render,toast} from './main.js';
-import {CONCELHO} from './concelho.js';
+import {CONCELHO,FREGUESIAS} from './concelho.js';
 /* ---------- Parcelas georreferenciadas (PU / iSIP) ---------- */
 const PTTM06='+proj=tmerc +lat_0=39.66825833333333 +lon_0=-8.133108333333334 +k=1 +x_0=0 +y_0=0 +ellps=GRS80 +towgs84=0,0,0,0,0,0,0 +units=m +no_defs';
 const loadJs=u=>new Promise((ok,ko)=>{if(document.querySelector(`script[src="${u}"]`))return ok();const e=document.createElement('script');e.src=u;e.onload=ok;e.onerror=()=>ko(new Error('Não foi possível carregar '+u));document.head.appendChild(e)});
@@ -225,8 +225,10 @@ function mapPaint(){
  if(D){const P=D.pts.map(([a,b])=>o2px(a,b)),c=S.parcelas.get(D.id)?mCol(S.parcelas.get(D.id)):MPAL[mParcs().length%MPAL.length];
   if(P.length>1)h+=`<path d="M${P.map(v=>v.join(' ')).join('L')}${P.length>2?'Z':''}" fill="${c}" fill-opacity=".3" stroke="${c}" stroke-width="3" vector-effect="non-scaling-stroke"/>`;
   P.forEach(([x,y],i)=>{h+=`<circle data-v="${i}" cx="${x}" cy="${y}" r="${(i===P.length-1?10:8)*k}" fill="${i===0?'#fff':c}" stroke="#111" stroke-width="2" vector-effect="non-scaling-stroke" style="cursor:move"/>`})}
- const cr=CRING();
- sv.innerHTML=`<path d="M-99999 -99999H${ORTO.w+99999}V${ORTO.h+99999}H-99999Z${cr}" fill="#0b1a0e" fill-opacity=".38" fill-rule="evenodd"/><path d="${cr}" fill="none" stroke="#ffe27a" stroke-width="2.5" stroke-dasharray="10 6" vector-effect="non-scaling-stroke"/>`+h+lb;
+ const cr=CRING(),fz=Math.min(15*k,700);
+ const fr=FREGUESIAS.map(f=>`<path d="${f.r.map(r=>'M'+r.map(([a,b])=>o2px(a,b).map(v=>v.toFixed(0)).join(' ')).join('L')+'Z').join('')}" fill="none" stroke="#fff" stroke-opacity=".75" stroke-width="1.4" stroke-dasharray="4 4" vector-effect="non-scaling-stroke"/>`).join('');
+ const fl=MP.s<.2?FREGUESIAS.map(f=>{const[x,y]=o2px(f.c[0],f.c[1]);return `<text x="${x.toFixed(0)}" y="${y.toFixed(0)}" font-size="${fz.toFixed(1)}" stroke-width="${(fz/4).toFixed(1)}" class="oml ofr">${esc(f.nome)}</text>`}).join(''):'';
+ sv.innerHTML=`<path d="M-99999 -99999H${ORTO.w+99999}V${ORTO.h+99999}H-99999Z${cr}" fill="#0b1a0e" fill-opacity=".38" fill-rule="evenodd"/>${fr}<path d="${cr}" fill="none" stroke="#ffe27a" stroke-width="2.5" stroke-dasharray="10 6" vector-effect="non-scaling-stroke"/>`+h+fl+lb;
  const ob=$('#omb');if(ob){ob.hidden=!D;if(D){ob.querySelector('[data-mpa=save]').disabled=D.pts.length<3;ob.querySelector('[data-mpa=undo]').disabled=!D.pts.length}}
  const hm=$('#omh');if(hm){hm.hidden=!D;if(D)hm.textContent=D.pts.length<3?`Toque nos cantos de «${(S.parcelas.get(D.id)||D.novo)?.nome||''}» (${D.pts.length} de pelo menos 3)`:'Continue a tocar nos cantos ou carregue em «Guardar»'}}
 function mapApply(){const el=$('#om'),sv=$('#omsv');if(!el||!sv||!MP.s)return;const W=el.clientWidth,H=el.clientHeight;
