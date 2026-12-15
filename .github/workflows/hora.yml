@@ -1,8 +1,9 @@
-# Tarefa de hora a hora da AppRocha, 24 h por dia: tempo atual, histórico, previsão e alertas (1/3 a 31/8).
+# Tarefa da AppRocha, 24 h por dia (tempo atual de 15 em 15 min; resto de hora a hora): tempo atual, histórico, previsão e alertas (1/3 a 31/8).
 name: Hora a hora
 on:
   schedule:
-    - cron: '53 * * * *'
+    # 4 vezes por hora: o GitHub atrasa ou salta muitas execuções agendadas; o hora.py só faz o pesado 1×/hora
+    - cron: '8,23,38,53 * * * *'
   workflow_dispatch:
     inputs:
       tudo:

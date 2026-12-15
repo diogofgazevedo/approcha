@@ -10,8 +10,8 @@ Uso (na pasta sync, depois de descarregar as coleções config, meteo, estacoes,
 
 O que faz:
   - tempo atual (agora.py, Ecowitt): sempre;
-  - histórico WU + ERA5 (sync.py) e previsão (forecast.py): todas as horas (até 40 dias antigos por hora,
-    para caber no limite diário de pedidos da WU);
+  - histórico WU + ERA5 (sync.py), previsão (forecast.py) e alertas: uma vez por hora (50 min desde a última
+    sincronização; até 40 dias antigos por hora, para caber no limite diário de pedidos da WU);
   - alertas de tratamento (alertas.js) e notificação (novos.py): só de 1/3 a 31/8;
     fora de época apenas esvazia a lista guardada, se ainda tiver alertas.
   Só prepara escritas de documentos que mudaram. Sem chaves, salta os passos que precisam delas.
@@ -43,7 +43,6 @@ if ORIGEM:  # junta os documentos descarregados em db/<coleção>.jsonl ({id, da
                 d = o['data'] if isinstance(o.get('data'), dict) and v is not None else {k: x for k, x in o.items() if k not in ('version', '_version', 'updatedAt', 'updated_at', 'notice')}
                 linhas.append(json.dumps({'id': o.get('id', did), 'data': d, 'version': v}, separators=(',', ':')) + '\n')
         if linhas or c == 'meteo': open(os.path.join(DB, c + '.jsonl'), 'w').writelines(linhas)
-HIST = True  # todas as horas (antes: só de 3 em 3 h)
 EPOCA = '03-01' <= mmdd <= '08-31'
 resumo, erros, config_w, meteo_w = [], [], [], []
 os.makedirs(W, exist_ok=True)
@@ -54,6 +53,13 @@ def ler_jsonl(nome):
     return [json.loads(l) for l in open(p) if l.strip()] if os.path.exists(p) else []
 
 cfg = {o['id']: (o.get('data') or {}, o.get('version')) for o in ler_jsonl('config')}
+# a tarefa corre 4 vezes por hora (o GitHub salta muitas execuções agendadas): o tempo atual é lido sempre;
+# o histórico WU (limite diário de pedidos), a previsão e os alertas só se a última sincronização tiver 50 min ou mais
+def _ultima():
+    try: return max(dt.datetime.fromisoformat(v['last']) for v in cfg.get('sync', ({}, None))[0].values() if isinstance(v, dict) and v.get('last'))
+    except ValueError: return None
+_u = _ultima()
+HIST = TUDO or _u is None or dt.datetime.now(dt.timezone.utc) - _u >= dt.timedelta(minutes=50)
 
 def escrever(doc_id, obj):
     """Prepara a escrita de config/<doc_id> (set, com a versão atual se o documento existir)."""
@@ -99,7 +105,8 @@ if HIST:
 
 # ---------- alertas de tratamento ----------
 push, guardada = None, cfg.get('alertas', ({}, None))[0].get('lista')
-if EPOCA:
+if not HIST: resumo.append(f'só tempo atual (última sincronização às {_u.astimezone(ZoneInfo("Europe/Lisbon")):%H:%M})')
+if EPOCA and HIST:
     try:
         correr('node', 'alertas.js', '../index.html', 'db', 'alertas.json')
         AL = json.load(open(os.path.join(B, 'alertas.json')))
@@ -112,7 +119,7 @@ if EPOCA:
         if env1 != env0 or 'enviados' not in cfg: escrever('enviados', {**env1, 'id': 'enviados'})
         resumo.append(f"{len(AL['lista'])} alertas" + (' (notificação)' if push else ''))
     except Exception as e: erros.append(f'alertas: {e}')
-else:
+elif not EPOCA:
     if guardada: escrever('alertas', {'id': 'alertas', 'ts': dt.datetime.now(dt.timezone.utc).isoformat(), 'lista': []})
     resumo.append('alertas fora de época')
 
