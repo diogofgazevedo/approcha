@@ -203,30 +203,24 @@ function frioDetalhe(F,sub){
 /* ---------- Previsão (Open-Meteo, Póvoa – Cadaval) ---------- */
 const WTXT=c=>c===0?'Céu limpo':c<=2?'Pouco nublado':c===3?'Nublado':c<=48?'Nevoeiro':c<=57?'Chuvisco':c<=67?'Chuva':c<=77?'Neve':c<=82?'Aguaceiros':'Trovoada';
 function wIcon(c,sz=40){
- // ícones animados (CSS em estilo.css: .wi-*); gradientes partilhados com ids fixos (iguais em todos os ícones)
- const defs=`<defs><radialGradient id="wgS" cx=".35" cy=".3" r=".75"><stop offset="0" stop-color="#fff6a8"/><stop offset=".35" stop-color="#ffd21f"/><stop offset=".8" stop-color="#ffa200"/><stop offset="1" stop-color="#ff7a00"/></radialGradient>
- <radialGradient id="wgH" cx=".5" cy=".5" r=".5"><stop offset=".45" stop-color="#ffc400" stop-opacity=".55"/><stop offset="1" stop-color="#ff9500" stop-opacity="0"/></radialGradient>
- <linearGradient id="wgY" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ffd000"/><stop offset="1" stop-color="#ff8c00"/></linearGradient>
- <linearGradient id="wgC" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#d3dee6"/></linearGradient>
- <linearGradient id="wgD" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#a9b8c4"/><stop offset="1" stop-color="#6e7f8d"/></linearGradient>
- <linearGradient id="wgR" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#6fd0ff"/><stop offset="1" stop-color="#1e8fe0"/></linearGradient></defs>`;
- // sol: halo laranja a pulsar, raios em ponta (alternados longos/curtos) a rodar, disco com brilho e reflexo
- const sun=(x,y,r)=>`<g class="wi-sun"><circle cx="${x}" cy="${y}" r="${r*2}" fill="url(#wgH)" class="wi-glow" style="transform-origin:${x}px ${y}px"/><g class="wi-rays" style="transform-origin:${x}px ${y}px">${[...Array(12)].map((_,i)=>{const a=i*30*Math.PI/180,L=i%2?r+5:r+8.5,w=i%2?1.6:2.4,c_=Math.cos(a),s_=Math.sin(a),px=-s_*w,py=c_*w,b0=r+2.2;
-  return `<path d="M${(x+c_*b0+px).toFixed(1)} ${(y+s_*b0+py).toFixed(1)}L${(x+c_*L).toFixed(1)} ${(y+s_*L).toFixed(1)}L${(x+c_*b0-px).toFixed(1)} ${(y+s_*b0-py).toFixed(1)}z" fill="url(#wgY)" stroke="#ffb000" stroke-width=".6" stroke-linejoin="round"/>`}).join('')}</g><circle cx="${x}" cy="${y}" r="${r}" fill="url(#wgS)" stroke="#ff9a00" stroke-width=".8"/><ellipse cx="${(x-r*.35).toFixed(1)}" cy="${(y-r*.4).toFixed(1)}" rx="${(r*.38).toFixed(1)}" ry="${(r*.22).toFixed(1)}" fill="#fff" opacity=".55" transform="rotate(-30 ${(x-r*.35).toFixed(1)} ${(y-r*.4).toFixed(1)})"/></g>`;
- const cloud=(dark,cl='')=>`<g class="wi-cl ${cl}"><path d="M13 34h20a7 7 0 0 0 .6-14 9.5 9.5 0 0 0-18.2 2.6A5.8 5.8 0 0 0 13 34z" fill="url(#${dark?'wgD':'wgC'})" stroke="${dark?'#6f7c87':'#b9c5cd'}" stroke-width=".8"/><path d="M17 23.5a7 7 0 0 1 8-4" fill="none" stroke="#fff" stroke-opacity=".7" stroke-width="1.4" stroke-linecap="round"/></g>`;
- const drops=n=>`<g class="wi-rain">${[...Array(n)].map((_,i)=>`<path class="wi-dr" style="animation-delay:${(i*.33).toFixed(2)}s" d="M${17+i*7} 37.5c0 0-2.2 2.9-2.2 4.2a2.2 2.2 0 0 0 4.4 0c0-1.3-2.2-4.2-2.2-4.2z" fill="url(#wgR)"/>`).join('')}</g>`;
+ // ícones de linha com as cores da app (estilo B); animações e cores do modo escuro em estilo.css (.wi .b-*)
+ const st='fill="none" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"';
+ const sun=(x,y,r)=>`<g ${st} class="b-sun"><g class="wi-rays" style="transform-origin:${x}px ${y}px">${[...Array(8)].map((_,i)=>{const a=i*Math.PI/4;return `<line x1="${(x+Math.cos(a)*(r+3)).toFixed(1)}" y1="${(y+Math.sin(a)*(r+3)).toFixed(1)}" x2="${(x+Math.cos(a)*(r+6)).toFixed(1)}" y2="${(y+Math.sin(a)*(r+6)).toFixed(1)}"/>`}).join('')}</g><circle class="wi-glow" style="transform-origin:${x}px ${y}px" cx="${x}" cy="${y}" r="${r}"/></g>`;
+ const cl=(d,cls='')=>`<g class="wi-cl ${cls}"><path class="b-cl${d?' d':''}" d="M14 35h19a7 7 0 0 0 .5-14 9 9 0 0 0-17 2.5A6 6 0 0 0 14 35z" ${st}/></g>`;
+ const dr=n=>`<g ${st} class="b-dr">${[...Array(n)].map((_,i)=>`<line class="wi-dr" style="animation-delay:${(i*.3).toFixed(2)}s" x1="${18+i*6}" y1="39" x2="${16+i*6}" y2="44"/>`).join('')}</g>`;
  let g;
- if(c===0)g=sun(24,24,9);
- else if(c<=2)g=sun(17,17,7)+cloud(0);
- else if(c===3)g=cloud(0,'wi-back')+cloud(1);
- else if(c<=48)g=cloud(0)+`<g stroke="#a9b5be" stroke-width="2.4" stroke-linecap="round"><line class="wi-fog" x1="10" y1="39" x2="38" y2="39"/><line class="wi-fog b" x1="14" y1="44" x2="34" y2="44"/></g>`;
- else if(c<=57)g=cloud(0)+drops(2);
- else if(c<=67)g=cloud(1)+drops(3);
- else if(c<=77)g=cloud(0)+`<g fill="#8fd3ff" stroke="#fff" stroke-width=".6">${[[18,40],[25,42],[32,40]].map(([x,y],i)=>`<circle class="wi-sn" style="animation-delay:${i*.5}s" cx="${x}" cy="${y}" r="2"/>`).join('')}</g>`;
- else if(c<=82)g=sun(16,15,6)+cloud(1)+drops(2);
- else g=cloud(1)+`<path class="wi-bolt" d="M24 33l-5.5 8.5h4.2l-2.2 6.5 7.5-9.6h-4.3l3.3-5.4z" fill="url(#wgY)" stroke="#ff8c00" stroke-width=".7" stroke-linejoin="round"/>`;
- return `<svg class="wi" viewBox="0 0 48 48" width="${sz}" height="${sz}" role="img" aria-label="${WTXT(c)}" style="overflow:visible">${defs}${g}</svg>`;
+ if(c===0)g=sun(24,24,8);
+ else if(c<=2)g=sun(17,16,6)+cl(0);
+ else if(c===3)g=cl(0,'wi-back')+cl(1);
+ else if(c<=48)g=cl(0)+`<g ${st} class="b-fog"><line class="wi-fog" x1="10" y1="40" x2="38" y2="40"/><line class="wi-fog b" x1="15" y1="45" x2="33" y2="45"/></g>`;
+ else if(c<=57)g=cl(0)+dr(2);
+ else if(c<=67)g=cl(1)+dr(3);
+ else if(c<=77)g=cl(0)+`<g ${st} class="b-sn">${[18,24,30].map((x,i)=>`<path class="wi-sn" style="animation-delay:${i*.5}s" d="M${x} 39v5M${x-2.2} 41.5h4.4"/>`).join('')}</g>`;
+ else if(c<=82)g=sun(15,14,5)+cl(1)+dr(2);
+ else g=cl(1)+`<path class="wi-bolt b-bolt" d="M25 33l-5 8h5l-2 6 7-9h-5l3-5z" ${st} stroke-width="1.8"/>`;
+ return `<svg class="wi" viewBox="0 0 48 48" width="${sz}" height="${sz}" role="img" aria-label="${WTXT(c)}" style="overflow:visible">${g}</svg>`;
 }
+
 
 const PV=()=>{const p=S.config.get('previsao');return p&&p.d&&Array.isArray(p.d.time)&&p.h&&Array.isArray(p.h.time)?p:null};
 function prevAnalysis(p){
@@ -257,7 +251,7 @@ function prevAlerts(p,A){
 function prevStrip(p,compact){
  return `<div class="scroll" style="margin-top:12px"><div style="display:grid;grid-template-columns:repeat(${p.d.time.length},minmax(${compact?96:110}px,1fr));gap:8px">${p.d.time.map((t,i)=>`<button type="button" class="pday${i===PVD?' on':''}" style="--i:${i}" data-pday="${i}" aria-pressed="${i===PVD}">
   <div style="font-weight:600;font-size:14px">${i===0?'Hoje':i===1?'Amanhã':pd(t).toLocaleDateString('pt-PT',{weekday:'short'}).replace('.','')}</div><div class="note" style="margin:0">${pd(t).toLocaleDateString('pt-PT',{day:'2-digit',month:'2-digit'})}</div>
-  <div style="margin:6px auto 2px;width:44px" title="${WTXT(p.d.wc[i])}">${wIcon(p.d.wc[i],44)}</div>
+  <div style="margin:6px auto 2px;width:44px" title="${WTXT(p.d.wc[i])}">${wIcon(p.d.wc[i],56)}</div>
   <div style="font:600 18px Outfit,sans-serif"><span style="color:var(--alert)">${fn(p.d.tmax[i],0)}°</span> <span style="color:var(--blue)">${fn(p.d.tmin[i],0)}°</span></div>
   <div style="font-size:13px;color:${p.d.p[i]>=1?'var(--blue)':'var(--mute)'};margin-top:4px">${fn(p.d.p[i],1)} mm · ${p.d.pp[i]??0} %</div>
   <div style="font-size:13px;color:var(--mute)">Rajada ${fn(p.d.g[i],0)} km/h</div></button>`).join('')}</div></div><div id="pdet"></div>`;

@@ -360,7 +360,7 @@ dialog[open]{animation:abre .45s cubic-bezier(.22,1.3,.36,1) both}dialog::backdr
 .wi .wi-fog{animation:wiNevoa 3.6s ease-in-out infinite}.wi .wi-fog.b{animation-delay:-1.8s}
 .wi .wi-bolt{animation:wiRaio 3s steps(1) infinite}
 @keyframes wiRoda{to{transform:rotate(360deg)}}
-@keyframes wiBrilho{50%{transform:scale(1.18);opacity:.75}}
+@keyframes wiBrilho{50%{transform:scale(1.08)}}
 @keyframes wiFlutua{50%{transform:translateX(2.2px)}}
 @keyframes wiCai{0%{transform:translateY(-4px);opacity:0}25%{opacity:1}100%{transform:translateY(6px);opacity:0}}
 @keyframes wiNeve{0%{transform:translate(0,-4px);opacity:0}30%{opacity:1}100%{transform:translate(2px,5px);opacity:0}}
@@ -391,3 +391,10 @@ dialog{background:light-dark(rgba(250,253,244,.86),rgba(21,35,26,.88));-webkit-b
 dialog::backdrop{background:rgba(10,20,12,.35);-webkit-backdrop-filter:blur(4px);backdrop-filter:blur(4px)}
 @media(min-width:901px){nav{background:linear-gradient(180deg,light-dark(rgba(74,140,34,.9),rgba(27,60,29,.85)),light-dark(rgba(53,111,23,.92),rgba(17,38,19,.9)));-webkit-backdrop-filter:blur(18px) saturate(1.4);backdrop-filter:blur(18px) saturate(1.4);border-right:1px solid rgba(255,255,255,.18)}}
 main>.top:first-child{background:linear-gradient(120deg,light-dark(rgba(63,127,29,.88),rgba(24,58,27,.8)) 0%,light-dark(rgba(106,165,36,.84),rgba(45,90,28,.76)) 70%,light-dark(rgba(169,198,42,.8),rgba(76,106,26,.72)) 100%);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);border:1px solid rgba(255,255,255,.25)}
+/* ícones de linha (estilo B) */
+.wi .b-sun{stroke:#f2b90c}.wi .b-sun circle{fill:#ffe27a}
+.wi .b-cl{stroke:light-dark(#6e8b78,#b5cdb9);fill:light-dark(#f4f8f2,#26402c)}.wi .b-cl.d{stroke:light-dark(#4b6b57,#cfe2d2);fill:light-dark(#dce6de,#2f4b35)}
+.wi .wi-back .b-cl{opacity:.6}
+.wi .b-dr{stroke:light-dark(#2b88b8,#7cc0ea)}.wi .b-sn{stroke:light-dark(#5ab0e0,#a8dcff)}.wi .b-fog{stroke:light-dark(#8fa69a,#9fb8a6)}
+.wi .b-bolt{stroke:#e09a00;fill:#ffd43b}
+.pday .wi{filter:none}
