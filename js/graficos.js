@@ -11,6 +11,14 @@ const VERM='#d6452b',AZUL='#2563a8',VERDE='#2f7a45';
 const nf=(v,d=1)=>v==null?'—':Number(v).toLocaleString('pt-PT',{maximumFractionDigits:d});
 const cruz={id:'cruz',afterDatasetsDraw(c){const a=c.tooltip?.getActiveElements?.();if(!a?.length||!c.data.datasets.some(d=>(d.type||c.config.type)==='line'))return;
  const x=a[0].element.x,{top,bottom}=c.chartArea,g=c.ctx;g.save();g.beginPath();g.moveTo(x,top);g.lineTo(x,bottom);g.lineWidth=1;g.strokeStyle=css('--mute');g.globalAlpha=.45;g.setLineDash([3,3]);g.stroke();g.restore()}};
+const TLM=()=>matchMedia('(max-width:600px)').matches;
+// no telemóvel: menos marcas nos eixos, sem rodar, letras um pouco maiores e legenda mais compacta
+const telemovel={id:'telemovel',beforeInit(c){if(!TLM())return;const o=c.options;
+ for(const [k,sc] of Object.entries(o.scales||{})){if(!sc?.ticks)continue;const t=sc.ticks,horiz=k[0]==='x';
+  if(horiz){t.maxRotation=0;t.minRotation=0;t.autoSkipPadding=14;if(t.autoSkip!==false)t.maxTicksLimit=Math.min(t.maxTicksLimit||99,5)}
+  else t.maxTicksLimit=Math.min(t.maxTicksLimit||99,6);
+  t.font={...(t.font||{}),size:12.5}}
+ const lg=o.plugins?.legend;if(lg?.labels){lg.labels.padding=10;lg.labels.font={...(lg.labels.font||{}),size:12.5}}}};
 let temaReg=false;
 function tema(){const C=window.Chart;if(!C)return;const mu=css('--mute'),ink=css('--ink'),D=C.defaults;
  D.font.family='Inter,system-ui,sans-serif';D.font.size=12;D.color=mu;D.locale='pt-PT';D.animation.duration=window.__novaPag?900:300;D.animation.easing='easeOutQuart';D.borderColor=css('--line');
@@ -21,7 +29,7 @@ function tema(){const C=window.Chart;if(!C)return;const mu=css('--mute'),ink=css
   D.plugins.legend.labels.generateLabels=ch=>D.plugins.legend.labels._orig(ch).map(it=>{const ds=ch.data.datasets[it.datasetIndex];if(ds&&(ds.type||ch.config.type)==='line'&&typeof ds.borderColor==='string')it.fillStyle=ds.borderColor;return it})}
  Object.assign(D.elements.line,{borderWidth:2,tension:.35});Object.assign(D.elements.point,{radius:0,hoverRadius:5,hoverBorderWidth:2,hitRadius:8});
  Object.assign(D.elements.bar,{borderRadius:4});D.datasets.bar.maxBarThickness=28;
- if(!temaReg){C.register(cruz);temaReg=true}
+ if(!temaReg){C.register(cruz,telemovel);temaReg=true}
 }
 // largura fixa do eixo y para alinhar um gráfico com a faixa de chuva por baixo
 const eixoY=w=>({afterFit:s=>{s.width=w}});
@@ -131,7 +139,7 @@ function drawPrev(){tema();
  const p=PV();if(!p||!window.Chart)return;const g=css('--line'),mu=css('--mute');
  const lab=p.h.time.slice();const fmt=t=>{const h=t.slice(11,13);return h==='00'?pd(t).toLocaleDateString('pt-PT',{weekday:'short',day:'2-digit'}):h+'h'};
  const tt={callbacks:{title:it=>pd(p.h.time[it[0].dataIndex]).toLocaleDateString('pt-PT',{weekday:'short',day:'2-digit'})+' '+p.h.time[it[0].dataIndex].slice(11,16)}};
- const X={ticks:{color:mu,maxRotation:0,autoSkip:false,callback:(v,i)=>{const h=lab[i].slice(11,13);return h==='00'||h==='12'?fmt(lab[i]):null}},grid:{color:c=>String(p.h.time[c.index]||'').endsWith('00:00')?g:'transparent'}};
+ const X={ticks:{color:mu,maxRotation:0,autoSkip:false,callback:(v,i)=>{const h=lab[i].slice(11,13);return h==='00'?(TLM()?['dom','seg','ter','qua','qui','sex','sáb'][pd(lab[i]).getDay()]:pd(lab[i]).toLocaleDateString('pt-PT',{weekday:'short',day:'2-digit'})):h==='12'&&!TLM()?'12h':null}},grid:{color:c=>String(p.h.time[c.index]||'').endsWith('00:00')?g:'transparent'}};
  const a=$('#chPv1');if(a)charts.push(new Chart(a,{type:'line',data:{labels:lab,datasets:[{label:'Temperatura',data:p.h.t,borderColor:VERM,backgroundColor:'rgba(214,69,43,.08)',fill:'start',borderWidth:2.5,pointHoverBackgroundColor:VERM}]},
   options:{responsive:true,maintainAspectRatio:false,interaction:{mode:'index',intersect:false},plugins:{legend:{display:false},tooltip:{...tt,callbacks:{...tt.callbacks,label:c=>'Temperatura: '+nf(c.raw)+' °C'}}},scales:{x:{...X,ticks:{...X.ticks,display:false}},y:{...eixoY(44),ticks:{color:mu,callback:v=>v+'°'},grid:{color:g}}}}}));
  tiraChuva($('#chPv1R'),lab,p.h.p,i=>p.h.pp?.[i]!=null?'Probabilidade: '+nf(p.h.pp[i],0)+' %':'',X,tt.callbacks.title);
