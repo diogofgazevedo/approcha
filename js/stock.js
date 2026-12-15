@@ -145,8 +145,12 @@ const UNRE=/(\d+(?:[.,]\d+)?)\s*(LITROS?|LTS?|L|KGS?|K|GRS?|G|ML|CC|UNID|UND|UNI
 const NAOITEM=/\b(TOTAL|SUBTOTAL|IVA|INCID|BASE|DESCONTO|NIF|CONTRIB|TELEF|TLM|MORADA|PAGAMENTO|ATCUD|CAPITAL|SOCIAL|IBAN|BIC|SWIFT|EMAIL|WWW|VENCIMENTO|PROCESSADO|PROGRAMA|CERTIFICADO|REGIME|ISENTO|SALDO|PORTES|TRANSPORTE|CARGA|DESCARGA|MATRICULA)\b/;
 function lerLinha(t,c){
  const up=t.toUpperCase();
- const nums=[...t.matchAll(NUMRE)].filter(m=>!m[2]).map(m=>({v:numPT(m[1]),i:m.index,s:m[1]})).filter(x=>x.v!=null);
- const uns=[...t.matchAll(UNRE)].map(m=>({v:numPT(m[1]),u:baseU(m[2].replace(/S$/i,'')),i:m.index,s:m[1]}));
+ const nums=[...t.matchAll(NUMRE)].filter(m=>!m[2]).map(m=>({v:numPT(m[1]),i:m.index,s:m[1]})).filter(x=>x.v!=null&&!/^\d{6,}$/.test(x.s)&&!/^0\d/.test(x.s));
+ const uns=[...t.matchAll(UNRE)].map(m=>({v:numPT(m[1]),u:baseU(m[2].replace(/S$/i,'')),i:m.index,s:m[1]})).filter(x=>!/^\d{6,}$/.test(x.s)&&!/^0\d/.test(x.s));
+ // unidade antes da quantidade («UNI 6,000») e «Quant: 6» na descrição
+ for(const m of t.matchAll(/\b(UNI|UND|UN|KG|LT|L)\s+(\d+(?:,\d+)?)\b/gi))if(!/\d\s*$/.test(t.slice(0,m.index))&&!uns.some(x=>x.i===m.index+m[0].length-m[2].length)&&!/^\d{6,}$/.test(m[2]))uns.push({v:numPT(m[2]),u:baseU(m[1]),i:m.index+m[0].length-m[2].length,s:m[2]});
+ const qt=t.match(/\bQUANT\w*\.?[:\s]*(\d+(?:[.,]\d+)?)/i);if(qt&&!uns.some(x=>x.u==='un'))uns.push({v:numPT(qt[1]),u:'un',i:qt.index+qt[0].length-qt[1].length,s:qt[1]});
+ uns.sort((a,b)=>a.i-b.i);
  const mon=nums.filter(x=>/,\d{2}$/.test(x.s)||/\.\d{2}$/.test(x.s));
  const total=mon.length?mon[mon.length-1].v:null;
  const pack=uns.find(x=>x.u!=='un'&&(c?x.i<(up.indexOf(c.n.split(' ')[0])+c.n.length+25):true));
@@ -173,20 +177,27 @@ function lerLinha(t,c){
  return {q:Math.round(qb*1000)/1000,u:ub,preco:pb!=null?Math.round(pb*100)/100:null,total};
 }
 // nome de um produto desconhecido: a descrição, sem o código inicial e sem as colunas de quantidade e preço
-function nomeDe(t){let s=t.replace(/^\s*[A-Z]{0,3}\d{3,}[A-Z0-9.-]*\s+/i,'');const m=s.match(/\s\d+(?:[.,]\d{2,3})\b/);if(m)s=s.slice(0,m.index);return s.replace(/\s+/g,' ').trim().slice(0,60)}
+function nomeDe(t){let s=t.replace(/^\s*[A-Z]{0,4}\s?\d{3,}[A-Z0-9.-]*\s*[—–-]?\s*/i,'').replace(/\b(QUANT|LOTE?)\b.*$/i,'');const m=s.match(/\s\d+(?:[.,]\d{2,3})\b/);if(m)s=s.slice(0,m.index);return s.replace(/\s+/g,' ').trim().slice(0,60)}
 function lerTexto(txt){
  const L0=String(txt||'').split(/\r?\n/).map(s=>s.replace(/[|]/g,' ').replace(/\s+/g,' ').trim()).filter(Boolean);
  const L=L0.map(s=>s.replace(/([A-Za-zÀ-ÿ]{2,})(\d)/g,'$1 $2').replace(/(\d)(L|LT|LTS|KG|KGS|G|GR|ML|CC|UN|SC|WG|EC)\b/gi,'$1 $2').replace(/\s+/g,' ').trim()),C=candidatos(),linhas=[];
  const dm=txt.match(/\b(\d{4})-(\d{2})-(\d{2})\b/)||txt.match(/\b(\d{2})[-/.](\d{2})[-/.](\d{4})\b/);
  const data=dm?(dm[1].length===4?`${dm[1]}-${dm[2]}-${dm[3]}`:`${dm[3]}-${dm[2]}-${dm[1]}`):today();
- const fm=txt.match(/\b(FT|FR|FS|FAC|VD)\s*[A-Z0-9-]*\s*[A-Z0-9-]*\/\d+/i);
- const forn=L.slice(0,12).find(s=>/\b(LDA|S\.?A\.?|UNIPESSOAL|AGRO|AGR[ÍI]COLA|COOP|COMERCIO|COM[ÉE]RCIO)\b/i.test(s))||'';
+ const fm=txt.match(/\b(FT|FR|FS|FAC|VD)\s+[A-Z0-9.-]*\s*[A-Z0-9.-]*\/\s?\d+/i);
+ let forn=L.slice(0,12).find(s=>/\b(LDA|S\.?A\.?|UNIPESSOAL|AGRO|AGR[ÍI]COLA|COOP|COMERCIO|COM[ÉE]RCIO)\b/i.test(s))||'';
+ {const m=forn.match(/^.*?\b(LDA|S\.?A|UNIPESSOAL)\b\.?/i);if(m)forn=m[0];
+  // nome da empresa pelo site ou email (o logótipo nem sempre se lê)
+  const D={};for(const x of txt.matchAll(/([a-z][a-z0-9-]{3,})\s*[.\s]\s*(?:pt|com|net|eu)\b/gi)){const w=x[1].replace(/^(www|w+n?w|geral|q)/i,'').toLowerCase();if(w.length>=4&&!/^(email|gmail|hotmail|sapo|outlook|mail)$/.test(w))D[w]=(D[w]||0)+1}
+  const dom=Object.entries(D).sort((a,b)=>b[1]-a[1])[0]?.[0];if(dom&&!fold(forn).toLowerCase().includes(dom))forn=dom[0].toUpperCase()+dom.slice(1)+(forn?' — '+forn:'')}
  for(let i=0;i<L.length;i++){const t=L[i];if(NAOITEM.test(N(t))&&!/\d+\s*(L|KG)\b/i.test(t))continue;
   const c=procura(L0[i],C)||procura(t,C);
   if(!c&&!(/[A-Za-zÀ-ÿ]{4,}/.test(t)&&new RegExp(UNRE.source,'i').test(t)&&(t.match(NUMRE)||[]).length>=3))continue;
-  const r=lerLinha(t,c);if(!r)continue;
-  const lote=(t.match(/\bLOTE[:\s.]*([A-Z0-9][A-Z0-9-]{2,})/i)||L[i+1]?.match(/^\s*LOTE[:\s.]*([A-Z0-9][A-Z0-9-]{2,})/i)||[])[1]||'';
-  linhas.push({ref:c?c.v:'',nome:c?c.nome:nomeDe(t),q:r.q,u:r.u,preco:r.preco,lote,raw:t})}
+  let t2=t;const i0=i;
+  // linha partida: o produto numa linha, as quantidades e o valor na(s) seguinte(s)
+  {let k=0;for(let j=1;j<=2&&i+j<L.length;j++){if(/\d,\d{2}\s*\S?\s*$/.test(t2))break;const nx=L[i+j];if(procura(L0[i+j],C)||NAOITEM.test(N(nx))||!/\d/.test(nx))break;t2+=' '+nx;k=j}i+=k}
+  const r=lerLinha(t2,c);if(!r)continue;
+  const lote=(L0[i0].match(/\bLOTE[:\s.]*([A-Z0-9][A-Z0-9-]{2,})/i)||t2.match(/\bLOTE[:\s.]*([A-Z0-9][A-Z0-9-]{2,})/i)||L[i+1]?.match(/^\s*LOTE[:\s.]*([A-Z0-9][A-Z0-9-]{2,})/i)||[])[1]||'';
+  linhas.push({ref:c?c.v:'',nome:c?c.nome:nomeDe(t),q:r.q,u:r.u,preco:r.preco,lote,raw:t2})}
  return {data,fatura:fm?fm[0].replace(/\s+/g,' '):'',fornecedor:forn.replace(/\s{2,}/g,' ').slice(0,80),linhas};
 }
 
