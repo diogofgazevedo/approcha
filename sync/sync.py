@@ -39,6 +39,8 @@ if os.path.exists(dump):
         if isinstance(d.get('dias'), dict):
             months[o['id']] = d; versions[o['id']] = o.get('version')
 have = {f"{m['est']}_{k}": v for m in months.values() for k, v in m['dias'].items()}
+# dias em que a WU responde mas sem temperatura (ex.: ILAMAS22 só tinha pluviómetro até 2025): não voltar a pedir
+vazios = {f"{m['est']}_{k}" for m in months.values() for k in m.get('vazios', [])}
 if local:
     for f in glob.glob(os.path.join(local, '*.json')):
         d = json.load(open(f)); k = f"{d['est']}_{d['data']}"
@@ -59,7 +61,7 @@ for st, start in STATIONS.items():
     d = today - dt.timedelta(days=2); s0 = dt.date.fromisoformat(start)
     while d >= s0:
         k = f'{st}_{d}'
-        if k not in have or not complete(k, have[k]): missing.append((d, st))
+        if k not in vazios and (k not in have or not complete(k, have[k])): missing.append((d, st))
         d -= dt.timedelta(days=1)
 missing.sort(reverse=True)  # mais recentes primeiro
 ec_ok = lambda d: False  # histórico só da Weather Underground (a Ecowitt é usada apenas no tempo atual, agora.py)
@@ -180,6 +182,10 @@ for st, d in need:
     if rec: put(st, d, rec)
     elif 'Ecowitt' in str((have.get(f'{st}_{d}') or {}).get('fonte') or ''):  # a WU não tem este dia: manter e não voltar a pedir
         old = dict(have[f'{st}_{d}']); old['wu0'] = 1; put(st, d, old)
+    elif (today - d).days > 3 and f'{st}_{d}' not in have:  # resposta sem temperatura: marcar para não repetir
+        mid = f'{st}_{str(d)[:7]}'
+        m = months.setdefault(mid, {'id': mid, 'est': st, 'mes': str(d)[:7], 'fonte': 'Weather Underground', 'dias': {}})
+        m['vazios'] = sorted(set(m.get('vazios', [])) | {str(d)}); changed.add(mid)
     time.sleep(2.1)
 
 # ---------- preencher buracos com ERA5 (Open-Meteo, estimado e corrigido pela estação) ----------
@@ -254,7 +260,7 @@ mo = os.path.join(B, 'months'); os.makedirs(mo, exist_ok=True)
 for f in glob.glob(os.path.join(mo, '*.json')): os.remove(f)
 files = []
 for mid in sorted(changed):
-    m = months[mid]; m['dias'] = dict(sorted(m['dias'].items())); m['data'] = max(m['dias'])
+    m = months[mid]; m['dias'] = dict(sorted(m['dias'].items())); m['data'] = max(m['dias']) if m['dias'] else max(m.get('vazios') or [m['mes'] + '-01'])
     m['_upd'] = int(time.time() * 1000)
     s = json.dumps(m, separators=(',', ':')); p = os.path.join(mo, mid + '.json'); open(p, 'w').write(s)
     files.append((mid, p, len(s)))
