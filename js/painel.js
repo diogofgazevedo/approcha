@@ -63,7 +63,7 @@ function vPainel(){
  <div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(170px,1fr))">${rk.map(([h,l,v,s_,lv])=>`<a class="card tile kpi" href="#${h}"><div class="row" style="justify-content:space-between"><span class="l">${l}</span>${lv!=null?`<i class="dot" style="background:${col(lv)};margin:0"></i>`:''}</div><div class="v">${v}</div><div class="s">${s_}</div></a>`).join('')}</div>
  <div class="card sec"><div class="row" style="justify-content:space-between"><h2>Próximos dias no pomar</h2><a class="btn sm" href="#tratamentos">Caderno de campo</a></div>
   ${prox.length?`<div class="steps" style="margin-top:12px">${prox.map(([t,d,h,c_])=>`<a class="step" href="#${h}" style="text-decoration:none;color:inherit"><span>${t}</span><span class="tag ${c_}">${d}</span></a>`).join('')}</div>`:'<p class="note">Sem trabalhos planeados nem intervalos de segurança a decorrer.</p>'}
-  <div class="row" style="margin-top:12px;gap:6px">${['tratamentos','trabalhos','registos','regas'].map(k=>`<button class="btn sm" data-new="${k}">+ ${MOD[k].sing}</button>`).join('')}</div></div>`;
+  <div class="row" style="margin-top:12px;gap:6px">${['tratamentos','trabalhos','registos','regas'].map(k=>`<button class="btn sm" data-new="${k}">+ ${MOD[k].sing}</button>`).join('')}<a class="btn sm" href="#stock">Ver stock</a></div></div>`;
 }
 
 /* ---------- novo design: faixa do painel, mostradores, previsão por dia, animações ---------- */

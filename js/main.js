@@ -32,12 +32,13 @@ const HUBS=[
  ['pomar','Exploração',[['mapa','Mapa'],['parcelas','Parcelas'],['estacoes','Estações']]],
  ['tempo','Tempo',[['meteo','Meteorologia'],['previsao','Previsão'],['frio','Horas de frio'],['comparar','Comparar anos']]],
  ['riscos','Riscos',[['modelos','Modelos de risco']]],
- ['tratar','Tratamentos',[['tratamentos','Tratamentos'],['produtos','Fitofármacos'],['insumos','Adubos e adjuvantes'],['stock','Stock'],['catalogo','Catálogo DGAV']]],
+ ['tratar','Tratamentos',[['tratamentos','Tratamentos'],['produtos','Fitofármacos'],['insumos','Adubos e adjuvantes'],['catalogo','Catálogo DGAV']]],
+ ['armazem','Stock',[['stock','Stock']]],
  ['caderno','Caderno de campo',[['trabalhos','Trabalhos'],['registos','Observações'],['calibres','Calibres'],['regas','Regas'],['fertirrega','Fertirrega'],['adubacoes','Adubações']]],
  ['colheita','Colheita',[['producoes','Produções']]],
  ['definicoes','Definições',[['definicoes','Definições']]]
 ];
-const HIC={pomar:'mapa',tempo:'meteo',riscos:'modelos',tratar:'tratamentos',caderno:'trabalhos',colheita:'producoes'};
+const HIC={pomar:'mapa',tempo:'meteo',riscos:'modelos',tratar:'tratamentos',armazem:'stock',caderno:'trabalhos',colheita:'producoes'};
 // ícones do menu (traço + preenchimento suave .f), um por tema
 const NIC={
  painel:'<path class="f" d="M3.5 15.5a8.5 8.5 0 0 1 17 0z"/><path d="M3.5 15.5a8.5 8.5 0 0 1 17 0"/><path d="M12 15.5l4.2-4.2"/><circle cx="12" cy="15.5" r="1.3"/><path d="M3.5 19.5h17M7 12l-1-1M12 9.5V8M17 12l1-1"/>',
@@ -45,6 +46,7 @@ const NIC={
  tempo:'<circle class="f" cx="9" cy="8.5" r="3.2"/><path d="M9 2.6v1.2M3.1 8.5h1.2M4.8 4.3l.9.9M13.2 4.3l-.9.9"/><path class="f" d="M8.5 20.5h9a3.6 3.6 0 0 0 .3-7.2 5.2 5.2 0 0 0-9.9 1.4 2.9 2.9 0 0 0 .6 5.8z"/>',
  riscos:'<path class="f" d="M4.5 19.5C4.5 10.5 10 4.8 20 3.8c0 9.6-5.5 15.7-15.5 15.7z"/><path d="M4.5 19.5l7.5-7.5"/><circle cx="14.6" cy="8.6" r="1" fill="currentColor" stroke="none"/><circle cx="10.6" cy="14.6" r="1" fill="currentColor" stroke="none"/><circle cx="16.4" cy="12.6" r=".8" fill="currentColor" stroke="none"/>',
  tratar:'<path class="f" d="M6 11h6.5v9a1.5 1.5 0 0 1-1.5 1.5H7.5A1.5 1.5 0 0 1 6 20z"/><path d="M7.5 11V7.8h3.5V11M7.5 7.8L6.6 4.5h6.4v3.3h-2M9 15h1.5"/><path d="M16 5.2h.01M18.8 3.8h.01M18.8 7.2h.01M21.4 5.6h.01M16.2 9h.01M21 9.6h.01" stroke-width="2.4"/>',
+ armazem:'<path class="f" d="M3.5 8.2L12 3.5l8.5 4.7v11.3h-17z"/><path d="M3.5 8.2L12 3.5l8.5 4.7v11.3h-17zM7 19.5v-7h10v7M7 15.5h10"/>',
  caderno:'<path class="f" d="M4.5 3h9.5a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H4.5z"/><path d="M4.5 3h9.5a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H4.5zM7.8 3v18M10.5 8h3M10.5 11.5h3"/><path d="M19.3 6.2l1.6 1.6-6.2 6.2-2.2.6.6-2.2z"/>',
  colheita:'<path class="f" d="M12 7.2c-2 0-3.1 1.5-3.1 3.3 0 1.5-2.6 2.6-2.6 5.6a5.7 5.7 0 0 0 11.4 0c0-3-2.6-4.1-2.6-5.6 0-1.8-1.1-3.3-3.1-3.3z"/><path d="M12 7.2V4.4"/><path class="f" d="M12 5.2c1-1.9 3.1-2.6 4.8-2.2-.4 1.8-2.6 2.8-4.8 2.2z"/><path d="M10 12.5c-.8.6-1.4 1.6-1.5 2.8"/>',
  definicoes:'<path class="f" d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/>'};
