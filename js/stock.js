@@ -104,12 +104,12 @@ async function ocr(img){
  const {data}=await tWorker.recognize(src);aviso('');return data.text||'';
 }
 function aviso(t){let a=document.getElementById('stAv');if(!a){a=document.createElement('div');a.id='stAv';a.className='stav';a.setAttribute('role','status');document.body.appendChild(a)}a.textContent=t;a.hidden=!t}
-// reduzir, passar a cinzento e aumentar o contraste: lê melhor e mais depressa
+// ajustar o tamanho (capturas de ecrã ampliadas ~2,5×, fotos grandes reduzidas), cinzento e um pouco mais de contraste (contraste forte troca 5 por S)
 async function prepara(img){
  let bmp=img;if(img instanceof Blob)bmp=await createImageBitmap(img);
- const W=bmp.width,H=bmp.height,s=Math.min(1,2200/Math.max(W,H)),c=document.createElement('canvas');c.width=Math.round(W*s);c.height=Math.round(H*s);
+ const W=bmp.width,H=bmp.height,s=Math.min(2.5,Math.max(2200/Math.max(W,H),2300/W)),c=document.createElement('canvas');c.width=Math.round(W*s);c.height=Math.round(H*s);
  const x=c.getContext('2d');x.drawImage(bmp,0,0,c.width,c.height);const d=x.getImageData(0,0,c.width,c.height),p=d.data;
- for(let i=0;i<p.length;i+=4){let g=.299*p[i]+.587*p[i+1]+.114*p[i+2];g=Math.max(0,Math.min(255,(g-128)*1.35+140));p[i]=p[i+1]=p[i+2]=g}
+ for(let i=0;i<p.length;i+=4){let g=.299*p[i]+.587*p[i+1]+.114*p[i+2];g=Math.max(0,Math.min(255,(g-128)*1.15+135));p[i]=p[i+1]=p[i+2]=g}
  x.putImageData(d,0,0);return c;
 }
 
@@ -187,7 +187,7 @@ function lerTexto(txt){
  let forn=L.slice(0,12).find(s=>/\b(LDA|S\.?A\.?|UNIPESSOAL|AGRO|AGR[ÍI]COLA|COOP|COMERCIO|COM[ÉE]RCIO)\b/i.test(s))||'';
  {const m=forn.match(/^.*?\b(LDA|S\.?A|UNIPESSOAL)\b\.?/i);if(m)forn=m[0];
   // nome da empresa pelo site ou email (o logótipo nem sempre se lê)
-  const D={};for(const x of txt.matchAll(/([a-z][a-z0-9-]{3,})\s*[.\s]\s*(?:pt|com|net|eu)\b/gi)){const w=x[1].replace(/^(www|w+n?w|geral|q)/i,'').toLowerCase();if(w.length>=4&&!/^(email|gmail|hotmail|sapo|outlook|mail)$/.test(w))D[w]=(D[w]||0)+1}
+  const D={};for(const x of txt.matchAll(/([a-zA-Z][a-zA-Z0-9-]{3,})\s?[.\s]\s?(?:pt|com|net)\b/g)){const w=x[1].replace(/^(www|w+n?w)/i,'').replace(/^(geral|info|comercial|vendas|loja)?[o@q]?(?=[a-z]{4})/i,m=>/^(geral|info|comercial|vendas|loja)/i.test(m)?'':m).toLowerCase();if(w.length>=4&&!/^(email|gmail|hotmail|sapo|outlook|mail)$/.test(w))D[w]=(D[w]||0)+1}
   const dom=Object.entries(D).sort((a,b)=>b[1]-a[1])[0]?.[0];if(dom&&!fold(forn).toLowerCase().includes(dom))forn=dom[0].toUpperCase()+dom.slice(1)+(forn?' — '+forn:'')}
  for(let i=0;i<L.length;i++){const t=L[i];if(NAOITEM.test(N(t))&&!/\d+\s*(L|KG)\b/i.test(t))continue;
   const c=procura(L0[i],C)||procura(t,C);
