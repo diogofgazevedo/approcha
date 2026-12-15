@@ -1,7 +1,7 @@
 import {comentCard} from './comentarios.js';
 import {$,ADJ_FIN,ADU_FIN,ALVOS,BBCH,MOD,addD,esc,fdate,fn,insAdj,num,pad,sum,today,year} from './util.js';
 import {DB,S,all,cfg,flt,put,stationOf} from './dados.js';
-import {setCurMod} from './registos.js';
+import {eqList,setCurMod} from './registos.js';
 import {aOfT,aReal} from './parcelas.js';
 import {PV,prevAnalysis} from './meteo.js';
 import {emptyBox,pname,render,route,saveFile,toast} from './main.js';
@@ -225,7 +225,7 @@ function openTrat(rec={},copy=false){
   <label>Porquê${sel('just',JUST,rec.just||'')}</label>
   <label>Aplicador<input name="operador" value="${esc(rec.operador||c.operador||'')}"></label>
   <label>N.º de habilitação<input name="habil" value="${esc(rec.habil||c.habil||'')}"></label>
-  <label>Equipamento<input name="equip" value="${esc(rec.equip||rec.condicoes||c.equip||'')}"></label>
+  <label>Equipamento<input name="equip" list="eqlist" autocomplete="off" value="${esc(rec.equip||rec.condicoes||c.equip||'')}"></label>${eqList()}
   <label>Temperatura (°C)<input name="mt" inputmode="decimal" value="${esc(m.t??'')}"></label>
   <label>Humidade (%)<input name="mhr" inputmode="decimal" value="${esc(m.hr??'')}"></label>
   <label>Vento (km/h)<input name="mv" inputmode="decimal" value="${esc(m.v??'')}"></label></div>
@@ -256,6 +256,8 @@ function openTrat(rec={},copy=false){
 `};
  window._tcalc=calc;loadCat();
  window._tcat=()=>{readP();redraw()};
+ // escolher um pulverizador registado preenche a capacidade do depósito
+ E.equip.onchange=()=>{const v=E.equip.value.trim().toLowerCase(),q=all('equipamentos').find(x=>x.cap&&v.includes(String(x.nome||'').trim().toLowerCase())&&x.nome);if(q){E.cap.value=q.cap;calc()}};
  const sumArea=()=>{const a=sum(parcSel().map(id=>aReal(S.parcelas.get(id))));if(a)E.area.value=+a.toFixed(4);calc()};
  const setAlvo=()=>{const r0=F.querySelector('.prow:not(.ins)')||F.querySelector('.prow');if(!r0)return;if(r0.classList.contains('ins')){const v=r0.querySelector('[data-k=ini]').value;if(v)E.alvo.value=v;return}const ini=r0.querySelector('[data-k=ini]').value;const c=catByName('',r0.querySelector('[data-k=sid]').value);
   E.alvo.value=ini?(ALVOS.includes(ini)?ini:ALVOS.find(a=>a!=='Outro'&&alvoMatch(a,ini,c?.func))||ini):(E.alvo.value||'')};

@@ -59,7 +59,7 @@ function vMod(m){
  const anos=m.date?[...new Set(all(m.id).map(x=>year(x[m.date])).filter(Boolean))].sort().reverse():[];
  const heads=m.cols.map(k=>k==='_isfim'?'Fim do IS':k==='_receita'?'Receita':k==='_sig'?'Área real (mapa)':k==='_dose'?'Dose':k==='_n'?'Frutos':k==='_dmed'?'Diâmetro médio':k==='_pmed'?'Peso médio (estimado)':m.f.find(f=>f[0]===k)[1]);
  const sm=summaryOf(m,r);
- const intro={calibres:'Diâmetro dos frutos ao longo do crescimento: peso estimado e previsão do calibre à colheita',parcelas:'Unidades de gestão do pomar',estacoes:'Estações meteorológicas da exploração',tratamentos:'Caderno de campo fitossanitário com intervalos de segurança',insumos:'A sua base de dados de adubos e adjuvantes. Registe aqui ou escreva um nome novo na ficha de tratamento ou de fertirrega: na primeira vez que o usar fica guardado para as próximas. Com a composição (% de N, P₂O₅, K₂O…) a aplicação calcula as unidades fertilizantes.',produtos:'Biblioteca dos produtos que usa: dose, intervalo de segurança, limite de aplicações, grupo de resistência e preço. Confirme sempre o rótulo e o SIFITO (DGAV).',regas:'Registo de regas por parcela',adubacoes:'Fertilização e unidades fertilizantes',trabalhos:'Operações culturais feitas e planeadas',registos:'Estimativa de risco, armadilhas e estados fenológicos',producoes:'Colheitas, calibres e valorização'}[m.id];
+ const intro={calibres:'Diâmetro dos frutos ao longo do crescimento: peso estimado e previsão do calibre à colheita',parcelas:'Unidades de gestão do pomar',estacoes:'Estações meteorológicas da exploração',equipamentos:'Tratores, pulverizadores e alfaias. As datas da inspeção, do seguro e da revisão aparecem no Painel 30 dias antes de caducarem; os nomes são sugeridos nas fichas de tratamento e de trabalho',tratamentos:'Caderno de campo fitossanitário com intervalos de segurança',insumos:'A sua base de dados de adubos e adjuvantes. Registe aqui ou escreva um nome novo na ficha de tratamento ou de fertirrega: na primeira vez que o usar fica guardado para as próximas. Com a composição (% de N, P₂O₅, K₂O…) a aplicação calcula as unidades fertilizantes.',produtos:'Biblioteca dos produtos que usa: dose, intervalo de segurança, limite de aplicações, grupo de resistência e preço. Confirme sempre o rótulo e o SIFITO (DGAV).',regas:'Registo de regas por parcela',adubacoes:'Fertilização e unidades fertilizantes',trabalhos:'Operações culturais feitas e planeadas',registos:'Estimativa de risco, armadilhas e estados fenológicos',producoes:'Colheitas, calibres e valorização'}[m.id];
  return `<div class="top"><div><h1>${m.t}</h1><p>${intro}</p></div><div class="row">${m.id==='parcelas'?'<button class="btn" id="bPU">Importar do P3 / parcelário</button>':''}${m.id==='insumos'?'<a class="btn" href="#fertirrega">Fertirrega</a><a class="btn" href="#tratamentos">Tratamentos</a>':''}<button class="btn" id="bCsv">Exportar CSV</button><button class="btn p" data-new="${m.id}">+ ${novo(m)}</button></div></div>
  ${sm.length?`<div class="grid k4" style="margin-bottom:16px">${sm.map(([l,v])=>`<div class="card kpi"><div class="l">${l}</div><div class="v">${esc(v)}</div></div>`).join('')}</div>`:''}
  ${m.id==='parcelas'?mapCard():''}
@@ -106,12 +106,15 @@ function calibreCard(){const y=String(new Date().getFullYear()),col=fen('col',y)
  <p class="note">Estimativa: a taxa de crescimento usada (0,053/dia) é a média de 12 pomares do Oeste; a carga, a rega e o tempo mudam o resultado. Com mais medições a previsão fica mais segura.</p></div>`}
 
 /* ---------- Formulários ---------- */
+// sugestões dos equipamentos registados (texto livre continua a ser aceite)
+const eqList=()=>`<datalist id="eqlist">${all('equipamentos').sort((a,b)=>String(a.nome).localeCompare(String(b.nome),'pt')).map(x=>`<option value="${esc(x.nome)}">${esc(x.tipo||'')}</option>`).join('')}</datalist>`;
 function field(f,rec){
- const[k,l,ty,req,opt]=f;const v=rec[k]??(ty==='date'?today():typeof opt==='string'||typeof opt==='number'?opt:'');
+ const[k,l,ty,req,opt]=f;const v=rec[k]??(ty==='date'&&req?today():typeof opt==='string'||typeof opt==='number'?opt:'');
  const id='f_'+k,rq=req?'required':'';
  if(ty==='textarea')return `<label class="w" for="${id}">${l}<textarea id="${id}" name="${k}">${esc(v)}</textarea></label>`;
  if(ty==='select'){const o=Array.isArray(opt)?opt:[];return `<label for="${id}">${l}<select id="${id}" name="${k}" ${rq}>${req?'':'<option value=""></option>'}${o.map(x=>`<option ${x===v?'selected':''}>${esc(x)}</option>`).join('')}</select></label>`}
  if(ty==='parcela'||ty==='estacao'){const src=all(ty==='parcela'?'parcelas':'estacoes');return `<label for="${id}">${l}<select id="${id}" name="${k}" ${rq}><option value="">${src.length?'— escolher —':'— registe primeiro em '+(ty==='parcela'?'Parcelas':'Estações')+' —'}</option>${src.map(x=>`<option value="${esc(x.id)}" ${x.id===v?'selected':''}>${esc(x.nome)}</option>`).join('')}</select></label>`}
+ if(ty==='equip')return `<label for="${id}">${l}<input id="${id}" name="${k}" list="eqlist" autocomplete="off" value="${esc(v)}"></label>${eqList()}`;
  return `<label for="${id}">${l}<input id="${id}" name="${k}" type="${ty==='number'?'number':ty}" ${ty==='number'?'step="any" inputmode="decimal"':''} value="${esc(v)}" ${rq}></label>`;
 }
 // tamanho das amostras para estimar o risco (Clemente, 2001, proteção integrada da pereira Rocha no Oeste)
@@ -128,7 +131,7 @@ function qField(f,rec,multi){
   return `<div class="w qf"><div class="tl">${multi?'Onde? <span class="note" style="margin:0">pode escolher várias</span>':'Onde?'}</div><div class="chips">${src.map(x=>`<label class="chip"><input type="${multi?'checkbox':'radio'}" name="${k}" value="${esc(x.id)}" ${cur.includes(x.id)?'checked':''} ${!multi&&req?'required':''}>${esc(x.nome)}</label>`).join('')}${multi&&src.length>1?'<button type="button" class="chip qall">Todas</button>':''}</div></div>`}
  if(ty==='select'&&Array.isArray(opt)&&opt.length<=12){const v=rec[k]??(k==='estado'&&opt.includes('Feito')?'Feito':'');
   return `<div class="w qf"><div class="tl">${l}</div><div class="chips">${opt.map((x,i)=>`<label class="chip"><input type="radio" name="${k}" value="${esc(x)}" ${x===v?'checked':''} ${req&&!i?'required':''}>${esc(x)}</label>`).join('')}</div></div>`}
- if(ty==='date'){const v=rec[k]||today(),on=d=>v===d?'on':'';
+ if(ty==='date'&&req){const v=rec[k]||today(),on=d=>v===d?'on':'';
   return `<div class="w qf qd"><div class="tl">Quando?</div><div class="chips"><button type="button" class="chip ${on(today())}" data-qd="0">Hoje</button><button type="button" class="chip ${on(addD(today(),-1))}" data-qd="-1">Ontem</button><input id="${id}" name="${k}" type="date" value="${esc(v)}" ${req?'required':''}></div></div>`}
  return field(f,rec);
 }
@@ -187,4 +190,4 @@ function openQuick(NIC){
  $('#dlg').showModal();
 }
 const setCurMod=v=>(curMod=v);
-export {curMod,cellVal,cellHtml,rowsOf,summaryOf,vMod,CAL,pesoD,diamP,calStats,calPrev,calibreCard,field,AMOST,openForm,openQuick,setCurMod};
+export {eqList,curMod,cellVal,cellHtml,rowsOf,summaryOf,vMod,CAL,pesoD,diamP,calStats,calPrev,calibreCard,field,AMOST,openForm,openQuick,setCurMod};

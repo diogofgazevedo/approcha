@@ -8,6 +8,8 @@ import {PV,WTXT,fcTxt,frioData,necOf,prevAlerts,prevAnalysis,prevStrip,updTxt} f
 import {emptyBox,pname,render} from './main.js';
 import {stockBaixo} from './stock.js';
 /* ---------- Painel ---------- */
+// equipamentos com inspeção, seguro ou revisão a caducar nos próximos 30 dias (ou já caducados)
+const eqAvisos=()=>all('equipamentos').flatMap(x=>[['ipp','inspeção'],['seguro','seguro'],['revisao','revisão']].filter(([k])=>x[k]&&x[k]<=addD(today(),30)).map(([k,l])=>[x,l,x[k]])).sort((a,b)=>a[2]<b[2]?-1:1);
 function nowOf(est){
  const d=all('meteo').filter(x=>x.est===est.id).sort((a,b)=>a.data<b.data?1:-1)[0];if(!d)return null;
  const h=(d.h||[]).filter(Boolean);const lh=h[h.length-1];
@@ -54,6 +56,7 @@ function vPainel(){
  const rk=al.map(a=>['modelos',a.t,a.n===9?'Inativo':a.n>=2?'Risco alto':a.n===1?'Atenção':'Baixo',a.n===9?'Fora de época · '+((String(a.s).match(/\(([^)]*)\)/)||[])[1]||'').replace(/^conta-se /,''):curta(a.s),a.n===9?9:Math.min(a.n,2)]);
  const prox=[...plan.slice(0,3).map(t=>[`<b>${esc(t.tipo)}</b> · ${esc(pname(t.parcela))}`,fdate(t.data),'trabalhos','t1']),
   ...isAt.slice(0,3).map(t=>[`<b>${esc(t.produto)}</b> · intervalo de segurança`,'até '+fdate(addD(t.data,+t.is)),'tratamentos','t2']),
+  ...eqAvisos().slice(0,3).map(([x,l,d])=>[`<b>${esc(x.nome)}</b> · ${l} ${d<today()?'caducou':'caduca'}`,fdate(d),'equipamentos',d<today()?'t2':'t1']),
   ...stockBaixo().slice(0,3).map(r=>[`<b>${esc(r.nome)}</b> · stock ${r.estado===2?'acabou':'baixo'} (${fn(Math.max(0,r.q),1)} ${r.u})`,r.estado===2?'comprar':'pouco','stock',r.estado===2?'t2':'t1'])];
  return `${heroCard()}
  ${alertCard()}
