@@ -11,7 +11,7 @@ Uso (na pasta sync, depois de descarregar as coleções config, meteo, estacoes,
 O que faz:
   - tempo atual (agora.py, Ecowitt): sempre;
   - histórico WU + ERA5 (sync.py), previsão (forecast.py) e alertas: uma vez por hora (50 min desde a última
-    sincronização; até 40 dias antigos por hora, para caber no limite diário de pedidos da WU);
+    sincronização; até 55 dias antigos por hora, para caber no limite diário de pedidos da WU);
   - alertas de tratamento (alertas.js) e notificação (novos.py): só de 1/3 a 31/8;
     fora de época apenas esvazia a lista guardada, se ainda tiver alertas.
   Só prepara escritas de documentos que mudaram. Sem chaves, salta os passos que precisam delas.
@@ -85,7 +85,7 @@ else: erros.append('faltam EC_APP/EC_KEY (tempo atual não lido)')
 if HIST:
     if os.environ.get('WU_KEY'):
         try:
-            out = correr('python3', 'sync.py', os.path.join(DB, 'meteo.jsonl'), '100' if TUDO else '40')
+            out = correr('python3', 'sync.py', os.path.join(DB, 'meteo.jsonl'), '100' if TUDO else '55')
             meteo_w = json.load(open(os.path.join(B, 'batches.json')))
             st = json.load(open(os.path.join(B, 'status.json'))); st['id'] = 'sync'; escrever('sync', st)
             resumo.append('histórico: ' + ' '.join(x for x in out.splitlines()[-1].split() if x.split('=')[0] in ('pedidos', 'meses_alterados', 'dias_antigos_em_falta', 'AVISO')))
