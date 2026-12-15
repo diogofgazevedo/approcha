@@ -398,3 +398,10 @@ main>.top:first-child{background:linear-gradient(120deg,light-dark(rgba(63,127,2
 .wi .b-dr{stroke:light-dark(#2b88b8,#7cc0ea)}.wi .b-sn{stroke:light-dark(#5ab0e0,#a8dcff)}.wi .b-fog{stroke:light-dark(#8fa69a,#9fb8a6)}
 .wi .b-bolt{stroke:#e09a00;fill:#ffd43b}
 .pday .wi{filter:none}
+/* ícones do menu: traço com preenchimento suave */
+nav svg{width:21px;height:21px;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+nav svg .f{fill:currentColor;fill-opacity:.2}
+nav a.on svg .f{fill-opacity:.28}
+nav a svg{transition:transform .3s cubic-bezier(.3,1.6,.5,1)}nav a:hover svg{transform:rotate(-8deg) scale(1.1)}nav a.on svg{transform:scale(1.08)}
+nav .tabs svg{width:24px;height:24px}
+@media(prefers-reduced-motion:reduce){nav a svg{transition:none}}
