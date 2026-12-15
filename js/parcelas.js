@@ -3,6 +3,7 @@ import {S,all,put,putMany} from './dados.js';
 import {P} from './modelos.js';
 import {openForm,setCurMod} from './registos.js';
 import {render,toast} from './main.js';
+import {CONCELHO} from './concelho.js';
 /* ---------- Parcelas georreferenciadas (PU / iSIP) ---------- */
 const PTTM06='+proj=tmerc +lat_0=39.66825833333333 +lon_0=-8.133108333333334 +k=1 +x_0=0 +y_0=0 +ellps=GRS80 +towgs84=0,0,0,0,0,0,0 +units=m +no_defs';
 const loadJs=u=>new Promise((ok,ko)=>{if(document.querySelector(`script[src="${u}"]`))return ok();const e=document.createElement('script');e.src=u;e.onload=ok;e.onerror=()=>ko(new Error('Não foi possível carregar '+u));document.head.appendChild(e)});
@@ -148,12 +149,32 @@ function parcMap(){
  <p class="note">Desenho a partir das coordenadas do parcelário (norte para cima).${pp.length?' Os círculos tracejados marcam o centro das parcelas importadas do P3, com tamanho proporcional à área (o P3 em PDF não traz o contorno; para o desenho exato importe o shapefile).':''} ${ests.length?'Pontos vermelhos: estações meteorológicas.':''} A imagem de satélite de fundo não está disponível nesta aplicação.</p></div>`;
 }
 
-/* ---------- Mapa sobre ortofoto (DGT · OrtoSat 2023, EPSG:3857) ---------- */
-const ORTO={src:'orto/lamas.jpg',sm:'orto/lamas_s.jpg',w:3872,h:4000,b:[-1008721.6,4753636.2,-1006717.8,4755705.6]};
-const RM=20037508.34,MPP=(ORTO.b[2]-ORTO.b[0])/ORTO.w*Math.cos(rad(39.23));
-const o2px=(lon,lat)=>{const x=lon*RM/180,y=Math.log(Math.tan((90+lat)*Math.PI/360))*RM/Math.PI,b=ORTO.b;return[(x-b[0])/(b[2]-b[0])*ORTO.w,(b[3]-y)/(b[3]-b[1])*ORTO.h]};
-const px2o=(px,py)=>{const b=ORTO.b,x=b[0]+px/ORTO.w*(b[2]-b[0]),y=b[3]-py/ORTO.h*(b[3]-b[1]);return[+(x*180/RM).toFixed(7),+((360/Math.PI)*Math.atan(Math.exp(y*Math.PI/RM))-90).toFixed(7)]};
+/* ---------- Mapa do concelho do Cadaval sobre ortofoto (DGT · OrtoSat 2023, WMS em EPSG:3857, por mosaicos) ----------
+   Coordenadas "do mundo": píxeis Web Mercator ao nível 18 (≈0,46 m por píxel aqui), com origem no canto do concelho. */
+const RM=20037508.34,Z0=18,TS=256,WORLD=TS*2**Z0;
+const mx=lon=>lon*RM/180,my=lat=>Math.log(Math.tan((90+lat)*Math.PI/360))*RM/Math.PI;
+const wX=x=>(x+RM)/(2*RM)*WORLD,wY=y=>(RM-y)/(2*RM)*WORLD;
+const ORTO=(()=>{const xs=CONCELHO.map(c=>wX(mx(c[0]))),ys=CONCELHO.map(c=>wY(my(c[1]))),m=3000;// margem de ~1,4 km
+ const x0=Math.min(...xs)-m,y0=Math.min(...ys)-m;return{x0,y0,w:Math.max(...xs)+m-x0,h:Math.max(...ys)+m-y0}})();
+const MPP=2*RM/WORLD*Math.cos(rad(39.24));
+const o2px=(lon,lat)=>[wX(mx(lon))-ORTO.x0,wY(my(lat))-ORTO.y0];
+const px2o=(px,py)=>{const x=(px+ORTO.x0)/WORLD*2*RM-RM,y=RM-(py+ORTO.y0)/WORLD*2*RM;return[+(x*180/RM).toFixed(7),+((360/Math.PI)*Math.atan(Math.exp(y*Math.PI/RM))-90).toFixed(7)]};
 const inOrto=c=>{if(!c)return false;const[x,y]=o2px(c[0],c[1]);return x>=0&&y>=0&&x<=ORTO.w&&y<=ORTO.h};
+const WMS='https://ortos.dgterritorio.gov.pt/wms/ortosat2023?SERVICE=WMS&VERSION=1.3.0&REQUEST=GetMap&LAYERS=ortoSat2023-CorVerdadeira&STYLES=&CRS=EPSG:3857&FORMAT=image/jpeg&WIDTH=256&HEIGHT=256&BBOX=';
+function tileUrl(z,x,y){const n=2**z,t=2*RM/n;return WMS+[(x*t-RM).toFixed(2),(RM-(y+1)*t).toFixed(2),((x+1)*t-RM).toFixed(2),(RM-y*t).toFixed(2)].join(',')}
+function tileLayer(box,z,W,H){if(!box)return;const tw=TS*2**(Z0-z),s=MP.s,want=new Set();
+ const wx0=ORTO.x0-MP.tx/s,wy0=ORTO.y0-MP.ty/s,wx1=wx0+W/s,wy1=wy0+H/s;
+ const ax=Math.floor(wx0/tw),bx=Math.floor(wx1/tw),ay=Math.floor(wy0/tw),by=Math.floor(wy1/tw);
+ if((bx-ax+1)*(by-ay+1)>160)return;const L=box._L||(box._L=new Map());// a cache vive no próprio elemento (cada render cria um novo)
+ for(let x=ax;x<=bx;x++)for(let y=ay;y<=by;y++){const k=z+'/'+x+'/'+y;want.add(k);let im=L.get(k);
+  if(!im){im=new Image();im.decoding='async';im.alt='';im.draggable=false;im.onload=()=>im.classList.add('ok');im.src=tileUrl(z,x,y);box.appendChild(im);L.set(k,im)}
+  const sz=tw*s;im.style.transform=`translate(${((x*tw-ORTO.x0)*s+MP.tx).toFixed(1)}px,${((y*tw-ORTO.y0)*s+MP.ty).toFixed(1)}px)`;im.style.width=im.style.height=(sz+.6).toFixed(1)+'px'}
+ for(const[k,im]of L)if(!want.has(k)){im.remove();L.delete(k)}}
+function mapTiles(){const el=$('#om');if(!el)return;const W=el.clientWidth,H=el.clientHeight,d=Math.min(2,window.devicePixelRatio||1);
+ const z=Math.max(10,Math.min(19,Math.round(Z0+Math.log2(MP.s*d))));
+ tileLayer($('#omtb'),Math.max(10,z-3),W,H);tileLayer($('#omt'),z,W,H)}
+// limite do concelho e sombra fora dele
+const CRING=()=>'M'+CONCELHO.map(([a,b])=>o2px(a,b).map(v=>v.toFixed(0)).join(' ')).join('L')+'Z';
 const MP={s:0,tx:0,ty:0,draw:null,sel:null,box:null};
 const MPAL=['#f2f53a','#6fe3ff','#ffb347','#8dff6e','#ff7ad9','#ffe08a','#8ab4ff','#ff8a8a','#c6ff4d','#ffd1f0'];
 const mParcs=()=>all('parcelas').sort((a,b)=>(a.nome||'').localeCompare(b.nome||'','pt'));
@@ -161,9 +182,9 @@ const mCol=p=>MPAL[Math.max(0,mParcs().findIndex(x=>x.id===p.id))%MPAL.length];
 function parcCenter(p){const g=geoOf(p);if(g){const r=polys(g)[0][0].slice(0,-1);return[sum(r.map(v=>v[0]))/r.length,sum(r.map(v=>v[1]))/r.length]}return p.lat!=null&&p.lon!=null?[+p.lon,+p.lat]:null}
 const gmaps=c=>c?`https://www.google.com/maps/@?api=1&map_action=map&center=${c[1]},${c[0]}&zoom=18&basemap=satellite`:'https://www.google.com/maps';
 function mapBox(edit){
- return `<div class="omap${edit?' big':''}" id="om"><div class="omv" id="omv"><img src="${edit?ORTO.src:ORTO.sm}" decoding="async" width="${ORTO.w}" height="${ORTO.h}" alt="" draggable="false"><svg id="omsv" viewBox="0 0 ${ORTO.w} ${ORTO.h}" width="${ORTO.w}" height="${ORTO.h}"></svg></div>
- <div class="omz"><button type="button" data-mz="in" aria-label="Aproximar">+</button><button type="button" data-mz="out" aria-label="Afastar">−</button><button type="button" data-mz="fit" aria-label="Ver todas as parcelas"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button></div>
- <div class="omh" id="omh" ${MP.draw?'':'hidden'}></div><div class="omb" id="omb" hidden><button type="button" data-mpa="undo">Desfazer</button><button type="button" data-mpa="cancel">Cancelar</button><button type="button" class="p" data-mpa="save">Guardar</button></div><div class="omsrc">Ortofoto OrtoSat 2023 © DGT</div></div>`}
+ return `<div class="omap${edit?' big':''}" id="om"><div class="omtl" id="omtb"></div><div class="omtl" id="omt"></div><svg id="omsv" preserveAspectRatio="none"></svg>
+ <div class="omz"><button type="button" data-mz="in" aria-label="Aproximar">+</button><button type="button" data-mz="out" aria-label="Afastar">−</button><button type="button" data-mz="all" aria-label="Ver o concelho todo" title="Concelho do Cadaval"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M5 6l5-2 4 3 5-1-1 6 2 5-6 2-4-2-5 1 1-6z"/></svg></button><button type="button" data-mz="fit" aria-label="Ver todas as parcelas"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button></div>
+ <div class="omh" id="omh" ${MP.draw?'':'hidden'}></div><div class="omb" id="omb" hidden><button type="button" data-mpa="undo">Desfazer</button><button type="button" data-mpa="cancel">Cancelar</button><button type="button" class="p" data-mpa="save">Guardar</button></div><div class="omsrc">Ortofoto OrtoSat 2023 · limite CAOP © DGT</div></div>`}
 function mapCard(){
  const ps=all('parcelas');if(!ps.length||!ps.some(p=>inOrto(parcCenter(p))))return parcMap();
  const n=ps.filter(p=>geoOf(p)).length;
@@ -204,14 +225,16 @@ function mapPaint(){
  if(D){const P=D.pts.map(([a,b])=>o2px(a,b)),c=S.parcelas.get(D.id)?mCol(S.parcelas.get(D.id)):MPAL[mParcs().length%MPAL.length];
   if(P.length>1)h+=`<path d="M${P.map(v=>v.join(' ')).join('L')}${P.length>2?'Z':''}" fill="${c}" fill-opacity=".3" stroke="${c}" stroke-width="3" vector-effect="non-scaling-stroke"/>`;
   P.forEach(([x,y],i)=>{h+=`<circle data-v="${i}" cx="${x}" cy="${y}" r="${(i===P.length-1?10:8)*k}" fill="${i===0?'#fff':c}" stroke="#111" stroke-width="2" vector-effect="non-scaling-stroke" style="cursor:move"/>`})}
- sv.innerHTML=h+lb;
+ const cr=CRING();
+ sv.innerHTML=`<path d="M-99999 -99999H${ORTO.w+99999}V${ORTO.h+99999}H-99999Z${cr}" fill="#0b1a0e" fill-opacity=".38" fill-rule="evenodd"/><path d="${cr}" fill="none" stroke="#ffe27a" stroke-width="2.5" stroke-dasharray="10 6" vector-effect="non-scaling-stroke"/>`+h+lb;
  const ob=$('#omb');if(ob){ob.hidden=!D;if(D){ob.querySelector('[data-mpa=save]').disabled=D.pts.length<3;ob.querySelector('[data-mpa=undo]').disabled=!D.pts.length}}
  const hm=$('#omh');if(hm){hm.hidden=!D;if(D)hm.textContent=D.pts.length<3?`Toque nos cantos de «${(S.parcelas.get(D.id)||D.novo)?.nome||''}» (${D.pts.length} de pelo menos 3)`:'Continue a tocar nos cantos ou carregue em «Guardar»'}}
-function mapApply(){const v=$('#omv');if(!v)return;v.style.transform=`translate(${MP.tx}px,${MP.ty}px) scale(${MP.s})`;mapPaint()}
+function mapApply(){const el=$('#om'),sv=$('#omsv');if(!el||!sv||!MP.s)return;const W=el.clientWidth,H=el.clientHeight;
+ sv.setAttribute('viewBox',`${(-MP.tx/MP.s).toFixed(2)} ${(-MP.ty/MP.s).toFixed(2)} ${(W/MP.s).toFixed(2)} ${(H/MP.s).toFixed(2)}`);mapTiles();mapPaint()}
 function mapLim(){const el=$('#om');return Math.max(el.clientWidth/ORTO.w,el.clientHeight/ORTO.h)}
-function mapZoom(f,cx,cy){const s=Math.min(6,Math.max(mapLim(),MP.s*f));MP.tx=cx-(cx-MP.tx)*s/MP.s;MP.ty=cy-(cy-MP.ty)*s/MP.s;MP.s=s}
+function mapZoom(f,cx,cy){const s=Math.min(5,Math.max(mapLim(),MP.s*f));MP.tx=cx-(cx-MP.tx)*s/MP.s;MP.ty=cy-(cy-MP.ty)*s/MP.s;MP.s=s}
 function mapFit(box){const el=$('#om');if(!el)return;const W=el.clientWidth,H=el.clientHeight;const[x0,y0,x1,y1]=box||mapBounds();
- MP.s=Math.min(6,Math.max(mapLim(),Math.min(W/Math.max(x1-x0,1),H/Math.max(y1-y0,1))*.88));MP.tx=W/2-(x0+x1)/2*MP.s;MP.ty=H/2-(y0+y1)/2*MP.s;mapApply()}
+ MP.s=Math.min(5,Math.max(mapLim(),Math.min(W/Math.max(x1-x0,1),H/Math.max(y1-y0,1))*.88));MP.tx=W/2-(x0+x1)/2*MP.s;MP.ty=H/2-(y0+y1)/2*MP.s;mapApply()}
 function parcBox(p){const g=geoOf(p);let pts=[];if(g)pts=polys(g)[0][0].map(([a,b])=>o2px(a,b));else{const c=parcCenter(p);if(!c)return null;const[x,y]=o2px(c[0],c[1]),r=Math.sqrt(Math.max(+p.area||+p.areaP3||.3,.05)*1e4)/MPP*.9;pts=[[x-r,y-r],[x+r,y+r]]}
  return[Math.min(...pts.map(v=>v[0])),Math.min(...pts.map(v=>v[1])),Math.max(...pts.map(v=>v[0])),Math.max(...pts.map(v=>v[1]))]}
 function mapBounds(){const bs=all('parcelas').map(parcBox).filter(Boolean).filter(b=>b[2]>0&&b[3]>0&&b[0]<ORTO.w&&b[1]<ORTO.h);if(!bs.length)return[0,0,ORTO.w,ORTO.h];
@@ -232,7 +255,7 @@ async function mapAct(a){const D=MP.draw;if(!D)return;const p=S.parcelas.get(D.i
  mapApply();$('#mside').innerHTML=mapSide()}
 function afterMapa(edit){
  const el=$('#om');if(!el)return;
- const key=edit?'mapa':'parcelas';if(MP.box!==key||!MP.s){MP.box=key;if(!edit)MP.draw=null;MP.s=0;requestAnimationFrame(()=>{const b=MP.draw||MP.sel&&edit?parcBox(S.parcelas.get(MP.draw?.id||MP.sel)||{}):null;if(b){const m=(b[2]-b[0])*.6+60;mapFit([b[0]-m,b[1]-m,b[2]+m,b[3]+m])}else mapFit()})}else mapApply();
+ const key=edit?'mapa':'parcelas',np=all('parcelas').length;if(MP.box!==key||!MP.s||MP.np!==np){MP.box=key;MP.np=np;if(!edit)MP.draw=null;MP.s=0;requestAnimationFrame(()=>{const b=MP.draw||MP.sel&&edit?parcBox(S.parcelas.get(MP.draw?.id||MP.sel)||{}):null;if(b){const m=(b[2]-b[0])*.6+60;mapFit([b[0]-m,b[1]-m,b[2]+m,b[3]+m])}else mapFit()})}else mapApply();
  const pts=new Map();let moved=false,vd=null,down=null;
  const loc=e=>{const r=el.getBoundingClientRect();return[e.clientX-r.left,e.clientY-r.top]};
  el.onpointerdown=e=>{if(e.target.closest('.omz,.omb'))return;try{el.setPointerCapture(e.pointerId)}catch(_){}const l=loc(e);pts.set(e.pointerId,l);
@@ -254,7 +277,7 @@ function afterMapa(edit){
  el.onpointerup=up;el.onpointercancel=up;
  el.addEventListener('wheel',e=>{e.preventDefault();const l=loc(e);mapZoom(Math.exp(-e.deltaY*.0015),l[0],l[1]);mapApply()},{passive:false});
  el.querySelectorAll('.omb [data-mpa]').forEach(b=>b.onclick=()=>mapAct(b.dataset.mpa));
- el.querySelectorAll('[data-mz]').forEach(b=>b.onclick=()=>{const z=b.dataset.mz;if(z==='fit')return mapFit();mapZoom(z==='in'?1.6:1/1.6,el.clientWidth/2,el.clientHeight/2);mapApply()});
+ el.querySelectorAll('[data-mz]').forEach(b=>b.onclick=()=>{const z=b.dataset.mz;if(z==='fit')return mapFit();if(z==='all')return mapFit([0,0,ORTO.w,ORTO.h]);mapZoom(z==='in'?1.6:1/1.6,el.clientWidth/2,el.clientHeight/2);mapApply()});
  const side=$('#mside');if(side){
   side.onsubmit=e=>{e.preventDefault();const nm=$('#mnN').value.trim();if(!nm)return;MP.novo=false;const id=uid();MP.sel=id;
    MP.draw={id,pts:[],novo:{nome:nm,variedade:'Rocha',notas:'Parcela fora do P3'}};mapApply();side.innerHTML=mapSide();$('#om').scrollIntoView({block:'nearest',behavior:'smooth'})};

@@ -405,3 +405,9 @@ nav a.on svg .f{fill-opacity:.28}
 nav a svg{transition:transform .3s cubic-bezier(.3,1.6,.5,1)}nav a:hover svg{transform:rotate(-8deg) scale(1.1)}nav a.on svg{transform:scale(1.08)}
 nav .tabs svg{width:24px;height:24px}
 @media(prefers-reduced-motion:reduce){nav a svg{transition:none}}
+/* mapa do concelho por mosaicos */
+.omtl{position:absolute;inset:0;overflow:hidden;pointer-events:none}
+.omtl img{position:absolute;left:0;top:0;max-width:none;display:block;opacity:0;transition:opacity .25s;transform-origin:0 0;user-select:none}
+.omtl img.ok{opacity:1}
+#omsv{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;overflow:hidden}
+#omsv [data-mp],#omsv [data-v]{pointer-events:all;cursor:pointer}
