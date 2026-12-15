@@ -4,6 +4,7 @@ import {DB,S,all,cfg,del,expandMeteo,flt,loadLocal,mode,put,putMany,saveLocal,se
 import {FEN,P,rcBind,vModelos} from './modelos.js';
 import {treatAlerts} from './alertas.js';
 import {curMod,openForm,openQuick,rowsOf,vMod} from './registos.js';
+import {vStock,afterStock} from './stock.js';
 import {afterCat,afterFert,afterTrat,loadCat,openTrat,vCat,vFert,vTrat} from './tratamentos.js';
 import {afterMapa,openPU,vMapa} from './parcelas.js';
 import {CH,chuvaNav,CHILL,CP,demoData,metEst,openDay,openImport,setFrEst,setFrMod,setMetDays,setMetEst,vComp,vFrio,vMeteo} from './meteo.js';
@@ -31,7 +32,7 @@ const HUBS=[
  ['pomar','Exploração',[['mapa','Mapa'],['parcelas','Parcelas'],['estacoes','Estações']]],
  ['tempo','Tempo',[['meteo','Meteorologia'],['previsao','Previsão'],['frio','Horas de frio'],['comparar','Comparar anos']]],
  ['riscos','Riscos',[['modelos','Modelos de risco']]],
- ['tratar','Tratamentos',[['tratamentos','Tratamentos'],['produtos','Fitofármacos'],['insumos','Adubos e adjuvantes'],['catalogo','Catálogo DGAV']]],
+ ['tratar','Tratamentos',[['tratamentos','Tratamentos'],['produtos','Fitofármacos'],['insumos','Adubos e adjuvantes'],['stock','Stock'],['catalogo','Catálogo DGAV']]],
  ['caderno','Caderno de campo',[['trabalhos','Trabalhos'],['registos','Observações'],['calibres','Calibres'],['regas','Regas'],['fertirrega','Fertirrega'],['adubacoes','Adubações']]],
  ['colheita','Colheita',[['producoes','Produções']]],
  ['definicoes','Definições',[['definicoes','Definições']]]
@@ -68,7 +69,7 @@ let ULT_R=null;const MOV=()=>!matchMedia('(prefers-reduced-motion: reduce)').mat
 function direcao(de,para){if(!de)return 'up';const f=x=>x==='frio-detalhe'?'frio':x,h=hubDe(para);if(hubDe(de)!==h)return 'up';const i=h[2].findIndex(x=>x[0]===f(de)),j=h[2].findIndex(x=>x[0]===f(para));return i<0||j<0||i===j?'up':j>i?'r':'l'}
 function deslizaMenu(antes){const a=$('#navfull a.on');if(!a||!antes||!MOV()||!a.animate)return;const d=antes.top-a.getBoundingClientRect().top;if(Math.abs(d)<2||antes.width<10)return;
  a.animate([{transform:`translateY(${d}px)`,boxShadow:'0 0 0 rgba(0,0,0,0)'},{transform:'translateY(0)'}],{duration:420,easing:'cubic-bezier(.3,1.35,.5,1)'})}
-function route(){const r=(location.hash||'#painel').slice(1);return [...ROUTES.map(x=>x[0]),...MODS.map(m=>m.id),'definicoes','frio-detalhe','catalogo'].includes(r)?r:'painel'}
+function route(){const r=(location.hash||'#painel').slice(1);return [...ROUTES.map(x=>x[0]),...MODS.map(m=>m.id),'definicoes','frio-detalhe','catalogo','stock'].includes(r)?(r==='entradas'?'stock':r):'painel'}
 function render(){
  if(document.querySelector('dialog[open]'))return; // não refazer com formulário aberto
  document.body.classList.toggle('login',LOGIN);
@@ -86,6 +87,7 @@ function render(){
  else if(r==='tratamentos')m.innerHTML=vTrat();
  else if(r==='fertirrega')m.innerHTML=vFert();
  else if(r==='catalogo')m.innerHTML=vCat();
+ else if(r==='stock')m.innerHTML=vStock();
  else if(r==='mapa')m.innerHTML=vMapa();
  else m.innerHTML=vMod(MOD[r]);
  m.insertAdjacentHTML('afterbegin',subNav(r));
@@ -149,6 +151,7 @@ function after(r){
  if(r==='modelos')drawModelos();
  if(r==='previsao')drawPrev();
  if(r==='catalogo')afterCat();
+ if(r==='stock')afterStock();
  if(r==='mapa'){afterMapa(true);$('#bPU')&&($('#bPU').onclick=openPU)}
  if(r==='parcelas')afterMapa(false);
  if(r==='tratamentos'||r==='produtos')loadCat();

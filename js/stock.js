@@ -1,0 +1,273 @@
+// Stock de fitofármacos, adubos e material.
+// Entradas: faturas (PDF, foto lida no telemóvel com Tesseract, ou texto colado) ou à mão; contagens acertam o stock.
+// Saídas: calculadas dos tratamentos, fertirregas e adubações realizados, a partir da primeira entrada de cada produto.
+import {$,esc,fdate,fn,num,today} from './util.js';
+import {S,all,put,del} from './dados.js';
+import {TN,FN,libOf,insOf,qtyOf,fertTot,fold,campOf,campLbl,campNow,CAT,loadCat,libFromCat,prodLib,insLib} from './tratamentos.js';
+import {aOfT,aReal,pdfLines,loadJs,numPT} from './parcelas.js';
+import {render,toast,emptyBox} from './main.js';
+import {setCurMod} from './registos.js';
+import {MOD} from './util.js';
+
+const UNS=['L','kg','un'];
+const TIPN={produtos:'Fitofármaco',insumos:'Adubo / adjuvante',mat:'Material'};
+const baseU=u=>/^(l|lt|lts|litros?)$/i.test(u)?'L':/^(kg|kgs|k)$/i.test(u)?'kg':/^(ml|cc)$/i.test(u)?'mL':/^(g|gr|grs)$/i.test(u)?'g':'un';
+const keyNome=k=>{const[t,id]=k.split(':');if(t==='produtos')return S.produtos.get(id)?.nome;if(t==='insumos')return S.insumos.get(id)?.nome;return id};
+const libDe=k=>{const[t,id]=k.split(':');return t==='produtos'?S.produtos.get(id):t==='insumos'?S.insumos.get(id):null};
+// converter entre L e kg com a densidade do produto (se houver)
+function conv(v,de,para,k){if(de===para||!para)return v;const d=num(libDe(k)?.dens)||1;if(de==='L'&&para==='kg')return v*d;if(de==='kg'&&para==='L')return v/d;return v}
+
+/* ---------- movimentos ---------- */
+function movimentos(){
+ const M=[];
+ for(const e of all('entradas'))for(const l of e.linhas||[])if(l.ref&&num(l.q)!=null)M.push({k:l.ref,d:e.data,q:num(l.q),u:l.u||'un',tipo:e.tipo==='acerto'?'acerto':'entrada',preco:num(l.preco),id:e.id});
+ for(const x0 of all('tratamentos')){const x=TN(x0);if(x.estado!=='Realizado')continue;const area=aOfT(x)||0,calda=+x.calda||0;
+  for(const p of x.produtos){const l=libOf(p);if(!l)continue;const q=qtyOf(p,area,calda);if(q)M.push({k:(p.tp?'insumos:':'produtos:')+l.id,d:x.data,q:-q.v,u:q.u,tipo:'saida',src:'Tratamento'})}}
+ for(const x0 of all('fertirrega')){const x=FN(x0);if(x.estado!=='Realizado')continue;
+  for(const a of x.adubos){const l=insOf(a),t=fertTot(a,+x.area||0);if(l&&t)M.push({k:'insumos:'+l.id,d:x.data,q:-t.v,u:t.u,tipo:'saida',src:'Fertirrega'})}}
+ for(const x of all('adubacoes')){const l=insLib().find(i=>fold(i.nome)===fold(x.adubo));const q=num(x.qtd),a=aReal(S.parcelas.get(x.parcela));
+  if(l&&q!=null&&a)M.push({k:'insumos:'+l.id,d:x.data,q:-q*a,u:/^L/.test(l.un||'')?'L':'kg',tipo:'saida',src:'Adubação'})}
+ return M;
+}
+// stock de cada produto seguido (com pelo menos uma entrada ou contagem)
+function stockTudo(ate){
+ const M=movimentos(),R=new Map(),c0=campNow?campNow():campOf(today());
+ for(const m of M.filter(m=>m.tipo!=='saida').sort((a,b)=>a.d.localeCompare(b.d))){
+  if(!R.has(m.k))R.set(m.k,{k:m.k,ini:m.d,u:baseU(m.u)==='mL'?'L':baseU(m.u)==='g'?'kg':baseU(m.u),q:0,ent:0,gasto:0,ult:null,preco:null,ultEnt:null})}
+ for(const m of M.sort((a,b)=>a.d.localeCompare(b.d)||(a.tipo==='saida')-(b.tipo==='saida'))){
+  const r=R.get(m.k);if(!r||m.d<r.ini||(ate&&m.d>ate))continue;const v=conv(m.q,m.u,r.u,m.k);r.q+=v;
+  if(m.tipo==='entrada'){r.ent+=v;if(m.preco!=null)r.preco=m.preco;r.ultEnt=m.d}
+  if(m.tipo==='saida'){if(campOf(m.d)===c0)r.gasto-=v;r.ult=-v}}
+ for(const r of R.values()){r.nome=keyNome(r.k)||'(produto removido)';r.tipo=r.k.split(':')[0];r.q=Math.round(r.q*1000)/1000;
+  r.estado=r.q<=0.0005?2:r.ult&&r.q<r.ult?1:0}
+ return [...R.values()].sort((a,b)=>b.estado-a.estado||a.nome.localeCompare(b.nome,'pt'));
+}
+const stockBaixo=()=>{try{return stockTudo().filter(r=>r.estado>0)}catch(e){return []}};
+
+/* ---------- página ---------- */
+const fq=(v,u)=>fn(v,Math.abs(v)<10?2:1)+' '+u;
+function vStock(){
+ setCurMod(MOD.entradas);loadCat();
+ const R=stockTudo(),E=all('entradas').sort((a,b)=>(b.data||'').localeCompare(a.data||''));
+ const tag=r=>r.estado===2?'<span class="tag t2">Acabou</span>':r.estado===1?'<span class="tag t1">Baixo</span>':'<span class="tag t0">OK</span>';
+ const tot=e=>(e.linhas||[]).reduce((s,l)=>s+(num(l.q)!=null&&num(l.preco)!=null?num(l.q)*num(l.preco):0),0);
+ return `<div class="top"><div><h1>Stock</h1><p>As faturas dão entrada; os tratamentos, fertirregas e adubações realizados descontam sozinhos.</p></div></div>
+ <div class="card sec stk0"><h2>Dar entrada de uma fatura</h2>
+  <div class="qgrid stkb">
+   <label class="qbtn"><input type="file" accept="image/*" capture="environment" id="stFoto" hidden><svg viewBox="0 0 24 24"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg><span>Tirar foto</span></label>
+   <label class="qbtn"><input type="file" accept="application/pdf,image/*" id="stFich" hidden><svg viewBox="0 0 24 24"><path d="M6 3h8l4 4v14H6zM14 3v4h4M9 13h6M9 17h6"/></svg><span>PDF ou imagem</span></label>
+   <button type="button" class="qbtn" id="stCola"><svg viewBox="0 0 24 24"><path d="M9 4h6v3H9zM7 5H5v16h14V5h-2M8 12h8M8 16h5"/></svg><span>Colar texto</span></button>
+   <button type="button" class="qbtn" id="stMao"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg><span>À mão</span></button>
+  </div>
+  <p class="note" style="margin:10px 0 0">A fatura é lida no próprio telemóvel e nada é enviado para fora. Antes de dar entrada vê e corrige as linhas. Fotos: fatura direita, bem iluminada e a ocupar o ecrã. Também pode copiar o texto com o «Texto ao vivo» (iPhone) ou o Google Lens e escolher «Colar texto».</p></div>
+ <div class="card sec"><div class="row" style="justify-content:space-between"><h2>Em stock</h2><button type="button" class="btn sm" id="stCont">Contagem / acertar</button></div>
+  ${R.length?`<div class="stki">${R.map(r=>`<div class="stkr e${r.estado}"><div><b>${esc(r.nome)}</b> <span class="note" style="margin:0">${TIPN[r.tipo]||''}</span></div><div class="stkq">${fq(r.q,r.u)}</div>
+   <div class="stkm">${r.gasto?'gasto na campanha '+fq(r.gasto,r.u):'sem gastos na campanha'}${r.preco!=null?' · '+fn(r.preco,2)+' €/'+r.u:''}</div><div>${tag(r)}</div></div>`).join('')}</div>
+  <p class="note">Cada produto conta a partir da primeira entrada ou contagem. «Baixo»: o que resta não chega para repetir a última aplicação.</p>`
+  :'<p class="note">Ainda não há entradas. Dê entrada da primeira fatura ou faça uma contagem do que tem no armazém.</p>'}</div>
+ <div class="card sec"><h2>Entradas e contagens</h2>${E.length?`<div class="scroll"><table class="stack"><thead><tr><th>Data</th><th>Tipo</th><th>Fornecedor</th><th>Fatura</th><th>Produtos</th><th>Total</th><th></th></tr></thead><tbody>
+  ${E.map(e=>`<tr><td>${fdate(e.data)}</td><td>${e.tipo==='acerto'?'Contagem':'Entrada'}</td><td>${esc(e.fornecedor||'')}</td><td>${esc(e.fatura||'')}</td><td>${(e.linhas||[]).map(l=>esc(keyNome(l.ref)||l.nome||'?')+' '+(num(l.q)!=null?(e.tipo==='acerto'&&num(l.q)>0?'+':'')+fq(num(l.q),l.u||''):'')).join('<br>')}</td><td>${tot(e)?fn(tot(e),2)+' €':'–'}</td>
+   <td class="act"><button class="btn sm" data-sted="${esc(e.id)}">Editar</button><button class="btn sm x" data-stdel="${esc(e.id)}" aria-label="Apagar">✕</button></td></tr>`).join('')}</tbody></table></div>`:'<p class="note">Nenhuma ainda.</p>'}</div>`;
+}
+function afterStock(){
+ const ler=async f=>{if(!f)return;await lerFicheiro(f)};
+ $('#stFoto').onchange=e=>ler(e.target.files[0]);$('#stFich').onchange=e=>ler(e.target.files[0]);
+ $('#stCola').onclick=abrirColar;$('#stMao').onclick=()=>openEntrada({});$('#stCont').onclick=openContagem;
+ document.querySelectorAll('[data-sted]').forEach(b=>b.onclick=()=>{const e=S.entradas.get(b.dataset.sted);e.tipo==='acerto'?openContagem(e):openEntrada(e)});
+ document.querySelectorAll('[data-stdel]').forEach(b=>b.onclick=()=>del('entradas',b.dataset.stdel));
+}
+
+/* ---------- ler a fatura ---------- */
+async function lerFicheiro(f){
+ let txt='';
+ try{
+  if(/pdf/i.test(f.type)||/\.pdf$/i.test(f.name)){toast('A ler o PDF…');const pages=await pdfLines(f);txt=pages.flat().join('\n');
+   if(txt.replace(/\s/g,'').length<40){toast('O PDF não tem texto (é uma imagem): a ler como foto…');txt=await ocr(await pdfImagem(f))}}
+  else txt=await ocr(f);
+ }catch(e){console.error(e);toast('Não foi possível ler a fatura ('+(e.message||e)+'). Experimente «Colar texto».');return}
+ const r=lerTexto(txt);
+ if(!r.linhas.length)toast('Não encontrei produtos na fatura: escolha-os à mão');
+ openEntrada({data:r.data,fornecedor:r.fornecedor,fatura:r.fatura,linhas:r.linhas},txt);
+}
+// primeira página do PDF como imagem (PDF digitalizado)
+async function pdfImagem(f){
+ const lib=window.pdfjsLib,doc=await lib.getDocument({data:new Uint8Array(await f.arrayBuffer())}).promise,pg=await doc.getPage(1),vp=pg.getViewport({scale:2.5});
+ const c=document.createElement('canvas');c.width=vp.width;c.height=vp.height;await pg.render({canvasContext:c.getContext('2d'),viewport:vp}).promise;return c;
+}
+const TESS='https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js';
+let tWorker=null;
+async function ocr(img){
+ aviso('A preparar a leitura (só da primeira vez demora, descarrega ~5 MB)…');
+ await loadJs(TESS);
+ if(!tWorker)tWorker=await window.Tesseract.createWorker('por',1,{logger:m=>{if(m.status==='recognizing text')aviso('A ler a fatura… '+Math.round(m.progress*100)+' %')}});
+ const src=await prepara(img);
+ const {data}=await tWorker.recognize(src);aviso('');return data.text||'';
+}
+function aviso(t){let a=document.getElementById('stAv');if(!a){a=document.createElement('div');a.id='stAv';a.className='stav';a.setAttribute('role','status');document.body.appendChild(a)}a.textContent=t;a.hidden=!t}
+// reduzir, passar a cinzento e aumentar o contraste: lê melhor e mais depressa
+async function prepara(img){
+ let bmp=img;if(img instanceof Blob)bmp=await createImageBitmap(img);
+ const W=bmp.width,H=bmp.height,s=Math.min(1,2200/Math.max(W,H)),c=document.createElement('canvas');c.width=Math.round(W*s);c.height=Math.round(H*s);
+ const x=c.getContext('2d');x.drawImage(bmp,0,0,c.width,c.height);const d=x.getImageData(0,0,c.width,c.height),p=d.data;
+ for(let i=0;i<p.length;i+=4){let g=.299*p[i]+.587*p[i+1]+.114*p[i+2];g=Math.max(0,Math.min(255,(g-128)*1.35+140));p[i]=p[i+1]=p[i+2]=g}
+ x.putImageData(d,0,0);return c;
+}
+
+/* ---------- interpretar o texto ---------- */
+const N=s=>fold(String(s||'')).toUpperCase().replace(/[^A-Z0-9]+/g,' ').trim();
+function lev(a,b){if(Math.abs(a.length-b.length)>2)return 9;const d=[...Array(b.length+1).keys()];for(let i=1;i<=a.length;i++){let p=d[0];d[0]=i;for(let j=1;j<=b.length;j++){const t=d[j];d[j]=Math.min(d[j]+1,d[j-1]+1,p+(a[i-1]===b[j-1]?0:1));p=t}}return d[b.length]}
+function candidatos(){
+ const L=[],vistos=new Set();
+ for(const p of prodLib()){L.push({v:'produtos:'+p.id,nome:p.nome});vistos.add(N(p.nome))}
+ for(const p of insLib()){L.push({v:'insumos:'+p.id,nome:p.nome});vistos.add(N(p.nome))}
+ for(const m of materiais()){L.push({v:'mat:'+m,nome:m});vistos.add(N(m))}
+ // nomes já usados nos tratamentos e fertirregas, mesmo sem ficha na lista de produtos
+ for(const x of all('tratamentos'))for(const p of TN(x).produtos)if(p.nome&&!vistos.has(N(p.nome))){vistos.add(N(p.nome));L.push({v:'trat:'+(p.tp?'insumos':'produtos')+':'+p.nome,nome:p.nome})}
+ for(const x of all('fertirrega'))for(const a of FN(x).adubos)if(a.nome&&!vistos.has(N(a.nome))){vistos.add(N(a.nome));L.push({v:'trat:insumos:'+a.nome,nome:a.nome})}
+ for(const c of CAT?.list||[])if(!vistos.has(N(c.nome)))L.push({v:'cat:'+c.id,nome:c.nome});
+ return L.map(c=>({...c,n:N(c.nome)})).filter(c=>c.n.length>=3);
+}
+const materiais=()=>[...new Set(all('entradas').flatMap(e=>(e.linhas||[]).filter(l=>l.ref?.startsWith('mat:')).map(l=>l.ref.slice(4))))].sort((a,b)=>a.localeCompare(b,'pt'));
+// procura um produto conhecido na linha (aceita 1 letra trocada nas palavras grandes, erro típico das fotos)
+function procura(linha,C){
+ const ln=' '+N(linha)+' ',W=ln.trim().split(' ');let best=null;
+ const lc=ln.replace(/ /g,'');
+ for(const c of C){let sc=0;
+  if(ln.includes(' '+c.n+' '))sc=c.n.length*2;
+  else if(c.n.length>=5&&lc.includes(c.n.replace(/ /g,'')))sc=c.n.length*1.5;
+  else{const cw=c.n.split(' '),k=Math.min(cw.length,2),alvo=cw.slice(0,k).join(' ');if(alvo.length<5)continue;
+   for(let i=0;i+k<=W.length;i++){const w=W.slice(i,i+k).join(' ');if(lev(w,alvo)<=(alvo.length>=9?2:1)){sc=alvo.length;break}}}
+  if(sc&&(!best||sc>best.sc))best={...c,sc}}
+ return best;
+}
+const NUMRE=/(\d{1,3}(?:\.\d{3})+,\d+|\d+,\d+|\d+(?:\.\d+)?)(\s*%)?/g;
+const UNRE=/(\d+(?:[.,]\d+)?)\s*(LITROS?|LTS?|L|KGS?|K|GRS?|G|ML|CC|UNID|UND|UNI|UN|U|EMB|CX|SACOS?|BIDOES?|BID)\b/gi;
+const NAOITEM=/\b(TOTAL|SUBTOTAL|IVA|INCID|BASE|DESCONTO|NIF|CONTRIB|TELEF|TLM|MORADA|PAGAMENTO|ATCUD|CAPITAL|SOCIAL|IBAN|BIC|SWIFT|EMAIL|WWW|VENCIMENTO|PROCESSADO|PROGRAMA|CERTIFICADO|REGIME|ISENTO|SALDO|PORTES|TRANSPORTE|CARGA|DESCARGA|MATRICULA)\b/;
+function lerLinha(t,c){
+ const up=t.toUpperCase();
+ const nums=[...t.matchAll(NUMRE)].filter(m=>!m[2]).map(m=>({v:numPT(m[1]),i:m.index,s:m[1]})).filter(x=>x.v!=null);
+ const uns=[...t.matchAll(UNRE)].map(m=>({v:numPT(m[1]),u:baseU(m[2].replace(/S$/i,'')),i:m.index,s:m[1]}));
+ const mon=nums.filter(x=>/,\d{2}$/.test(x.s)||/\.\d{2}$/.test(x.s));
+ const total=mon.length?mon[mon.length-1].v:null;
+ const pack=uns.find(x=>x.u!=='un'&&(c?x.i<(up.indexOf(c.n.split(' ')[0])+c.n.length+25):true));
+ const qun=uns.filter(x=>x!==pack).pop();
+ let q=null,u=null,preco=null;
+ // quantidade × preço ≈ total (com ou sem desconto)
+ let pk=pack;
+ const par=L=>{if(!total)return null;for(let a=0;a<L.length;a++)for(let b=a+1;b<L.length;b++){const p=L[a].v*L[b].v;if(Math.abs(p-total)<=Math.max(.02,total*.01)||(p>total&&p*.7<=total&&b===a+1&&/[.,]\d{2}$/.test(L[b].s)))return [L[a],L[b]]}return null};
+ const cand=nums.filter(x=>x.v>0&&x.v!==total);
+ // 1.º: quantidade × preço = total, contando também o número junto da unidade (ex.: «20 L 5,10 102,00»)
+ let pr=par(cand);
+ if(pr&&pk&&pr[0].i===pk.i){q=pr[0].v;u=pk.u;preco=pr[1].v;pk=null}
+ else{if(!pr||pk&&pr[1].i===pk.i)pr=par(cand.filter(x=>!pk||x.i!==pk.i));if(pr){q=pr[0].v;preco=pr[1].v}}
+ if(!pk&&pack&&q==null)pk=pack;
+ if(qun&&(q==null||Math.abs(qun.v-q)<1e-9)){q=qun.v;u=qun.u}
+ if(q==null&&qun){q=qun.v;u=qun.u}
+ if(q==null&&cand.length)q=cand.filter(x=>!pk||x.i!==pk.i)[0]?.v??null;
+ if(q==null)return null;
+ // embalagens: 4 un × 5 L = 20 L
+ let qb=q,ub=u||'un';
+ if(pk&&(ub==='un'||!u)){const pv=pk.u==='mL'||pk.u==='g'?pk.v/1000:pk.v,pu=pk.u==='mL'?'L':pk.u==='g'?'kg':pk.u;qb=q*pv;ub=pu}
+ else if(ub==='mL'){qb=q/1000;ub='L'}else if(ub==='g'){qb=q/1000;ub='kg'}
+ const pb=total&&qb?total/qb:preco;
+ return {q:Math.round(qb*1000)/1000,u:ub,preco:pb!=null?Math.round(pb*100)/100:null,total};
+}
+// nome de um produto desconhecido: a descrição, sem o código inicial e sem as colunas de quantidade e preço
+function nomeDe(t){let s=t.replace(/^\s*[A-Z]{0,3}\d{3,}[A-Z0-9.-]*\s+/i,'');const m=s.match(/\s\d+(?:[.,]\d{2,3})\b/);if(m)s=s.slice(0,m.index);return s.replace(/\s+/g,' ').trim().slice(0,60)}
+function lerTexto(txt){
+ const L0=String(txt||'').split(/\r?\n/).map(s=>s.replace(/[|]/g,' ').replace(/\s+/g,' ').trim()).filter(Boolean);
+ const L=L0.map(s=>s.replace(/([A-Za-zÀ-ÿ]{2,})(\d)/g,'$1 $2').replace(/(\d)(L|LT|LTS|KG|KGS|G|GR|ML|CC|UN|SC|WG|EC)\b/gi,'$1 $2').replace(/\s+/g,' ').trim()),C=candidatos(),linhas=[];
+ const dm=txt.match(/\b(\d{4})-(\d{2})-(\d{2})\b/)||txt.match(/\b(\d{2})[-/.](\d{2})[-/.](\d{4})\b/);
+ const data=dm?(dm[1].length===4?`${dm[1]}-${dm[2]}-${dm[3]}`:`${dm[3]}-${dm[2]}-${dm[1]}`):today();
+ const fm=txt.match(/\b(FT|FR|FS|FAC|VD)\s*[A-Z0-9-]*\s*[A-Z0-9-]*\/\d+/i);
+ const forn=L.slice(0,12).find(s=>/\b(LDA|S\.?A\.?|UNIPESSOAL|AGRO|AGR[ÍI]COLA|COOP|COMERCIO|COM[ÉE]RCIO)\b/i.test(s))||'';
+ for(let i=0;i<L.length;i++){const t=L[i];if(NAOITEM.test(N(t))&&!/\d+\s*(L|KG)\b/i.test(t))continue;
+  const c=procura(L0[i],C)||procura(t,C);
+  if(!c&&!(/[A-Za-zÀ-ÿ]{4,}/.test(t)&&new RegExp(UNRE.source,'i').test(t)&&(t.match(NUMRE)||[]).length>=3))continue;
+  const r=lerLinha(t,c);if(!r)continue;
+  const lote=(t.match(/\bLOTE[:\s.]*([A-Z0-9][A-Z0-9-]{2,})/i)||L[i+1]?.match(/^\s*LOTE[:\s.]*([A-Z0-9][A-Z0-9-]{2,})/i)||[])[1]||'';
+  linhas.push({ref:c?c.v:'',nome:c?c.nome:nomeDe(t),q:r.q,u:r.u,preco:r.preco,lote,raw:t})}
+ return {data,fatura:fm?fm[0].replace(/\s+/g,' '):'',fornecedor:forn.replace(/\s{2,}/g,' ').slice(0,80),linhas};
+}
+
+/* ---------- formulário de entrada ---------- */
+function abrirColar(){
+ $('#frm').innerHTML=`<div class="row" style="justify-content:space-between"><h2>Colar o texto da fatura</h2><button type="button" class="btn sm" id="fx">Fechar</button></div>
+ <p class="note">Tire uma foto à fatura com a câmara, toque em «Texto ao vivo» (iPhone) ou no Google Lens (Android), copie todo o texto e cole aqui.</p>
+ <textarea id="stTxt" style="min-height:220px;width:100%" placeholder="Cole aqui o texto da fatura…"></textarea>
+ <div class="row qbt"><button type="button" class="btn" id="fc">Cancelar</button><button class="btn p" id="fs">Ler linhas</button></div>`;
+ const F=$('#frm');$('#fx').onclick=$('#fc').onclick=()=>$('#dlg').close();
+ F.onsubmit=e=>{e.preventDefault();const t=$('#stTxt').value;const r=lerTexto(t);$('#dlg').close();if(!r.linhas.length)toast('Não encontrei produtos: escolha-os à mão');setTimeout(()=>openEntrada(r,t),40)};
+ $('#dlg').showModal();setTimeout(()=>$('#stTxt').focus(),50);
+}
+// produto que a app não conhece: fitofármaco se o nome tiver uma formulação (SC, WG, EC…), adubo se vier em L ou kg, senão material
+const palpite=l=>/\b(SC|WG|EC|WP|SL|SE|EW|OD|CS|SG|DG|ME|GR)\b/i.test(l.nome||'')?'novo:produtos':l.u==='L'||l.u==='kg'?'novo:insumos':'novo:mat';
+function opcoes(cur,extra){
+ const g=(t,L)=>L.length?`<optgroup label="${t}">${L.join('')}</optgroup>`:'';const o=(v,n)=>`<option value="${esc(v)}" ${v===cur?'selected':''}>${esc(n)}</option>`;
+ return `<option value="">— escolher produto —</option>`+(extra?g(extra.v.startsWith('cat:')?'Catálogo DGAV (novo na lista)':'Usado nos tratamentos (novo na lista)',[o(extra.v,extra.nome)]):'')
+  +g('Fitofármacos',prodLib().map(p=>o('produtos:'+p.id,p.nome)))+g('Adubos e adjuvantes',insLib().map(p=>o('insumos:'+p.id,p.nome)))+g('Material',materiais().map(m=>o('mat:'+m,m)))
+  +g('Novo',[o('novo:produtos','+ Novo fitofármaco'),o('novo:insumos','+ Novo adubo / adjuvante'),o('novo:mat','+ Novo material')]);
+}
+function openEntrada(rec,txt){
+ rec={...rec};let Ls=(rec.linhas&&rec.linhas.length?rec.linhas:[{}]).map(l=>({...l}));
+ const linha=(l,i)=>{const ex=/^(cat|trat):/.test(l.ref||'')?{v:l.ref,nome:l.nome}:null,novo=/^novo:/.test(l.ref||'')||(!l.ref&&l.nome);
+  return `<div class="stl" data-i="${i}"><label class="stp">Produto<select data-k="ref">${opcoes(novo&&!l.ref?palpite(l):l.ref,ex)}</select>
+   <input data-k="nome" placeholder="Nome do produto novo" value="${esc(novo?l.nome||'':'')}" ${novo?'':'hidden'}>${l.raw?`<span class="note stx">Lido: ${esc(l.raw)}</span>`:''}</label>
+   <label>Quantidade<span class="du"><input data-k="q" inputmode="decimal" value="${esc(l.q??'')}"><select data-k="u">${UNS.map(u=>`<option ${u===(l.u||'un')?'selected':''}>${u}</option>`).join('')}</select></span></label>
+   <label>Preço (€/unid.)<input data-k="preco" inputmode="decimal" value="${esc(l.preco??'')}"></label>
+   <label>Lote<input data-k="lote" value="${esc(l.lote||'')}"></label>
+   <button type="button" class="btn sm x" data-rml="${i}" aria-label="Tirar linha">✕</button></div>`};
+ const desenha=()=>{$('#stls').innerHTML=Ls.map(linha).join('')};
+ $('#frm').innerHTML=`<div class="row" style="justify-content:space-between"><h2>${rec.id?'Editar entrada':'Dar entrada no stock'}</h2><button type="button" class="btn sm" id="fx">Fechar</button></div>
+ <div class="fg"><label>Data<input type="date" name="data" value="${esc(rec.data||today())}" required></label><label>Fornecedor<input name="fornecedor" value="${esc(rec.fornecedor||'')}"></label><label>N.º da fatura<input name="fatura" value="${esc(rec.fatura||'')}"></label></div>
+ <div class="tq1"><div class="tl">Produtos ${txt?'<span class="note" style="margin:0">— confirme o que foi lido</span>':''}</div><div id="stls"></div>
+  <button type="button" class="btn sm" id="stAdd" style="margin-top:8px">+ Linha</button></div>
+ <label class="chip" style="margin-top:12px"><input type="checkbox" name="atPreco" checked>Atualizar o preço dos produtos com os desta fatura</label>
+ ${txt?`<details class="tmore"><summary>Texto lido da fatura</summary><pre class="sttxt">${esc(txt)}</pre></details>`:''}
+ <div class="row qbt"><button type="button" class="btn" id="fc">Cancelar</button><button class="btn p" id="fs">Dar entrada</button></div>`;
+ desenha();
+ const F=$('#frm'),ler=()=>{Ls=[...F.querySelectorAll('.stl')].map(r=>{const o={};r.querySelectorAll('[data-k]').forEach(e=>o[e.dataset.k]=e.value.trim());const old=Ls[+r.dataset.i]||{};if(old.raw)o.raw=old.raw;if(/^(cat|trat):/.test(o.ref||''))o.nome=old.nome;return o})};
+ $('#fx').onclick=$('#fc').onclick=()=>$('#dlg').close();
+ $('#stAdd').onclick=()=>{ler();Ls.push({});desenha()};
+ F.addEventListener('click',e=>{const b=e.target.closest('[data-rml]');if(b){ler();Ls.splice(+b.dataset.rml,1);if(!Ls.length)Ls.push({});desenha()}});
+ F.addEventListener('change',e=>{if(e.target.dataset.k==='ref'){const r=e.target.closest('.stl'),n=r.querySelector('[data-k=nome]');n.hidden=!e.target.value.startsWith('novo:');if(!n.hidden)n.focus();
+  const l=libDe(e.target.value);if(l&&num(l.preco)!=null){const p=r.querySelector('[data-k=preco]');if(!p.value)p.value=l.preco}}});
+ F.onsubmit=async e=>{e.preventDefault();if(!F.reportValidity())return;ler();
+  const out=[];
+  for(const l of Ls){if(!l.ref&&!l.nome)continue;let ref=l.ref;
+   if(ref.startsWith('cat:')){const c=CAT?.by.get(ref.slice(4));if(c){const ex=prodLib().find(p=>fold(p.nome)===fold(c.nome));ref='produtos:'+(ex?ex.id:(await put('produtos',libFromCat(c))).id)}}
+   else if(ref.startsWith('trat:')){const[,t,...nn]=ref.split(':'),nome=nn.join(':'),L=t==='produtos'?prodLib():insLib(),ex=L.find(p=>fold(p.nome)===fold(nome)),c=t==='produtos'&&CAT?.list.find(c=>fold(c.nome)===fold(nome));
+    ref=t+':'+(ex?ex.id:(await put(t,c?libFromCat(c):t==='produtos'?{nome}:{nome,cat:'Outro'})).id)}
+   else if(ref.startsWith('novo:')||!ref){const t=ref?ref.slice(5):'mat';if(!l.nome){toast('Escreva o nome do produto novo');return}
+    if(t==='mat')ref='mat:'+l.nome;else{const L=t==='produtos'?prodLib():insLib(),ex=L.find(p=>fold(p.nome)===fold(l.nome));ref=t+':'+(ex?ex.id:(await put(t,t==='produtos'?{nome:l.nome}:{nome:l.nome,cat:'Outro'})).id)}}
+   if(num(l.q)==null){toast('Falta a quantidade de '+(keyNome(ref)||l.nome));return}
+   out.push({ref,q:num(l.q),u:l.u,preco:num(l.preco),lote:l.lote||''})}
+  if(!out.length){toast('Indique pelo menos um produto');return}
+  const o={...rec,data:F.elements.data.value,fornecedor:F.elements.fornecedor.value.trim(),fatura:F.elements.fatura.value.trim(),linhas:out,tipo:'entrada'};
+  if(F.elements.atPreco.checked)for(const l of out){const lib=libDe(l.ref),[t]=l.ref.split(':');if(lib&&l.preco!=null&&num(lib.preco)!==l.preco)await put(t,{...lib,preco:l.preco})}
+  $('#dlg').close();await put('entradas',o);toast(out.length+(out.length>1?' produtos':' produto')+' com entrada no stock');
+  if(location.hash!=='#stock')location.hash='stock'};
+ $('#dlg').showModal();
+}
+// contagem: indica o que há de facto; a app guarda a diferença
+function openContagem(rec){
+ const R=stockTudo(ultDia(rec)),ed=rec?.id?rec:null;
+ const itens=[...prodLib().map(p=>['produtos:'+p.id,p.nome]),...insLib().map(p=>['insumos:'+p.id,p.nome]),...materiais().map(m=>['mat:'+m,m])];
+ const cur=k=>R.find(r=>r.k===k);
+ $('#frm').innerHTML=`<div class="row" style="justify-content:space-between"><h2>Contagem do armazém</h2><button type="button" class="btn sm" id="fx">Fechar</button></div>
+ <p class="note">Escreva só o que contou. A app acerta o stock para esse valor (e começa a seguir os produtos que ainda não tinham entradas).</p>
+ <div class="fg"><label>Data<input type="date" name="data" value="${esc(ed?.data||today())}" required></label></div>
+ <div class="stc">${itens.map(([k,n])=>{const r=cur(k),l0=ed?.linhas?.find(l=>l.ref===k);return `<label class="stcr"><span><b>${esc(n)}</b><i>${r?'na app: '+fq(r.q-(l0?num(l0.q):0),r.u):'ainda sem stock'}</i></span>
+  <span class="du"><input data-k="${esc(k)}" inputmode="decimal" placeholder="contado" value="${l0&&r?esc(+(r.q).toFixed(3)):''}"><select data-u="${esc(k)}">${UNS.map(u=>`<option ${u===(r?.u||(/^L/.test(libDe(k)?.un||'')?'L':k.startsWith('mat:')?'un':'kg'))?'selected':''}>${u}</option>`).join('')}</select></span></label>`}).join('')}</div>
+ <div class="row qbt"><button type="button" class="btn" id="fc">Cancelar</button><button class="btn p" id="fs">Guardar contagem</button></div>`;
+ const F=$('#frm');$('#fx').onclick=$('#fc').onclick=()=>$('#dlg').close();
+ F.onsubmit=async e=>{e.preventDefault();const d=F.elements.data.value,R2=stockTudo(d),L=[];
+  F.querySelectorAll('input[data-k]').forEach(i=>{const v=num(i.value);if(v==null)return;const k=i.dataset.k,u=F.querySelector(`select[data-u="${CSS.escape(k)}"]`).value,r=R2.find(x=>x.k===k),l0=ed?.linhas?.find(l=>l.ref===k);
+   const agora=r?conv(r.q-(l0?num(l0.q):0),r.u,u,k):0;L.push({ref:k,q:Math.round((v-agora)*1000)/1000,u})});
+  if(!L.length){toast('Escreva pelo menos uma quantidade');return}
+  $('#dlg').close();await put('entradas',{...(ed||{}),tipo:'acerto',data:d,fornecedor:'',fatura:'',linhas:L});toast('Contagem guardada')};
+ $('#dlg').showModal();
+}
+const ultDia=r=>r?.data||null;
+
+export {vStock,afterStock,stockTudo,stockBaixo,lerTexto,lerLinha,lerFicheiro,abrirColar,openEntrada};

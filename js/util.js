@@ -39,6 +39,8 @@ const MODS=[
 {id:'insumos',t:'Adubos e adjuvantes',sing:'produto',grp:'Caderno de campo',ic:'M7 21h10l-1-9H8zM9 12V8a3 3 0 0 1 6 0v4M12 3v2',date:null,
  f:[['nome','Nome comercial','text',1],['cat','Tipo','select',1,INS_CAT],['fab','Fabricante / marca','text'],['comp','Composição (como no rótulo)','text'],['n','N (%)','number'],['p','P₂O₅ (%)','number'],['k','K₂O (%)','number'],['ca','CaO (%)','number'],['mg','MgO (%)','number'],['b','B (%)','number'],['dens','Densidade (kg/L, só líquidos)','number'],['dose','Dose habitual','number'],['un','Unidade da dose','select',0,['L/ha','kg/ha','mL/ha','g/ha','mL/hL','g/hL','L/hL','kg/hL']],['preco','Preço (€ por L ou kg)','number'],['notas','Notas (compatibilidades, pH, cuidados)','textarea']],
  cols:['nome','cat','comp','n','p','k','_dose','preco']},
+{id:'entradas',t:'Stock',sing:'entrada',grp:'Tratamentos',ic:'M3 8l9-5 9 5v10l-9 5-9-5zM3 8l9 5 9-5M12 13v10',date:'data',
+ f:[['data','Data','date',1],['fornecedor','Fornecedor','text'],['fatura','N.º da fatura','text'],['notas','Notas','textarea']],cols:['data','fornecedor','fatura']},
 {id:'regas',t:'Regas',sing:'rega',grp:'Caderno de campo',ic:'M12 3s6 7 6 11a6 6 0 0 1-12 0c0-4 6-11 6-11z',date:'data',
  f:[['data','Data','date',1],['parcela','Parcela','parcela',1],['horas','Duração (h)','number'],['mm','Dotação (mm)','number'],['m3','Volume (m³)','number'],['notas','Notas','textarea']],
  cols:['data','parcela','horas','mm','m3']},
