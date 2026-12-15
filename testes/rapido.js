@@ -45,12 +45,13 @@ for(const f of fs.readdirSync(DB).filter(f=>f.endsWith('.jsonl')))
    const graf=()=>p.evaluate(()=>window.Chart?[...document.querySelectorAll('#main canvas')].filter(c=>Chart.getChart(c)).length:-1);
    // Painel
    await p.waitForFunction(()=>/Dados: (base de dados partilhada|neste navegador)/.test(document.body.innerText),null,{timeout:10000}).catch(()=>erros.push('Dados: não acabaram de carregar'));
-   const painel=await p.evaluate(()=>{const t=document.querySelector('#main')?.innerText||'';return{carregou:!/A carregar o pomar/.test(t)&&t.length>200,alertas:/Alertas (de tratamento|em pausa)/.test(t)}});
+   const painel=await p.evaluate(()=>{const t=document.querySelector('#main')?.innerText||'';return{carregou:!/A carregar o pomar/.test(t)&&t.length>200,alertas:/Alertas (de tratamento|em pausa)/.test(t),riscos:/Riscos/.test(t)&&/Pedrado/.test(t)}});
    if(!painel.carregou)erros.push('Painel: não carregou');
    if(!painel.alertas)erros.push('Painel: falta o cartão de alertas');
-   const gp=await graf();if(gp<0)erros.push('Chart.js não carregou (sem rede? use CHART_JS=/caminho/chart.umd.js)');else if(!gp)erros.push('Painel: nenhum gráfico desenhado');
+   if(!painel.riscos)erros.push('Painel: falta o resumo dos riscos');
+   const gp=await graf();if(gp<0)erros.push('Chart.js não carregou (sem rede? use CHART_JS=/caminho/chart.umd.js)');
    // Gráficos noutros ecrãs
-   if(gp>=0)for(const r of ['meteo','modelos']){await p.evaluate(r=>location.hash=r,r);await p.waitForTimeout(800);if(!await graf())erros.push(`${r}: nenhum gráfico desenhado`)}
+   if(gp>=0)for(const r of ['meteo','modelos','previsao']){await p.evaluate(r=>location.hash=r,r);await p.waitForTimeout(800);if(!await graf())erros.push(`${r}: nenhum gráfico desenhado`)}
    // Alertas
    const al=await p.evaluate(()=>{try{const l=treatAlerts();return Array.isArray(l)&&l.every(a=>a.id&&a.t)?null:'lista inválida'}catch(e){return e.message}});
    if(al)erros.push('Alertas: '+al)}

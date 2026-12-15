@@ -254,7 +254,7 @@ function prevStrip(p,compact){
   <div style="margin:6px auto 2px;width:44px" title="${WTXT(p.d.wc[i])}">${wIcon(p.d.wc[i],56)}</div>
   <div style="font:600 18px Outfit,sans-serif"><span style="color:var(--alert)">${fn(p.d.tmax[i],0)}°</span> <span style="color:var(--blue)">${fn(p.d.tmin[i],0)}°</span></div>
   <div style="font-size:13px;color:${p.d.p[i]>=1?'var(--blue)':'var(--mute)'};margin-top:4px">${fn(p.d.p[i],1)} mm · ${p.d.pp[i]??0} %</div>
-  <div style="font-size:13px;color:var(--mute)">Rajada ${fn(p.d.g[i],0)} km/h</div></button>`).join('')}</div></div><div id="pdet"></div>`;
+  <div style="font-size:13px;color:var(--mute)">Rajada ${fn(p.d.g[i],0)} km/h</div></button>`).join('')}</div></div>${compact?'':'<div id="pdet"></div>'}`;
 }
 const updTxt=p=>new Date(p.atualizado).toLocaleString('pt-PT',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'});
 

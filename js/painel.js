@@ -43,55 +43,27 @@ function vPainel(){
  const isAt=all('tratamentos').filter(t=>t.estado!=='Planeado'&&t.is&&addD(t.data,+t.is)>=today()).sort((a,b)=>addD(a.data,+a.is)<addD(b.data,+b.is)?1:-1);
  const recent=[...all('tratamentos').map(x=>({...x,_m:'Tratamento',_d:x.produto})),...all('fertirrega').map(x=>({...x,_m:'Fertirrega',_d:x.adubo})),...all('regas').map(x=>({...x,_m:'Rega',_d:(x.mm?fn(x.mm)+' mm':fn(x.horas)+' h')})),...all('adubacoes').map(x=>({...x,_m:'Adubação',_d:x.adubo})),...all('trabalhos').filter(t=>t.estado!=='Planeado').map(x=>({...x,_m:'Trabalho',_d:x.tipo})),...all('registos').map(x=>({...x,_m:'Observação',_d:x.alvo&&x.alvo!=='—'?x.alvo:x.estado}))].sort((a,b)=>a.data<b.data?1:-1).slice(0,6);
  const RK=riscos(M),dn=d=>d===today()?'Hoje':d===addD(today(),1)?'Amanhã':pd(d).toLocaleDateString('pt-PT',{weekday:'short'}).replace('.','');
- const rcard=(id,t,R,unit,sub,extra,off,thr=[1,2])=>{const lv=R.v==null||off?9:R.lv(R.v),pmax=R.prev.reduce((m,x)=>Math.max(m,R.lv(x.v)),0),pfirst=R.prev.find(x=>R.lv(x.v)>=1);
-  return `<div class="card risk"><div class="row" style="justify-content:space-between;align-items:flex-start"><div class="l">${t}</div><a class="btn sm" href="#modelos">Modelo</a></div>
-   <div class="rg">${gauge(R.v,thr[0],thr[1],unit,lv)}<div><div class="v" style="color:${col(lv)}">${off?'Fora da floração':lv===9?'Sem dados':['Risco baixo','Risco moderado','Risco elevado'][lv]}</div>
-   <p class="note" style="margin:4px 0 0">${R.v!=null?`<b>${unit?'':'Índice '}${fn(R.v,unit==='GH'?0:2)} ${unit}</b> · ${sub}`:sub}${extra?' · '+extra:''}</p></div></div>
-   <div class="chart" style="height:120px;margin-top:8px"><canvas id="ch_${id}"></canvas></div>
-   ${R.prev.length?`<div class="rprev">${R.prev.map(x=>`<span title="${fn(x.v,unit==='GH'?0:2)} ${unit}"><i class="dot" style="background:${col(R.lv(x.v))}"></i>${dn(x.d)}</span>`).join('')}</div>
-   <p class="note" style="margin:4px 0 0">${pfirst?`Previsão: risco ${pmax>=2?'elevado':'moderado'} a partir de <b>${dn(pfirst.d).toLowerCase()}</b>`:'Previsão: sem risco nos próximos dias'}</p>`:''}</div>`};
- const outros=al.filter(a=>!['Estenfiliose','Fogo bacteriano','Pedrado'].includes(a.t));
- // estações
- const per=PN.per,se=S.estacoes.get(PN.est)||est;
- const stTile=e=>{const z=perStats(e.id,per);if(!z)return `<div class="sttile"><b>${esc(e.nome)}</b><p class="note">Sem leituras</p></div>`;
-  return `<div class="sttile${e.id===se?.id?' on':''}" data-pest="${esc(e.id)}"><div class="row" style="justify-content:space-between"><b>${esc(e.nome)}</b>${per==='24h'?`<span class="note" style="margin:0">${z.dia!==today()?fdate(z.dia)+' ':''}${z.hora}</span>`:`<span class="note" style="margin:0">até ${fdate(z.l)}</span>`}</div>
-   ${per==='24h'?`<div class="stbig">${fn(z.now)}°</div>`:`<div class="stbig">${fn(z.tmed)}° <span class="note" style="margin:0;font-size:13px">média</span></div>`}
-   <div class="stm"><span>Mín <b>${fn(z.tmin)}°</b></span><span>Máx <b>${fn(z.tmax)}°</b></span><span>Chuva <b>${fn(z.chuva,1)} mm</b></span><span>HR <b>${fn(z.hr,0)} %</b></span>
-   ${per==='24h'?`<span>Vento máx. <b>${fn(z.v,0)} km/h</b></span><span>Humectação <b>${z.molh} h</b></span>`:`<span>Humectação <b>${fn(z.molh,0)} h</b></span><span>ET₀ <b>${fn(z.et0,0)} mm</b></span><span>Dias com chuva <b>${z.dch}</b></span>`}</div></div>`};
  const sy=S.config.get('sync');const lastSync=sy?Object.values(sy).map(x=>x&&x.last).filter(Boolean).sort().pop():null;
  const ped=M.ok?M.ped.slice(-3).reduce((m,x)=>x.n>m.n?x:m,{n:0}):null;
  const dyn=F?Math.min(100,F.now.dyn/necOf('dyn')*100):null;
  const bal=M.ok?Math.max(0,M.etc7-M.chuva7*0.8):null;
- const ind=[
-  ['frio','Frio acumulado',F?fn(dyn,0)+' %':'–',F?`${fn(F.now.dyn,1)} de ${fn(necOf('dyn'),0)} porções · ${fcTxt(F.fc('dyn'))}`:'Sem dados horários',null],
-  ['modelos','Pedrado',ped?LV[ped.n]:'–',ped?(ped.n?`Infeção a ${fdate(ped.d)}`:'Sem infeção nos últimos 3 dias'):'Sem dados',ped?(ped.n>=2?2:ped.n?1:0):9],
-  ...(M.frutos?[['modelos','Bichado',M.gdB!=null?fn(M.gdB,0)+' GD':'–',M.gdB!=null?'desde o biofix '+fdate(M.biofix):'Defina o biofix em Definições',null]]:[]),
-  ...(M.psilaOn?[['modelos','Psila',fn(M.gdP,0)+' GD','graus-dia desde 1 de janeiro',null]]:[]),
-  ['modelos','Rega · 7 dias',bal!=null?fn(bal,0)+' mm':'–',M.ok?`ETc ${fn(M.etc7,0)} mm · chuva ${fn(M.chuva7,0)} mm`:'Sem dados',null]];
+ // resumo: o essencial, cada bloco leva à página com o detalhe
+ // riscos: os mesmos estados da página Modelos (alertsFor), com uma frase curta
+ const curta=t=>{t=String(t||'').split(/\s[·(]|\.\s/)[0];return t.length>70?t.slice(0,68)+'…':t};
+ const rk=al.map(a=>['modelos',a.t,a.n===9?'Inativo':a.n>=2?'Risco alto':a.n===1?'Atenção':'Baixo',a.n===9?'Fora de época · '+((String(a.s).match(/\(([^)]*)\)/)||[])[1]||'').replace(/^conta-se /,''):curta(a.s),a.n===9?9:Math.min(a.n,2)]);
+ const prox=[...plan.slice(0,3).map(t=>[`<b>${esc(t.tipo)}</b> · ${esc(pname(t.parcela))}`,fdate(t.data),'trabalhos','t1']),
+  ...isAt.slice(0,3).map(t=>[`<b>${esc(t.produto)}</b> · intervalo de segurança`,'até '+fdate(addD(t.data,+t.is)),'tratamentos','t2'])];
  return `${heroCard()}
  ${alertCard()}
  ${comentCard('painel')}
  ${prevCard()}
- ${riskCalCard()}
- ${outros.length?`<div class="row" style="margin-top:10px;gap:8px">${outros.map(a=>`<a class="tag t${a.n===9?9:a.n>=2?2:a.n}" href="#modelos" style="white-space:normal;font-weight:500;padding:6px 10px;text-decoration:none"><b>${a.t}</b> · ${esc(a.s)}</a>`).join('')}</div>`:''}
- <div class="row" style="justify-content:space-between;align-items:center;margin:24px 0 12px"><h2 class="sec-h" style="margin:0">Estações meteorológicas</h2>
-  <div class="seg" role="tablist">${[['24h','Últimas 24 h'],['7d','7 dias'],['30d','Último mês']].map(([k,l])=>`<button class="${k===per?'on':''}" data-pper="${k}" role="tab" aria-selected="${k===per}">${l}</button>`).join('')}</div></div>
- ${ests.length?`<div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:12px">${ests.map(stTile).join('')}</div>
-  <div class="card" style="margin-top:12px"><div class="row" style="justify-content:space-between"><h2>${esc(se?.nome||'')} · ${per==='24h'?'últimas 24 horas':per==='7d'?'últimos 7 dias':'último mês'}</h2><a class="btn sm" href="#meteo">Meteorologia</a></div>
-  <div class="chart" style="height:210px;margin-top:8px"><canvas id="chEst" aria-label="Temperatura"></canvas></div><div class="chart" style="height:96px"><canvas id="chEstR" aria-label="Chuva"></canvas></div>${ests.length>1?'<p class="note" style="margin:4px 0 0">Toque numa estação para ver o gráfico dela.</p>':''}</div>`:emptyBox('Sem estações','Registe a estação meteorológica.','<button class="btn p" data-new="estacoes">+ Nova estação</button>')}
- <h2 class="sec-h">Outros indicadores</h2>
- <div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(180px,1fr))">${ind.map(([h,l,v,s_,lv])=>`<a class="card tile kpi" href="#${h}"><div class="row" style="justify-content:space-between"><span class="l">${l}</span>${lv!=null?`<i class="dot" style="background:${col(lv)};margin:0"></i>`:''}</div><div class="v">${v}</div><div class="s">${s_}</div></a>`).join('')}</div>
- <div class="grid c3 sec">
-  <div class="card"><h2>Trabalhos planeados</h2><div class="steps" style="margin-top:12px">${plan.length?plan.map(t=>`<div class="step"><span><b>${esc(t.tipo)}</b><br><span class="note" style="margin:0">${esc(pname(t.parcela))}</span></span><span>${fdate(t.data)}</span></div>`).join(''):'<p class="note">Nada planeado.</p>'}</div><button class="btn sm" data-new="trabalhos" style="margin-top:12px">+ Planear trabalho</button></div>
-  <div class="card"><h2>Intervalos de segurança</h2><div class="steps" style="margin-top:12px">${isAt.length?isAt.slice(0,5).map(t=>`<div class="step"><span><b>${esc(t.produto)}</b><br><span class="note" style="margin:0">${esc(pname(t.parcela))}</span></span><span class="tag t2">até ${fdate(addD(t.data,+t.is))}</span></div>`).join(''):'<p class="note">Nenhum intervalo de segurança ativo: pode colher.</p>'}</div><button class="btn sm" data-new="tratamentos" style="margin-top:12px">+ Registar tratamento</button></div>
-  <div class="card"><h2>Exploração ${y}</h2><div class="steps" style="margin-top:12px">
-   ${[['Área',fn(area,2)+' ha · '+all('parcelas').length+' parcelas','parcelas'],['Produção',fn(kg/1000,1)+' t'+(area?' · '+fn(kg/1000/area,1)+' t/ha':''),'producoes'],['Tratamentos',all('tratamentos').filter(t=>t.estado!=='Planeado'&&year(t.data)===y).length+' registos','tratamentos'],['Regas',fn(sum(all('regas').filter(r=>year(r.data)===y).map(r=>r.mm)),0)+' mm','regas'],['Azoto (N)',area?fn(sum(all('adubacoes').filter(a=>year(a.data)===y).map(a=>(+a.n||0)*(S.parcelas.get(a.parcela)?.area||0)))/area,0)+' kg/ha':'–','adubacoes']].map(([l,v,h])=>`<a class="step tile" href="#${h}"><span>${l}</span><b>${esc(v)}</b></a>`).join('')}</div></div>
- </div>
- <div class="card sec"><div class="row" style="justify-content:space-between"><h2>Últimos registos de campo</h2>
-  <div class="row">${['tratamentos','fertirrega','regas','adubacoes','registos','trabalhos'].map(k=>`<button class="btn sm" data-new="${k}">+ ${MOD[k].sing}</button>`).join('')}</div></div>
-  ${recent.length?`<div class="scroll" style="margin-top:10px"><table class="stack"><thead><tr><th>Data</th><th>Tipo</th><th>Parcela</th><th>Detalhe</th></tr></thead><tbody>${recent.map(r=>`<tr><td>${fdate(r.data)}</td><td>${r._m}</td><td>${esc(pname(r.parcela))}</td><td>${esc(r._d)}</td></tr>`).join('')}</tbody></table></div>`:'<p class="note">Ainda sem registos. Use os botões acima para começar o caderno de campo.</p>'}
- </div>`;
+ <div class="row" style="justify-content:space-between;align-items:center;margin:22px 0 10px"><h2 class="sec-h" style="margin:0">Riscos</h2><a class="btn sm" href="#modelos">Ver modelos e calendário</a></div>
+ <div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(170px,1fr))">${rk.map(([h,l,v,s_,lv])=>`<a class="card tile kpi" href="#${h}"><div class="row" style="justify-content:space-between"><span class="l">${l}</span>${lv!=null?`<i class="dot" style="background:${col(lv)};margin:0"></i>`:''}</div><div class="v">${v}</div><div class="s">${s_}</div></a>`).join('')}</div>
+ <div class="card sec"><div class="row" style="justify-content:space-between"><h2>Próximos dias no pomar</h2><a class="btn sm" href="#tratamentos">Caderno de campo</a></div>
+  ${prox.length?`<div class="steps" style="margin-top:12px">${prox.map(([t,d,h,c_])=>`<a class="step" href="#${h}" style="text-decoration:none;color:inherit"><span>${t}</span><span class="tag ${c_}">${d}</span></a>`).join('')}</div>`:'<p class="note">Sem trabalhos planeados nem intervalos de segurança a decorrer.</p>'}
+  <div class="row" style="margin-top:12px;gap:6px">${['tratamentos','trabalhos','registos','regas'].map(k=>`<button class="btn sm" data-new="${k}">+ ${MOD[k].sing}</button>`).join('')}</div></div>`;
 }
+
 /* ---------- novo design: faixa do painel, mostradores, previsão por dia, animações ---------- */
 function heroBg(){
  const W2=ORTO.w/2,H2=ORTO.h/2;let[x0,y0,x1,y1]=mapBounds().map(v=>v/2);
@@ -152,7 +124,7 @@ function pdayDet(){const p=PV(),el=$('#pdet');if(!p||!el)return;const i=Math.min
  <div class="pdx">${lbl}</div>
  <div class="pdk"><span><i class="dot" style="display:inline-block;background:var(--alert);margin:0 4px 0 0;vertical-align:middle"></i>Temperatura</span><span><i class="dot" style="display:inline-block;background:var(--blue);margin:0 4px 0 0;vertical-align:middle"></i>Chuva <b>${fn(p.d.p[i],1)} mm</b> (${p.d.pp[i]??0} %)</span><span>Rajada máx. <b>${fn(p.d.g[i],0)} km/h</b></span><span>Humectação <b>${A.wet??0} h</b></span>
  <span>Janelas de tratamento: ${(A.blocos||[]).length?A.blocos.map(b=>`<span class="tag t0">${pad(b[0])}–${pad(b[1]+1)} h</span>`).join(' '):'<b>nenhuma</b>'}</span>${A.geada?`<span class="tag t2">Geada ${A.geada} h</span>`:''}</div></div>`}
-function pdayBind(){document.querySelectorAll('[data-pday]').forEach(b=>b.onclick=()=>{PVD=+b.dataset.pday;document.querySelectorAll('[data-pday]').forEach(x=>{x.classList.toggle('on',x===b);x.setAttribute('aria-pressed',x===b)});pdayDet()});pdayDet()}
+function pdayBind(){document.querySelectorAll('[data-pday]').forEach(b=>b.onclick=()=>{PVD=+b.dataset.pday;if(!$('#pdet')){location.hash='previsao';return}document.querySelectorAll('[data-pday]').forEach(x=>{x.classList.toggle('on',x===b);x.setAttribute('aria-pressed',x===b)});pdayDet()});pdayDet()}
 // números que sobem ao abrir uma página
 function countUp(root){if(matchMedia('(prefers-reduced-motion: reduce)').matches)return;
  const re=/-?\d{1,3}(?:[\s  .]\d{3})*(?:,\d+)?|-?\d+(?:,\d+)?/;
@@ -197,8 +169,7 @@ function prevCard(){
  const p=PV();if(!p)return `<div class="card sec"><h2>Previsão · Póvoa (Cadaval)</h2><p class="note">A previsão chega com a próxima sincronização.</p></div>`;
  const A=prevAnalysis(p),al=prevAlerts(p,A);
  return `<div class="card sec"><div class="row" style="justify-content:space-between"><div><h2>Previsão · ${esc(p.local)}</h2><p class="note" style="margin:2px 0 0">Próximos 7 dias · atualizada ${esc(updTxt(p))}</p></div><a href="#previsao" class="btn sm p">Previsão detalhada</a></div>
- ${prevStrip(p,true)}
- <div class="row" style="margin-top:12px;gap:8px">${al.map(([n,t,s_])=>`<span class="tag t${n}" style="white-space:normal;font-weight:500;padding:6px 10px"><b>${t}</b> · ${esc(s_)}</span>`).join('')}</div></div>`;
+ ${prevStrip(p,true)}</div>`;
 }
 function vPrev(){
  const p=PV();const head=`<div class="top"><div><h1>Previsão do tempo</h1><p>${p?esc(p.local)+' · '+fn(p.lat,3)+' N, '+fn(Math.abs(p.lon),3)+' O':'Póvoa (Cadaval)'}</p></div></div>`;
