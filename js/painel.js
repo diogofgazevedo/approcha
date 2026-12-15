@@ -143,7 +143,7 @@ function pdayDet(){const p=PV(),el=$('#pdet');if(!p||!el)return;const i=Math.min
  const ix=p.h.time.map((t,k)=>t.slice(0,10)===d?k:-1).filter(k=>k>=0);if(!ix.length){el.innerHTML='';return}
  const T=ix.map(k=>p.h.t[k]),R=ix.map(k=>p.h.p[k]||0),tmn=Math.min(...T)-1,tmx=Math.max(...T)+1,rmx=Math.max(4,...R),n=ix.length;
  const X=k=>(k+.5)*240/n,Y=t=>8+(1-(t-tmn)/(tmx-tmn||1))*70;
- const bars=R.map((r,k)=>r>0?`<rect x="${(k*240/n+.6).toFixed(2)}" y="${(100-r/rmx*40).toFixed(1)}" width="${(240/n-1.2).toFixed(2)}" height="${(r/rmx*40).toFixed(1)}" fill="var(--blue)" opacity=".55"/>`:'').join('');
+ const bars=R.map((r,k)=>r>0?`<rect x="${(k*240/n+.6).toFixed(2)}" y="${(100-r/rmx*40).toFixed(1)}" width="${(240/n-1.2).toFixed(2)}" height="${(r/rmx*40).toFixed(1)}" fill="var(--blue)" opacity=".55" class="pdbar" style="animation-delay:${(.25+k*.015).toFixed(3)}s"/>`:'').join('');
  const win=(A.blocos||[]).map(b=>{const k0=ix.findIndex(k=>+p.h.time[k].slice(11,13)===b[0]),k1=ix.findIndex(k=>+p.h.time[k].slice(11,13)===b[1]);return k0<0||k1<0?'':`<rect x="${(k0*240/n).toFixed(1)}" y="0" width="${((k1-k0+1)*240/n).toFixed(1)}" height="100" fill="var(--ok)" opacity=".1"/>`}).join('');
  const lbl=[0,3,6,9,12,15,18,21].map(h=>{const k=ix.findIndex(q=>+p.h.time[q].slice(11,13)===h);return `<span>${pad(h)}h<br><b style="color:var(--ink)">${k>=0?fn(T[k],0)+'°':''}</b></span>`}).join('');
  const dn_=i===0?'Hoje':i===1?'Amanhã':pd(d).toLocaleDateString('pt-PT',{weekday:'long',day:'numeric',month:'long'});
