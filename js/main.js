@@ -52,12 +52,17 @@ function navHtml(cur){
 let charts=[];
 function killCharts(){charts.forEach(c=>c.destroy());charts=[]}
 const css=v=>{const e=document.createElement('span');e.style.color=`var(${v})`;document.body.appendChild(e);const c=getComputedStyle(e).color;e.remove();return c||'#888'};
+// transições: menu desliza até ao tema novo; páginas do mesmo tema entram de lado, temas novos sobem
+let ULT_R=null;const MOV=()=>!matchMedia('(prefers-reduced-motion: reduce)').matches;
+function direcao(de,para){if(!de)return 'up';const f=x=>x==='frio-detalhe'?'frio':x,h=hubDe(para);if(hubDe(de)!==h)return 'up';const i=h[2].findIndex(x=>x[0]===f(de)),j=h[2].findIndex(x=>x[0]===f(para));return i<0||j<0||i===j?'up':j>i?'r':'l'}
+function deslizaMenu(antes){const a=$('#navfull a.on');if(!a||!antes||!MOV()||!a.animate)return;const d=antes.top-a.getBoundingClientRect().top;if(Math.abs(d)<2||antes.width<10)return;
+ a.animate([{transform:`translateY(${d}px)`,boxShadow:'0 0 0 rgba(0,0,0,0)'},{transform:'translateY(0)'}],{duration:420,easing:'cubic-bezier(.3,1.35,.5,1)'})}
 function route(){const r=(location.hash||'#painel').slice(1);return [...ROUTES.map(x=>x[0]),...MODS.map(m=>m.id),'definicoes','frio-detalhe','catalogo'].includes(r)?r:'painel'}
 function render(){
  if(document.querySelector('dialog[open]'))return; // não refazer com formulário aberto
  document.body.classList.toggle('login',LOGIN);
  if(LOGIN){$('#nav').classList.remove('open');$('#nav').innerHTML='';killCharts();$('#main').innerHTML=vLogin();ligarLogin();return}
- const r=route();try{ALN=treatAlerts().length}catch(e){ALN=0}$('#nav').classList.remove('open');$('#nav').innerHTML=navHtml(r==='frio-detalhe'?'frio':r);killCharts();
+ const r=route();try{ALN=treatAlerts().length}catch(e){ALN=0}$('#nav').classList.remove('open');const pill=$('#navfull a.on')?.getBoundingClientRect();$('#nav').innerHTML=navHtml(r==='frio-detalhe'?'frio':r);deslizaMenu(pill);killCharts();
  const m=$('#main');
  if(r==='painel')m.innerHTML=vPainel();
  else if(r==='meteo')m.innerHTML=vMeteo();
@@ -72,7 +77,8 @@ function render(){
  else if(r==='mapa')m.innerHTML=vMapa();
  else m.innerHTML=vMod(MOD[r]);
  m.insertAdjacentHTML('afterbegin',subNav(r));
- after(r);animIn(r);
+ const nova=r!==ULT_R;window.__novaPag=nova;if(nova){m.dataset.dir=direcao(ULT_R,r);ULT_R=r}
+ after(r);animIn(r);window.__novaPag=false;
 }
 const pname=id=>S.parcelas.get(id)?.nome||(id?'(parcela removida)':'');
 const ename=id=>S.estacoes.get(id)?.nome||'';

@@ -162,7 +162,8 @@ function countUp(root){if(matchMedia('(prefers-reduced-motion: reduce)').matches
   const step=now=>{const k=Math.min(1,(now-t0)/D),e=1-Math.pow(1-k,3);t.data=pre+(v*e).toLocaleString('pt-PT',{minimumFractionDigits:dec,maximumFractionDigits:dec})+post;if(k<1)requestAnimationFrame(step);else t.data=pre+raw+post};
   requestAnimationFrame(step)})}
 let animR=null;
-function animIn(r){if(r===animR)return;animR=r;const m=$('#main');m.classList.remove('vin');void m.offsetWidth;m.classList.add('vin');countUp(m)}
+function animIn(r){if(r===animR)return;animR=r;const m=$('#main');m.classList.remove('vin');void m.offsetWidth;m.classList.add('vin');countUp(m);const t=++animT;setTimeout(()=>{if(t===animT)m.classList.remove('vin')},1300)}
+let animT=0;
 /* ---------- Tempo atual das estações (config/agora, escrito pela sincronização Ecowitt) ---------- */
 const AG={est:null};
 const CARD=['N','NNE','NE','ENE','E','ESE','SE','SSE','S','SSO','SO','OSO','O','ONO','NO','NNO'],cardOf=d=>d==null?'':CARD[Math.round(((+d%360)+360)%360/22.5)%16];

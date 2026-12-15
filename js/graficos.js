@@ -13,7 +13,7 @@ const cruz={id:'cruz',afterDatasetsDraw(c){const a=c.tooltip?.getActiveElements?
  const x=a[0].element.x,{top,bottom}=c.chartArea,g=c.ctx;g.save();g.beginPath();g.moveTo(x,top);g.lineTo(x,bottom);g.lineWidth=1;g.strokeStyle=css('--mute');g.globalAlpha=.45;g.setLineDash([3,3]);g.stroke();g.restore()}};
 let temaReg=false;
 function tema(){const C=window.Chart;if(!C)return;const mu=css('--mute'),ink=css('--ink'),D=C.defaults;
- D.font.family='Inter,system-ui,sans-serif';D.font.size=12;D.color=mu;D.locale='pt-PT';D.animation.duration=350;D.borderColor=css('--line');
+ D.font.family='Inter,system-ui,sans-serif';D.font.size=12;D.color=mu;D.locale='pt-PT';D.animation.duration=window.__novaPag?900:300;D.animation.easing='easeOutQuart';D.borderColor=css('--line');
  Object.assign(D.plugins.legend.labels,{usePointStyle:true,pointStyle:'circle',boxWidth:8,boxHeight:8,padding:14,color:mu});
  Object.assign(D.plugins.tooltip,{backgroundColor:css('--card'),titleColor:ink,bodyColor:ink,footerColor:mu,borderColor:css('--line'),borderWidth:1,padding:10,cornerRadius:10,usePointStyle:true,boxPadding:4,caretSize:0,titleFont:{weight:'600'},footerFont:{weight:'400'}});
  D.plugins.tooltip.callbacks.labelColor=c=>{const k=c.dataset.borderColor,b=c.dataset.backgroundColor;const col=typeof k==='string'&&(c.dataset.type||c.chart.config.type)==='line'?k:(Array.isArray(b)?b[c.dataIndex]:typeof b==='string'?b:k);return{borderColor:col,backgroundColor:col,borderWidth:0,borderRadius:4}};
