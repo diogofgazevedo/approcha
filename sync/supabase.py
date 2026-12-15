@@ -75,13 +75,13 @@ def gravar(ficheiro):
         if o.get('push'): ntfy(o['push'])
         if o.get('resumo'): print('resumo:', o['resumo'])
 
-def ntfy(msg):
+def ntfy(msg, click=None):
     topico = os.environ.get('NTFY_TOPICO')
     if not topico: print('sem NTFY_TOPICO: notificação não enviada'); return
     alto = '⚠️' in msg
     rq = urllib.request.Request('https://ntfy.sh/' + urllib.parse.quote(topico), data=msg.encode(), method='POST',
         headers={'Title': 'AppRocha', 'Tags': 'warning,pear' if alto else 'pear', 'Priority': 'high' if alto else 'default',
-                 'Click': os.environ.get('SITE_URL', 'https://approcha.approcha.workers.dev/') + '#tratamentos'})
+                 'Click': click or os.environ.get('SITE_URL', 'https://approcha.approcha.workers.dev/') + '#tratamentos'})
     urllib.request.urlopen(rq, timeout=30); print('notificação enviada')
 
 if __name__ == '__main__':

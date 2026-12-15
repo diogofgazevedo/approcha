@@ -23,7 +23,7 @@
 
 ## Tarefas agendadas (GitHub Actions)
 
-- `.github/workflows/hora.yml`: de hora a hora, 24 h por dia (minuto 53). `sync/supabase.py baixar` traz as coleções do Supabase para `sync/db/`, `sync/hora.py` decide o que fazer nessa hora, `sync/supabase.py gravar` grava as escritas e envia a notificação pelo ntfy.
+- `.github/workflows/hora.yml`: de hora a hora, 24 h por dia (minuto 53). `sync/supabase.py baixar` traz as coleções do Supabase para `sync/db/`, `sync/hora.py` decide o que fazer nessa hora, `sync/supabase.py gravar` grava as escritas e envia a notificação pelo ntfy. No fim, sempre (mesmo com falhas), `sync/vigia.py` avisa pelo ntfy se a tarefa falhar, um passo do hora.py der erro ou uma estação ficar 3 h sem leituras (só ao 2.º falhanço seguido, lembra 1×/dia, avisa quando volta; das 7h às 22h; estado em config/vigia; testes com `VIGIA_LOCAL`).
 - Tempo atual, histórico WU/ERA5 (até 40 dias antigos por hora) e previsão em todas as horas; notificações só das 7h às 22h; alertas só de 1/3 a 31/8 (só nessa época se instala o Playwright).
 - `.github/workflows/dgav.yml`: catálogo DGAV no dia 1 de cada mês. `.github/workflows/testes.yml`: teste rápido a cada alteração do código.
 - Chaves nos segredos do repositório: `WU_KEY`, `EC_APP`, `EC_KEY`, `SUPABASE_URL`, `SUPABASE_SERVICE_KEY`, `SUPABASE_DONO`, `NTFY_TOPICO`. Nunca em ficheiros.

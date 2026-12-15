@@ -38,10 +38,21 @@ jobs:
         uses: actions/cache@v4
         with: { path: ~/.cache/ms-playwright, key: pw-1.49-chromium }
       - if: steps.epoca.outputs.sim
+        id: pw
         run: npm i --no-save --no-audit --no-fund playwright@1.49.1 && npx playwright install --with-deps chromium
       - name: Descarregar dados do Supabase
+        id: baixar
         run: python3 sync/supabase.py baixar config meteo estacoes parcelas tratamentos
       - name: Correr a hora
+        id: correr
         run: python3 sync/hora.py ${{ inputs.tudo && '--tudo' || '' }} > sync/saida.json
       - name: Gravar no Supabase e notificar
+        id: gravar
         run: python3 sync/supabase.py gravar sync/saida.json
+      # aviso pelo ntfy se a tarefa falhar ou os dados deixarem de chegar (e quando volta a funcionar)
+      - name: Vigiar falhas
+        if: always()
+        env:
+          FALHOU: ${{ steps.baixar.outcome == 'failure' && 'descarregar do Supabase' || steps.correr.outcome == 'failure' && 'correr a hora' || steps.gravar.outcome == 'failure' && 'gravar no Supabase' || steps.pw.outcome == 'failure' && 'instalar o Playwright' || job.status != 'success' && 'preparação' || '' }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: python3 sync/vigia.py sync/saida.json

@@ -19,7 +19,7 @@ O que faz:
 Imprime UMA linha JSON:
   {"escritas": [[{op,path,file_path,ifVersion?}, ...], ...],   # uma chamada db_write_files por lista, por ordem
    "push": "mensagem" ou null,                                  # enviar tal e qual com PushNotification
-   "resumo": "uma linha"}
+   "resumo": "uma linha", "erros": ["passo: motivo", ...]}   # erros lidos pelo vigia.py
 """
 import json, os, sys, glob, subprocess, datetime as dt
 from zoneinfo import ZoneInfo
@@ -120,4 +120,4 @@ escritas = [b for b in meteo_w if b] + ([config_w] if config_w else [])
 if FORMATO == 'artifactdata':
     escritas = [[{'op': e['op'], 'collection': e['path'].split('/')[0], 'doc_id': e['path'].split('/', 1)[1], 'file_path': e['file_path'],
                   **({'if_version': e['ifVersion']} if e.get('ifVersion') else {})} for e in lote] for lote in escritas]
-print(json.dumps({'escritas': escritas, 'push': push, 'resumo': '; '.join(resumo + erros) or 'nada a fazer'}, ensure_ascii=False))
+print(json.dumps({'escritas': escritas, 'push': push, 'resumo': '; '.join(resumo + erros) or 'nada a fazer', 'erros': erros}, ensure_ascii=False))
