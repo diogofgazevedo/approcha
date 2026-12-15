@@ -85,12 +85,24 @@ function drawChuva(onOpen){tema();
 function drawModelos(){tema();
  const est=stationOf(),M=models(est);if(!M.ok||!window.Chart)return;
  const lab=M.d30.map(x=>pd(x.data).toLocaleDateString('pt-PT',{day:'2-digit',month:'2-digit'})),g=css('--line'),mu=css('--mute');
- const sc={x:{ticks:{color:mu,maxRotation:0,autoSkip:true},grid:{display:false}},y:{ticks:{color:mu},grid:{color:g},beginAtZero:true}};
- const o={responsive:true,maintainAspectRatio:false,interaction:{mode:'index',intersect:false},plugins:{legend:{labels:{color:mu,boxWidth:12}}},scales:sc};
- const pc=['#2f7a45','#d79a14','#e07a2b','#c63a22'];
- const a=$('#chPed');if(a)charts.push(new Chart(a,{data:{labels:lab,datasets:[{type:'bar',label:'Horas húmidas',data:M.ped.map(x=>x.W),backgroundColor:M.ped.map(x=>pc[x.n])},{type:'line',label:'Horas p/ infeção leve',data:M.ped.map(x=>x.need??(x.T!=null&&x.T>=P.ped.tmin?interp(P.pirina,x.T):null)),borderColor:mu,borderDash:[5,4],pointRadius:0,spanGaps:true}]},options:o}));
- const b=$('#chSte');if(b)charts.push(new Chart(b,{data:{labels:lab,datasets:[{type:'bar',label:'Índice diário',data:M.stem.map(x=>+x.i.toFixed(2)),backgroundColor:'rgba(201,211,74,.7)'},{type:'line',label:`Soma ${P.stemph.acum} dias`,data:M.stemAc.map(x=>+x.toFixed(2)),borderColor:'#c63a22',pointRadius:0,tension:.3}]},options:o}));
- const c=$('#chFog');if(c)charts.push(new Chart(c,{data:{labels:lab,datasets:[{type:'bar',label:'EIP (Maryblyt)',data:M.mb.map(z=>z?Math.round(z.eip):null),backgroundColor:M.mb.map(z=>['#2f7a45','#d79a14','#c63a22'][z?.lv||0])},{type:'line',label:'EIP 100 = inóculo suficiente',data:M.mb.map(()=>100),borderColor:mu,borderDash:[5,4],pointRadius:0}]},options:o}));
+ const ti=i=>pd(M.d30[i].data).toLocaleDateString('pt-PT',{weekday:'short',day:'2-digit',month:'short'});
+ const o=(y,cb)=>({responsive:true,maintainAspectRatio:false,interaction:{mode:'index',intersect:false},
+  plugins:{legend:{display:false},tooltip:{callbacks:{title:it=>ti(it[0].dataIndex),...cb}}},
+  scales:{x:{ticks:{color:mu,maxRotation:0,autoSkip:true,maxTicksLimit:10},grid:{display:false}},y:{...eixoY(44),beginAtZero:true,ticks:{color:mu,maxTicksLimit:6},grid:{color:g},...y}}});
+ const lim=(data,lab_,col)=>({type:'line',label:lab_,data,borderColor:col||mu,borderWidth:1.5,borderDash:[5,4],pointRadius:0,pointHoverRadius:0,spanGaps:true,stepped:'middle',tension:0});
+ const pc=[css('--ok'),css('--amber'),'#e07a2b',css('--alert')],NV=['Sem infeção','Leve','Moderada','Grave'];
+ const a=$('#chPed');if(a){const need=M.ped.map(x=>x.need??(x.T!=null&&x.T>=P.ped.tmin?interp(P.pirina,x.T):null));
+  charts.push(new Chart(a,{data:{labels:lab,datasets:[{type:'bar',label:'Horas húmidas',data:M.ped.map(x=>x.W),backgroundColor:M.ped.map(x=>pc[x.n]),hoverBackgroundColor:M.ped.map(x=>pc[x.n])},lim(need,'Mínimo para infeção leve')]},
+   options:o({title:{display:true,text:'horas',color:mu,font:{size:11}}},{label:c=>c.datasetIndex?'Mínimo p/ infeção leve: '+nf(c.raw,0)+' h':'Horas húmidas: '+nf(c.raw,0)+' h',
+    afterBody:it=>{const x=M.ped[it[0].dataIndex];return [x.T!=null?'Temperatura média: '+nf(x.T)+' °C':null,x.W?'Risco: '+NV[x.n]:null].filter(Boolean)}})}))}
+ const b=$('#chSte');if(b)charts.push(new Chart(b,{data:{labels:lab,datasets:[
+   {type:'bar',label:'Índice diário',data:M.stem.map(x=>+x.i.toFixed(2)),backgroundColor:'rgba(184,196,48,.75)',hoverBackgroundColor:'#b8c430',order:2},
+   {type:'line',label:`Soma de ${P.stemph.acum} dias`,data:M.stemAc.map(x=>+x.toFixed(2)),borderColor:css('--alert'),borderWidth:2,pointHoverBackgroundColor:css('--alert'),order:1},
+   lim(M.d30.map(()=>P.stemph.alerta),'Alerta',css('--amber'))]},
+  options:o({},{label:c=>c.datasetIndex===2?'Alerta: soma ≥ '+nf(c.raw,2):c.dataset.label+': '+nf(c.raw,2),afterBody:it=>{const v=M.stemAc[it[0].dataIndex];return v>=P.stemph.grave?'Risco elevado':v>=P.stemph.alerta?'Em alerta':''}})}));
+ const c=$('#chFog');if(c){const fc=[css('--ok'),css('--amber'),css('--alert')],FN=['0–1 condições','2 condições (risco moderado)','3 condições (infeção)'];
+  charts.push(new Chart(c,{data:{labels:lab,datasets:[{type:'bar',label:'EIP',data:M.mb.map(z=>z?Math.round(z.eip):null),backgroundColor:M.mb.map(z=>fc[z?.lv||0]),hoverBackgroundColor:M.mb.map(z=>fc[z?.lv||0])},lim(M.mb.map(()=>100),'EIP 100',mu)]},
+   options:o({suggestedMax:120},{label:c=>c.datasetIndex?'Inóculo suficiente a partir de 100':'Potencial epifítico (EIP): '+nf(c.raw,0),afterBody:it=>{const z=M.mb[it[0].dataIndex];return z?[FN[z.lv||0],'Molhagem: '+(z.W?'sim':'não')+' · T média: '+nf(z.tmed)+' °C']:'Sem flores abertas'}})}))}
 }
 function drawHero(){tema();
  const est=stationOf(),M=models(est),el=$('#chHero');if(!M.ok||!el||!window.Chart)return;

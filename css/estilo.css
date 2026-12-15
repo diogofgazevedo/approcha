@@ -298,3 +298,4 @@ nav .tabs a{position:relative}.nbadge{margin-left:auto;min-width:20px;height:20p
 body.login .app{grid-template-columns:minmax(0,1fr)}body.login nav,body.login #scrim{display:none}
 body.login .btn.p{background:var(--pear);color:#15221a;border-color:transparent}
 .k3{grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}.k3 .kpi{padding:10px 12px}@media(max-width:600px){.k3 .kpi .v{font-size:18px!important}}.k3 .kpi .s{font-size:12.5px}
+.legend i.tr{width:18px;height:0;border-radius:0;border-top:2px dashed currentColor;background:none}
