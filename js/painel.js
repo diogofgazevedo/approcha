@@ -1,3 +1,4 @@
+import {comentCard} from './comentarios.js';
 import {$,MOD,addD,esc,fdate,fn,pad,pd,sum,today,year} from './util.js';
 import {S,all,cfg,days,lastDay,stationOf,wet} from './dados.js';
 import {LV,P,alertsFor,col,dhDay,et0,models,riskCalCard,stemIdx} from './modelos.js';
@@ -69,6 +70,7 @@ function vPainel(){
   ['modelos','Rega · 7 dias',bal!=null?fn(bal,0)+' mm':'–',M.ok?`ETc ${fn(M.etc7,0)} mm · chuva ${fn(M.chuva7,0)} mm`:'Sem dados',null]];
  return `${heroCard()}
  ${alertCard()}
+ ${comentCard('painel')}
  ${prevCard()}
  ${riskCalCard()}
  ${outros.length?`<div class="row" style="margin-top:10px;gap:8px">${outros.map(a=>`<a class="tag t${a.n===9?9:a.n>=2?2:a.n}" href="#modelos" style="white-space:normal;font-weight:500;padding:6px 10px;text-decoration:none"><b>${a.t}</b> · ${esc(a.s)}</a>`).join('')}</div>`:''}

@@ -1,3 +1,4 @@
+import {comentCard} from './comentarios.js';
 import {$,ADJ_FIN,ADU_FIN,ALVOS,BBCH,MOD,addD,esc,fdate,fn,insAdj,num,pad,sum,today,year} from './util.js';
 import {DB,S,all,cfg,flt,put,stationOf} from './dados.js';
 import {setCurMod} from './registos.js';
@@ -78,6 +79,7 @@ function vTrat(){
  return `<div class="top"><div><h1>Tratamentos</h1><p>Caderno de campo fitossanitário: misturas, calda, intervalos de segurança e limites de aplicação</p></div>
  </div>
  <button class="btn p bignew" data-new="tratamentos">+ Novo tratamento</button>
+ ${comentCard('tratamentos','Comentário')}
  <div class="row" style="margin-bottom:16px"><a class="btn sm" href="#produtos">Fitofármacos (${all('produtos').length})</a><a class="btn sm" href="#insumos">Adubos e adjuvantes (${all('insumos').length})</a><button class="btn sm" id="bCad">Caderno para imprimir</button><button class="btn sm" id="bCsv">Exportar CSV</button></div>
  <div class="card" style="margin-bottom:16px">
   <h2 style="margin-bottom:4px">Tratamentos da campanha ${tfCamp()!=null?campLbl(tfCamp()):'(todas)'}</h2><p class="note" style="margin:0 0 10px">Numerados por campanha: o n.º 1 é o primeiro depois da colheita${tfCamp()!=null?' (campanha de '+fdate(campStart(tfCamp()))+' até à colheita de '+(tfCamp()+1)+')':''}. A data da colheita vem de Produções; sem registo conta a partir de 1 de setembro.</p>

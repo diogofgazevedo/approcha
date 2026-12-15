@@ -299,3 +299,8 @@ body.login .app{grid-template-columns:minmax(0,1fr)}body.login nav,body.login #s
 body.login .btn.p{background:var(--pear);color:#15221a;border-color:transparent}
 .k3{grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}.k3 .kpi{padding:10px 12px}@media(max-width:600px){.k3 .kpi .v{font-size:18px!important}}.k3 .kpi .s{font-size:12.5px}
 .legend i.tr{width:18px;height:0;border-radius:0;border-top:2px dashed currentColor;background:none}
+.coment{border-left:4px solid var(--ok)}.coment.c1{border-left-color:var(--amber)}.coment.c2{border-left-color:var(--alert)}
+.clist{list-style:none;margin:12px 0 0;padding:0;display:grid;gap:10px}
+.clist li{display:flex;gap:10px;align-items:flex-start;line-height:1.5;font-size:15px}
+.clist .cic{flex:none;width:26px;height:26px;border-radius:8px;display:grid;place-items:center;font-size:15px;background:color-mix(in srgb,var(--ok) 12%,transparent)}
+.clist li.c1 .cic{background:color-mix(in srgb,var(--amber) 18%,transparent)}.clist li.c2 .cic{background:color-mix(in srgb,var(--alert) 18%,transparent)}
