@@ -130,6 +130,10 @@ function candidatos(){
 const materiais=()=>[...new Set(all('entradas').flatMap(e=>(e.linhas||[]).filter(l=>l.ref?.startsWith('mat:')).map(l=>l.ref.slice(4))))].sort((a,b)=>a.localeCompare(b,'pt'));
 // procura um produto conhecido na linha (aceita 1 letra trocada nas palavras grandes, erro típico das fotos)
 function procura(linha,C){
+ const av=linha.match(/\b(?:AV|APV|ACP)\s?0*(\d{2,5})\b/i);
+ if(av){const d=av[1],ok=x=>String(x||'').replace(/\D/g,'').replace(/^0+/,'')===d;
+  const lp=prodLib().find(p=>ok(p.apv)||(p.sid&&ok(CAT?.by.get(p.sid)?.apv)));if(lp)return {v:'produtos:'+lp.id,nome:lp.nome,n:N(lp.nome),sc:99};
+  const c=CAT?.list.find(c=>ok(c.apv));if(c)return {v:'cat:'+c.id,nome:c.nome,n:N(c.nome),sc:99}}
  const ln=' '+N(linha)+' ',W=ln.trim().split(' ');let best=null;
  const lc=ln.replace(/ /g,'');
  for(const c of C){let sc=0;
@@ -158,11 +162,11 @@ function lerLinha(t,c){
  let q=null,u=null,preco=null;
  // quantidade × preço ≈ total (com ou sem desconto)
  let pk=pack;
- const par=L=>{if(!total)return null;for(let a=0;a<L.length;a++)for(let b=a+1;b<L.length;b++){const p=L[a].v*L[b].v;if(Math.abs(p-total)<=Math.max(.02,total*.01)||(p>total&&p*.7<=total&&b===a+1&&/[.,]\d{2}$/.test(L[b].s)))return [L[a],L[b]]}return null};
- const cand=nums.filter(x=>x.v>0&&x.v!==total);
+ const par=L=>{if(!total)return null;for(const d of[0,1])for(let a=0;a<L.length;a++)for(let b=a+1;b<L.length;b++){const p=L[a].v*L[b].v;if(d?(p>total&&p*.7<=total&&b===a+1&&/[.,]\d{2}$/.test(L[b].s)):Math.abs(p-total)<=Math.max(.02,total*.01))return [L[a],L[b]]}return null};
+ const tI=mon.length?mon[mon.length-1].i:-1,cand=nums.filter(x=>x.v>0&&x.i!==tI);
  // 1.º: quantidade × preço = total, contando também o número junto da unidade (ex.: «20 L 5,10 102,00»)
  let pr=par(cand);
- if(pr&&pk&&pr[0].i===pk.i){q=pr[0].v;u=pk.u;preco=pr[1].v;pk=null}
+ if(pr&&pk&&pr[0].i===pk.i&&!qun){q=pr[0].v;u=pk.u;preco=pr[1].v;pk=null}
  else{if(!pr||pk&&pr[1].i===pk.i)pr=par(cand.filter(x=>!pk||x.i!==pk.i));if(pr){q=pr[0].v;preco=pr[1].v}}
  if(!pk&&pack&&q==null)pk=pack;
  if(qun&&(q==null||Math.abs(qun.v-q)<1e-9)){q=qun.v;u=qun.u}
@@ -177,17 +181,17 @@ function lerLinha(t,c){
  return {q:Math.round(qb*1000)/1000,u:ub,preco:pb!=null?Math.round(pb*100)/100:null,total};
 }
 // nome de um produto desconhecido: a descrição, sem o código inicial e sem as colunas de quantidade e preço
-function nomeDe(t){let s=t.replace(/^\s*[A-Z]{0,4}\s?\d{3,}[A-Z0-9.-]*\s*[—–-]?\s*/i,'').replace(/\b(QUANT|LOTE?)\b.*$/i,'');const m=s.match(/\s\d+(?:[.,]\d{2,3})\b/);if(m)s=s.slice(0,m.index);return s.replace(/\s+/g,' ').trim().slice(0,60)}
+function nomeDe(t){let s=t.replace(/^.{0,4}?(?=\b[A-Z]{0,4}\s?\d{5,}\b)/i,'').replace(/^\s*[A-Z]{0,4}\s?\d{3,}[A-Z0-9.-]*\s*[—–-]?\s*/i,'').replace(/\b(QUANT|LOTE?)\b.*$/i,'');const m=s.match(/\s\d+(?:[.,]\d{2,3})\b/);if(m)s=s.slice(0,m.index);return s.replace(/\s+/g,' ').trim().slice(0,60)}
 function lerTexto(txt){
  const L0=String(txt||'').split(/\r?\n/).map(s=>s.replace(/[|]/g,' ').replace(/\s+/g,' ').trim()).filter(Boolean);
  const L=L0.map(s=>s.replace(/([A-Za-zÀ-ÿ]{2,})(\d)/g,'$1 $2').replace(/(\d)(L|LT|LTS|KG|KGS|G|GR|ML|CC|UN|SC|WG|EC)\b/gi,'$1 $2').replace(/\s+/g,' ').trim()),C=candidatos(),linhas=[];
  const dm=txt.match(/\b(\d{4})-(\d{2})-(\d{2})\b/)||txt.match(/\b(\d{2})[-/.](\d{2})[-/.](\d{4})\b/);
  const data=dm?(dm[1].length===4?`${dm[1]}-${dm[2]}-${dm[3]}`:`${dm[3]}-${dm[2]}-${dm[1]}`):today();
- const fm=txt.match(/\b(FT|FR|FS|FAC|VD)\s+[A-Z0-9.-]*\s*[A-Z0-9.-]*\/\s?\d+/i);
+ const fm=txt.match(/\b(FT|FR|FS|FAC|VD|ORC|GR|GT|NC|ND)\s+[A-Z0-9.-]*\s*[A-Z0-9.-]*\/\s?\d+/i);
  let forn=L.slice(0,12).find(s=>/\b(LDA|S\.?A\.?|UNIPESSOAL|AGRO|AGR[ÍI]COLA|COOP|COMERCIO|COM[ÉE]RCIO)\b/i.test(s))||'';
  {const m=forn.match(/^.*?\b(LDA|S\.?A|UNIPESSOAL)\b\.?/i);if(m)forn=m[0];
   // nome da empresa pelo site ou email (o logótipo nem sempre se lê)
-  const D={};for(const x of txt.matchAll(/([a-zA-Z][a-zA-Z0-9-]{3,})\s?[.\s]\s?(?:pt|com|net)\b/g)){const w=x[1].replace(/^(www|w+n?w)/i,'').replace(/^(geral|info|comercial|vendas|loja)?[o@q]?(?=[a-z]{4})/i,m=>/^(geral|info|comercial|vendas|loja)/i.test(m)?'':m).toLowerCase();if(w.length>=4&&!/^(email|gmail|hotmail|sapo|outlook|mail)$/.test(w))D[w]=(D[w]||0)+1}
+  const D={};for(const x of txt.matchAll(/([a-zA-Z][a-zA-Z0-9-]{2,})\s?[.\s]\s?(?:pt|com|net)\b/g)){const w=x[1].replace(/^(www|w+n?w)/i,'').replace(/^(geral|info|comercial|vendas|loja)/i,'').replace(/^[OQ@](?=[a-z]{3})/,'').toLowerCase();if(w.length>=3&&!/^(email|gmail|hotmail|sapo|outlook|mail)$/.test(w))D[w]=(D[w]||0)+1}
   const dom=Object.entries(D).sort((a,b)=>b[1]-a[1])[0]?.[0];if(dom&&!fold(forn).toLowerCase().includes(dom))forn=dom[0].toUpperCase()+dom.slice(1)+(forn?' — '+forn:'')}
  for(let i=0;i<L.length;i++){const t=L[i];if(NAOITEM.test(N(t))&&!/\d+\s*(L|KG)\b/i.test(t))continue;
   const c=procura(L0[i],C)||procura(t,C);
@@ -212,7 +216,7 @@ function abrirColar(){
  $('#dlg').showModal();setTimeout(()=>$('#stTxt').focus(),50);
 }
 // produto que a app não conhece: fitofármaco se o nome tiver uma formulação (SC, WG, EC…), adubo se vier em L ou kg, senão material
-const palpite=l=>/\b(SC|WG|EC|WP|SL|SE|EW|OD|CS|SG|DG|ME|GR)\b/i.test(l.nome||'')?'novo:produtos':l.u==='L'||l.u==='kg'?'novo:insumos':'novo:mat';
+const palpite=l=>/\b(AV|APV)\s?\d{3,4}\b/.test(l.raw||l.nome||'')||/\b(SC|WG|EC|WP|SL|SE|EW|OD|CS|SG|DG|ME)\b/i.test(l.nome||'')?'novo:produtos':l.u==='L'||l.u==='kg'?'novo:insumos':'novo:mat';
 function opcoes(cur,extra){
  const g=(t,L)=>L.length?`<optgroup label="${t}">${L.join('')}</optgroup>`:'';const o=(v,n)=>`<option value="${esc(v)}" ${v===cur?'selected':''}>${esc(n)}</option>`;
  return `<option value="">— escolher produto —</option>`+(extra?g(extra.v.startsWith('cat:')?'Catálogo DGAV (novo na lista)':'Usado nos tratamentos (novo na lista)',[o(extra.v,extra.nome)]):'')
