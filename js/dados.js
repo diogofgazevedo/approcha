@@ -21,9 +21,19 @@ async function del(c,id){
  if(DB){try{await DB.collection(c).doc(id).delete()}catch(e){toast('Não foi possível apagar')}}else saveLocal();
  render();if(old)toast('Registo apagado','Anular',()=>put(c,old));
 }
+// Gravar muitos de uma vez. No site vai em lotes de 20 (um upsert por lote, com nova tentativa):
+// a ligação do telemóvel falha a meio com facilidade, e um lote perdido não pode levar o resto atrás.
 async function putMany(c,recs){
  for(const r of recs){S[c].set(r.id,r)}
- if(DB){for(const r of recs){try{await DB.collection(c).doc(r.id).set(r)}catch(e){toast('Falha ao importar ('+(e?.code||'erro')+')');break}}}else saveLocal();
+ if(DB?.importar){
+  for(let i=0;i<recs.length;i+=20){const lote=recs.slice(i,i+20).map(d=>({colecao:c,id:d.id,dados:d}));
+   for(let t=1;;t++){
+    try{await DB.importar(lote);break}
+    catch(e){if(t>=3){toast('Falha ao gravar ('+(e?.code||'erro')+') — ficaram '+i+' de '+recs.length);render();return}
+     await new Promise(r=>setTimeout(r,700*t))}}}
+ }
+ else if(DB){for(const r of recs){try{await DB.collection(c).doc(r.id).set(r)}catch(e){toast('Falha ao importar ('+(e?.code||'erro')+')');break}}}
+ else saveLocal();
  render();
 }
 

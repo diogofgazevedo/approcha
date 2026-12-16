@@ -1,6 +1,6 @@
 import {comentCard} from './comentarios.js';
 import {$,ADJ_FIN,ADU_FIN,ALVOS,BBCH,fenNorm,MOD,addD,esc,fdate,fn,insAdj,num,pad,sum,today,year} from './util.js';
-import {DB,S,all,cfg,flt,put,stationOf} from './dados.js';
+import {DB,S,all,cfg,flt,put,putMany,stationOf} from './dados.js';
 import {eqList,setCurMod} from './registos.js';
 import {aOfT,aReal} from './parcelas.js';
 import {PV,prevAnalysis} from './meteo.js';
@@ -186,6 +186,62 @@ function combo(sel){if(sel._cb)return cbSync(sel);
  i.addEventListener('blur',()=>{setTimeout(()=>{hide();const q=fold(i.value).trim();if(q&&it.length===1&&fold(it[0].text)!==fold(sel.selectedOptions[0]?.text||''))pick(it[0]);else{const t=i.value;i.value='';cbSync(sel);if(!t)i.value=sel.value?sel.selectedOptions[0].text:''}},120)});
  cbSync(sel)}
 const cbAll=root=>root.querySelectorAll('select[data-k=sa],select[data-k=prod],select[data-k=ini]').forEach(combo);
+// Completar os produtos dos tratamentos com o catálogo da DGAV: ao nome escrito junta-se a parte que
+// falta (a formulação ou a dose: "Score" → "SCORE 250 EC"), a substância ativa com o teor e, quem tem
+// uso autorizado em pereira, o APV (`sid`) — e aí a app passa a saber o intervalo de segurança e o
+// limite de aplicações. Nomes que são substâncias ou coisas genéricas ("cobre", "captana", "aderente")
+// não se ligam a produto nenhum: dariam um palpite a fingir que é uma identificação.
+const GENERICOS=new Set(['cobre','captana','abamectina','glifosato','pirimetanil','mancozebe',
+ 'iprodiona','diquato','ureia','enxofre','oleo parafinico','oleo de verao','fosetil de aluminio',
+ 'amonio','aderente','molhante','detergente','algas','micros','aminoacidos','boro','tdz','lixivia']);
+const cnm=s=>nrm(s).join(' ');
+// "Score" é o SCORE 250 EC — o mesmo produto com a formulação no nome. Mas o "Fox" não é o FOX PLUS
+// nem o "Montana" é o MONTANA SUPRA: esses são produtos diferentes, com outro APV. Por isso só se
+// completa o nome quando o que sobra é formulação ou dose.
+const FORMUL=/^(wg|wp|wdg|sc|ec|sl|se|ew|od|cs|df|dc|dp|gr|me|fl|flow|sg|zc|zw|f|g|l)$/;
+const soFormul=r=>{const w=r.split(' ').filter(Boolean);
+ return w.length>0&&w.every(t=>/^\d/.test(t)||FORMUL.test(t))};
+function catAchar(nome){
+ if(!CAT)return null;
+ const f=cnm(nome);if(!f||GENERICOS.has(f))return null;
+ const todos=CAT.idx&&CAT.idx.length?CAT.list.concat(CAT.idx):CAT.list;
+ const hits=todos.filter(c=>{const a=cnm(c.nome);
+  return a&&(a===f||(' '+f+' ').includes(' '+a+' ')||(a.startsWith(f+' ')&&soFormul(a.slice(f.length+1))))});
+ if(!hits.length)return null;
+ if(hits.length===1)return {c:hits[0],uni:true};
+ // vários produtos com este nome: fica só a substância, e só se for a mesma em todos
+ const ss=[...new Set(hits.map(c=>c.subst).filter(Boolean))];
+ return ss.length===1?{c:{subst:ss[0]},uni:false}:null;
+}
+// tratamentos com produtos que o catálogo de hoje identifica e que ainda estão por completar
+function porLigar(){
+ if(!CAT)return [];
+ const out=[];
+ for(const x of tratAll()){
+  let n=0;
+  const ps=(x.produtos||[]).map(p=>{
+   if(p.tp)return p;                              // adubo ou adjuvante: não é do catálogo
+   if(p.sid){                                     // já ligado pelo APV: o nome certo é o do catálogo
+    const c=CAT.by.get(p.sid)||CAT.idxBy?.get(p.sid);if(!c)return p;
+    const q={...p,nome:c.nome};
+    if(c.subst)q.subst=c.subst+(c.teor?' ('+c.teor+')':'');
+    if(q.nome===p.nome&&q.subst===p.subst)return p;
+    n++;return q}
+   const h=catAchar(p.nome);if(!h)return p;
+   const q={...p};
+   if(h.uni){const c=h.c;
+    q.nome=c.nome;
+    if(c.subst)q.subst=c.subst+(c.teor?' ('+c.teor+')':'');
+    if(CAT.by.get(c.id))q.sid=c.id;               // só quem tem uso em pereira é que liga pelo APV
+   }else{if(p.subst)return p;q.subst=h.c.subst}
+   if(q.nome===p.nome&&q.subst===p.subst&&q.sid===p.sid)return p;
+   n++;return q;
+  });
+  if(n)out.push({...x,produtos:ps,_n:n});
+ }
+ return out;
+}
+
 function pinfo(p){if(!p.nome)return '';
  if(p.tp){const l=libOf(p);return l?`<span class="note">${esc(l.cat||'')}${l.comp?' · '+esc(l.comp):''}${l.fab?' · '+esc(l.fab):''}${l.notas?' · '+esc(l.notas):''}</span>`:`<span class="note">Novo ${p.tp==='adj'?'adjuvante':'adubo'}: ao guardar fica na lista «Adubos e adjuvantes» para a próxima vez.</span>`}
  const c=catByName(p.nome,p.sid);
@@ -540,8 +596,13 @@ function vCat(){
  const q=CF.q.toLowerCase();
  let r=CAT.list.filter(c=>(!q||(c.nome+' '+c.subst+' '+c.apv+' '+(c.tit||'')).toLowerCase().includes(q))&&(!CF.f||c.func===CF.f)&&(!CF.bio||c.mpb)&&(!CF.i||c.usos.some(u=>u.i===CF.i)));
  const mine=new Set(all('produtos').map(p=>p.sid).filter(Boolean)),mineN=new Set(all('produtos').map(p=>String(p.nome).toLowerCase()));
+ const PL=porLigar(),nL=PL.reduce((n,x)=>n+x._n,0);
+ const ligaCard=nL?`<div class="card" style="margin-bottom:16px"><div class="row" style="justify-content:space-between;align-items:flex-start">
+  <div><h2 style="margin-bottom:4px">Identificar os produtos dos tratamentos</h2>
+   <p class="note" style="margin:0">O catálogo de hoje reconhece <b>${nL} ${nL===1?'linha de produto':'linhas de produto'}</b> em ${PL.length} ${PL.length===1?'tratamento':'tratamentos'} que ainda não estão identificadas. O nome fica completo como está no catálogo (o "Score" passa a "SCORE 250 EC"), com a substância ativa e o teor, e quem tem uso em pereira fica ligado ao número de autorização — a app passa a saber o intervalo de segurança e o limite de aplicações.</p></div>
+  <button class="btn p" id="cLig">Identificar</button></div></div>`:'';
  const lim=d=>d&&d<addD(today(),365);
- return head+`<div class="card" style="margin-bottom:16px"><div class="row">
+ return head+ligaCard+`<div class="card" style="margin-bottom:16px"><div class="row">
   <input id="cq" type="search" placeholder="Produto, substância ativa, n.º de autorização…" value="${esc(CF.q)}" style="flex:2 1 220px">
   <select id="ci" style="flex:1 1 200px"><option value="">Todos os inimigos</option>${Object.entries(ini).sort((a,b)=>a[0].localeCompare(b[0],'pt')).map(([k,n])=>`<option value="${esc(k)}" ${k===CF.i?'selected':''}>${esc(k)} (${n})</option>`).join('')}</select>
   <select id="cf" style="flex:1 1 160px"><option value="">Todas as funções</option>${fun.map(k=>`<option ${k===CF.f?'selected':''}>${esc(k)}</option>`).join('')}</select>
@@ -558,6 +619,11 @@ function afterCat(){
  const cq=$('#cq');if(cq)cq.oninput=()=>{CF.q=cq.value;CF.n=60;const p=cq.selectionStart;render();const n=$('#cq');n.focus();n.setSelectionRange(p,p)};
  $('#ci')&&($('#ci').onchange=e=>{CF.i=e.target.value;CF.n=60;render()});$('#cf')&&($('#cf').onchange=e=>{CF.f=e.target.value;CF.n=60;render()});
  $('#cb')&&($('#cb').onchange=e=>{CF.bio=e.target.checked;CF.n=60;render()});$('#cmore')&&($('#cmore').onclick=()=>{CF.n+=60;render()});
+ $('#cLig')&&($('#cLig').onclick=async()=>{
+  const bt=$('#cLig');bt.disabled=true;bt.textContent='A identificar…';
+  const L=porLigar(),n=L.reduce((k,x)=>k+x._n,0);
+  await putMany('tratamentos',L.map(({_n,...r})=>r));
+  toast(n+' linhas de produto identificadas em '+L.length+' tratamentos')});
  document.querySelectorAll('[data-catadd]').forEach(b=>b.onclick=async()=>{const c=CAT.by.get(b.dataset.catadd);if(!c)return;
   const alvo=CF.i?ALVOS.find(a=>alvoMatch(a,CF.i))||'':'';await put('produtos',libFromCat(c,alvo));toast(c.nome+' adicionado à sua lista de produtos')});
 }
