@@ -91,6 +91,11 @@ function vTrat(){
  const kp=[['Realizados na campanha '+ano,st.R.length],['Planeados',plan.length],['Custo em produtos',custo?fn(custo,0)+' €':'–'],['Parcelas em IS',ativos.length?ativos.length+' de '+pis.length:'Nenhuma']];
  const VP=voltas(cN),vmax=Math.max(0,...VP.values());
  const nParc=all('parcelas').length;
+ const SA=semAlvo(),nSA=SA.reduce((k,o)=>k+o.n,0),tSA=T.filter(x=>!x.alvo&&(x.produtos||[]).some(p=>!p.tp&&p.nome&&!p.ini)).length;
+ const alvoCard=SA.length?`<div class="card" style="margin-bottom:16px"><div class="row" style="justify-content:space-between;align-items:flex-start">
+  <div><h2 style="margin-bottom:4px">Completar o inimigo dos tratamentos</h2>
+   <p class="note" style="margin:0"><b>${nSA} ${nSA===1?'linha de produto':'linhas de produto'}</b> em ${tSA} ${tSA===1?'tratamento':'tratamentos'} ainda não dizem contra o que foram — o caderno de campo em Excel não tinha essa coluna. São ${SA.length} produtos diferentes: o que a DGAV autoriza já vem escolhido, o resto diz-se uma vez por produto.</p></div>
+  <button class="btn p" id="tAlvo">Completar</button></div></div>`:'';
  const voltasCard=VP.size?`<div class="card" style="margin-bottom:16px"><h2 style="margin-bottom:4px">Voltas por parcela · ${ano}</h2>
   <p class="note" style="margin:0 0 10px">Quantas vezes se passou em cada pomar nesta campanha. Um tratamento que não apanhe tudo conta só nas parcelas tratadas.</p>
   <div class="scroll"><table><thead><tr><th>Parcela</th><th class="n">Voltas</th><th class="n">Área</th><th></th></tr></thead><tbody>
@@ -101,7 +106,7 @@ function vTrat(){
  return `<div class="top"><div><h1>Tratamentos</h1><p>Caderno de campo fitossanitário: misturas, calda, intervalos de segurança e limites de aplicação</p></div>
  </div>
  <button class="btn p bignew" data-new="tratamentos">+ Novo tratamento</button>
- ${voltasCard}
+ ${alvoCard}${voltasCard}
  <div class="row" style="margin-bottom:16px"><a class="btn sm" href="#produtos">Fitofármacos (${all('produtos').length})</a><a class="btn sm" href="#insumos">Adubos e adjuvantes (${all('insumos').length})</a><button class="btn sm" id="bCad">Caderno para imprimir</button><button class="btn sm" id="bCsv">Exportar CSV</button></div>
  <div class="card" style="margin-bottom:16px">
   <h2 style="margin-bottom:4px">Tratamentos da campanha ${tfCamp()!=null?campLbl(tfCamp()):'(todas)'}</h2><p class="note" style="margin:0 0 10px">Numerados por parcela: o n.º é a volta que esse pomar levou na campanha${tf.parcela?' em '+esc(pname(tf.parcela)):', e aparece como intervalo quando os pomares não vão a par — escolha uma parcela para ver a numeração dela'}${tfCamp()!=null?' (campanha de '+fdate(campStart(tfCamp()))+' até à colheita de '+(tfCamp()+1)+')':''}. A data da colheita vem de Produções; sem registo conta a partir de 1 de setembro.</p>
@@ -240,6 +245,133 @@ function porLigar(){
   if(n)out.push({...x,produtos:ps,_n:n});
  }
  return out;
+}
+
+// ── Completar o inimigo dos tratamentos ────────────────────────────────────────
+// Os 455 tratamentos do caderno de campo vieram sem o inimigo (os Excel não tinham
+// essa coluna). O que se sabe de cada produto vem da DGAV; o que a DGAV de hoje já
+// não conhece (produtos retirados do mercado, reguladores, adjuvantes) é o utilizador
+// que diz, uma vez por nome, no cartão «Completar o inimigo».
+// Épocas típicas no pomar, só para desempatar quando o produto tem mais do que um uso
+// autorizado (mês de início e de fim; o cancro atravessa o ano).
+const ALVO_EP={'Pedrado (Venturia pirina)':[2,6],'Estenfiliose (Stemphylium vesicarium)':[5,9],
+ 'Fogo bacteriano (Erwinia amylovora)':[3,7],'Psila (Cacopsylla pyri)':[1,9],
+ 'Bichado (Cydia pomonella)':[5,8],'Aranhiço vermelho':[6,9],'Afídeos':[3,6],
+ 'Cochonilha de S. José':[2,4],'Zeuzera':[6,8],'Hoplocampa':[3,5],
+ 'Mosca do Mediterrâneo':[7,9],'Lepidópteros desfolhadores':[4,8],'Cancro / Nectria':[10,3],
+ 'Monda química':[3,5],'Regulador de crescimento':[3,7],'Herbicida':[1,12]};
+const alvoDe=(ini,func)=>ALVOS.find(a=>a!=='Outro'&&alvoMatch(a,ini,func))||'';
+const naEpoca=(ini,mes,func)=>{const ep=ALVO_EP[alvoDe(ini,func)];if(!ep)return true;
+ const[a,b]=ep;return a<=b?mes>=a&&mes<=b:mes>=a||mes<=b};
+// substância ativa → produtos com uso autorizado em pereira
+let SUBI=null,SUBIn=0;
+function subIdx(){if(SUBI&&SUBIn===(CAT?.list.length||0))return SUBI;const m=new Map();
+ for(const c of (CAT?.list||[]))for(const s of String(c.subst||'').split(/\s*\+\s*/)){const k=cnm(s);
+  if(!k)continue;if(!m.has(k))m.set(k,[]);m.get(k).push(c)}
+ SUBI=m;SUBIn=CAT?.list.length||0;return m}
+// os inimigos que a DGAV autoriza para este produto: pelo próprio produto, pela substância do
+// índice nacional (produtos já retirados) ou porque o nome escrito é o de uma substância
+function usosPara(nome,sid){
+ if(!CAT)return {u:[],via:'',c:null};
+ const c=(sid&&CAT.by.get(sid))||CAT.byName.get(String(nome||'').toLowerCase())||null;
+ if(c)return {u:[...new Set(c.usos.map(x=>x.i))],via:'uso autorizado em pereira',c};
+ const h=catAchar(nome);
+ if(h?.uni&&CAT.by.get(h.c.id)){const k=CAT.by.get(h.c.id);return {u:[...new Set(k.usos.map(x=>x.i))],via:'uso autorizado em pereira',c:k}}
+ const SI=subIdx();
+ const subs=h?.c?.subst?[h.c.subst]:[];
+ for(const s of subs){const ps=[].concat(...String(s).split(/\s*\+\s*/).map(t=>SI.get(cnm(t))||[]));
+  const u=[...new Set([].concat(...ps.map(c=>c.usos.map(x=>x.i))))];
+  if(u.length)return {u,via:'pela substância '+s,c:null}}
+ const ps=SI.get(cnm(nome))||[];
+ if(ps.length)return {u:[...new Set([].concat(...ps.map(c=>c.usos.map(x=>x.i))))],via:'é o nome de uma substância ativa',c:null};
+ return {u:[],via:'',c:null}}
+// os nomes de fitofármaco que aparecem nos tratamentos sem inimigo
+function semAlvo(){
+ const m=new Map();
+ for(const x of tratAll())for(const p of (x.produtos||[])){
+  if(p.tp||!p.nome||p.ini)continue;
+  const k=fold(p.nome);let o=m.get(k);
+  if(!o)m.set(k,o={nome:p.nome,sid:p.sid||'',n:0,anos:new Set(),meses:new Set()});
+  o.n++;if(!o.sid&&p.sid)o.sid=p.sid;
+  if(x.data){o.anos.add(+x.data.slice(0,4));o.meses.add(+x.data.slice(5,7))}}
+ return [...m.values()].map(o=>{const r=usosPara(o.nome,o.sid);
+  return {...o,cands:r.u,via:r.via,func:r.c?.func||''}}).sort((a,b)=>b.n-a.n)}
+const ordA=a=>{const i=ALVOS.indexOf(a);return i<0?99:i};
+// escolha para uma linha: o que o utilizador marcou para este nome ('__ep' = pela altura do ano).
+// Com mais do que um candidato na época, fica o que estiver mais perto do meio da sua época.
+function iniPara(esc_,o,data){
+ if(!esc_)return '';
+ if(esc_!=='__ep')return esc_;
+ const mes=+String(data||'').slice(5,7)||0;if(!mes)return '';
+ const bons=o.cands.filter(i=>naEpoca(i,mes,o.func));
+ if(bons.length<2)return bons[0]||'';
+ const dist=i=>{const ep=ALVO_EP[alvoDe(i,o.func)];if(!ep)return 6;
+  const[a,b]=ep,c=a+((b-a+12)%12)/2;let x=Math.abs(mes-c);if(x>6)x=12-x;return x};
+ return bons.slice().sort((x,y)=>dist(x)-dist(y)||ordA(alvoDe(x,o.func))-ordA(alvoDe(y,o.func)))[0]}
+// o inimigo do tratamento: o que mais produtos tratam; empate, pela ordem de ALVOS
+function alvoDoTrat(ps){
+ const c={};for(const p of ps){if(p.tp||!p.ini)continue;const a=alvoDe(p.ini)||p.ini;c[a]=(c[a]||0)+1}
+ const E=Object.entries(c);if(!E.length)return '';
+ E.sort((a,b)=>b[1]-a[1]||ordA(a[0])-ordA(b[0]));
+ return E[0][0]}
+function openAlvos(){
+ const L=semAlvo();
+ const ESC={};L.forEach(o=>{ESC[fold(o.nome)]=o.cands.length===1?o.cands[0]:o.cands.length>1?'__ep':''});
+ const anosT=o=>{const a=[...o.anos].sort((x,y)=>x-y);return a.length?a[0]+(a.length>1?'–'+a[a.length-1]:''):''};
+ const MESES=['','jan','fev','mar','abr','mai','jun','jul','ago','set','out','nov','dez'];
+ const mesesT=o=>{const m=[...o.meses].sort((x,y)=>x-y);return m.length?MESES[m[0]]+(m.length>1?'–'+MESES[m[m.length-1]]:''):''};
+ const opts=o=>{const k=ESC[fold(o.nome)]||'';
+  const fora=ALVOS.filter(a=>a!=='Outro'&&!o.cands.some(i=>alvoMatch(a,i,o.func)));
+  return `<option value="">— deixar em branco —</option>`
+   +(o.cands.length>1?`<option value="__ep" ${k==='__ep'?'selected':''}>Conforme a altura do ano</option>`:'')
+   +(o.cands.length?`<optgroup label="Autorizados pela DGAV">${o.cands.map(i=>`<option value="${esc(i)}" ${k===i?'selected':''}>${esc(i)}</option>`).join('')}</optgroup>`:'')
+   +`<optgroup label="${o.cands.length?'Outros':'Inimigos e finalidades'}">${fora.concat(['Adjuvante','Nutrição foliar']).map(a=>`<option value="${esc(a)}" ${k===a?'selected':''}>${esc(a)}</option>`).join('')}</optgroup>`};
+ // quantas linhas de cada produto é que a escolha de agora preenche
+ const porProd=()=>{const c={};
+  for(const x of tratAll())for(const p of (x.produtos||[])){if(p.tp||!p.nome||p.ini)continue;
+   const k=fold(p.nome),o=L.find(o=>fold(o.nome)===k);if(!o)continue;
+   if(iniPara(ESC[k],o,x.data))c[k]=(c[k]||0)+1}
+  return c};
+ const conta=()=>{let lin=0,tr=0;
+  for(const x of tratAll()){let n=0;
+   for(const p of (x.produtos||[])){if(p.tp||!p.nome||p.ini)continue;
+    const o=L.find(o=>fold(o.nome)===fold(p.nome));if(!o)continue;
+    if(iniPara(ESC[fold(o.nome)],o,x.data))n++}
+   if(n){lin+=n;tr++}}
+  return {lin,tr}};
+ const pinta=()=>{const c=conta(),pp=porProd();
+  document.querySelectorAll('[data-anq]').forEach(el=>{const k=el.dataset.anq,n=pp[k]||0,o=L.find(o=>fold(o.nome)===k);
+   el.innerHTML=n===o.n?'':n?`escreve em ${n} de ${o.n}`:'<span class="tag t1">por decidir</span>'});
+  $('#taN').innerHTML=c.lin?`Vai escrever o inimigo em <b>${c.lin}</b> linhas de ${c.tr} tratamentos.`:'Nada marcado: escolha o inimigo de pelo menos um produto.';
+  $('#taB').disabled=!c.lin};
+ $('#frm').innerHTML=`<div class="row" style="justify-content:space-between"><h2>Completar o inimigo</h2><button type="button" class="btn sm" id="fx">Fechar</button></div>
+ <p class="note">Os tratamentos do caderno de campo vieram sem o inimigo. O que a DGAV autoriza já vem escolhido; o resto — produtos que saíram do mercado, reguladores, adjuvantes — diga-o aqui uma vez por produto e fica escrito em todas as aplicações dele. O que deixar em branco fica como está, e nada do que já estiver preenchido se altera.</p>
+ <div class="scroll"><table class="stack"><thead><tr><th>Produto</th><th class="n">Linhas</th><th>Quando</th><th>Contra</th></tr></thead><tbody>
+ ${L.map(o=>`<tr><td><b>${esc(o.nome)}</b>${o.via?`<br><span class="note" style="margin:0">${esc(o.via)}</span>`:''}</td>
+  <td class="n">${o.n}</td><td class="nw">${anosT(o)}<br><span class="note" style="margin:0">${esc(mesesT(o))}</span></td>
+  <td><select data-an="${esc(fold(o.nome))}" style="min-width:230px">${opts(o)}</select><div class="note" data-anq="${esc(fold(o.nome))}" style="margin:2px 0 0"></div></td></tr>`).join('')}
+ </tbody></table></div>
+ <p class="note" id="taN" style="margin-top:10px"></p>
+ <div class="row qbt"><button type="button" class="btn p" id="taB">Escrever nos tratamentos</button><button type="button" class="btn" id="fc">Fechar</button></div>`;
+ const close=()=>{$('#dlg').close();render()};
+ $('#fx').onclick=close;$('#fc').onclick=close;$('#frm').onsubmit=e=>e.preventDefault();
+ document.querySelectorAll('[data-an]').forEach(s=>s.onchange=()=>{ESC[s.dataset.an]=s.value;pinta()});
+ $('#taB').onclick=async()=>{
+  const bt=$('#taB');bt.disabled=true;bt.textContent='A escrever…';
+  const docs=[];let lin=0;
+  for(const x of tratAll()){let mud=false;
+   const ps=(x.produtos||[]).map(p=>{
+    if(p.tp||!p.nome||p.ini)return p;
+    const o=L.find(o=>fold(o.nome)===fold(p.nome));if(!o)return p;
+    const i=iniPara(ESC[fold(o.nome)],o,x.data);if(!i)return p;
+    mud=true;lin++;return {...p,ini:i}});
+   const d={...x,produtos:ps};
+   if(!x.alvo){const a=alvoDoTrat(ps);if(a){d.alvo=a;mud=true}}
+   if(mud)docs.push(d)}
+  await putMany('tratamentos',docs);
+  close();toast(lin+' linhas completadas em '+docs.length+' tratamentos')};
+ pinta();
+ $('#dlg').showModal();
 }
 
 // O que já foi usado no pomar: nome como foi escrito, quantas vezes, a última data e a dose mais
@@ -600,6 +732,7 @@ function afterTrat(){
  $('#fcamp')&&($('#fcamp').onchange=e=>{tf.camp=e.target.value;render()});
  $('#bCsv').onclick=()=>saveFile('tratamentos-'+today()+'.csv','﻿'+csvTrat(),'text/csv');
  $('#bCad').onclick=()=>saveFile('caderno-tratamentos-'+(tfCamp()!=null?campLbl(tfCamp()).replace('/','-'):today())+'.html',cadernoHtml(),'text/html');
+ $('#tAlvo')&&($('#tAlvo').onclick=openAlvos);
 }
 
 /* ---------- Catálogo DGAV (SIFITO) ---------- */
