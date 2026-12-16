@@ -149,6 +149,7 @@ async function openHist(){
  $('#frm').innerHTML=`<div class="row" style="justify-content:space-between"><h2>Importar histórico do caderno</h2><button type="button" class="btn sm" id="fx">Fechar</button></div>
  <p class="note">Os cadernos de campo de 2016 a 2026, lidos dos ficheiros Excel. Nada é gravado sem carregar em Importar, e o que já estiver na app não se repete.</p>
  <table><tbody>
+ ${linha('No ficheiro do caderno',H.tratamentos.length+' tratamentos · '+(H.gerado||'')) }
  ${linha('Tratamentos a criar','<b>'+P.novos.length+'</b>')}
  ${P.sobram.length?linha('A apagar (de uma importação anterior)',P.sobram.length):''}
  ${ds.length?linha('Período',fdate(ds[0])+' a '+fdate(ds[ds.length-1])):''}
@@ -157,6 +158,7 @@ async function openHist(){
  ${linha('Produtos que já não constam da DGAV',P.hist.length)}
  ${linha('Adubos e adjuvantes a criar',P.adu.length)}
  ${P.repet.length?linha('Já existiam na app (saltados)',P.repet.length):''}
+ ${linha('Medições de calibre a criar',P.cal.length)}
  </tbody></table>
  ${P.hist.length?`<p class="note" style="margin-top:8px">Sem ficha na DGAV de hoje, ficam com o nome como foi escrito: ${esc(P.hist.slice(0,14).join(', '))}${P.hist.length>14?'…':''}</p>`:''}
  ${P.semP.size?`<p class="note" style="color:var(--warn)">Parcelas que não encontrei na app: ${esc([...P.semP.keys()].join(', '))}. Esses tratamentos ficam de fora.</p>`:''}
@@ -165,7 +167,7 @@ async function openHist(){
  ${P.antes.t?`<p class="note" style="margin-top:10px">A app não vê o que se perdeu pelo caminho: se um documento ficou por gravar no servidor, ela continua a mostrá-lo aqui. <b>Gravar outra vez</b> volta a enviar os ${P.antes.t} tratamentos${P.antes.c?' e '+P.antes.c+' calibres':''} do caderno — grava por cima dos mesmos, não duplica nada.</p>`:''}
  <div class="row qbt" style="margin-top:12px"><button type="button" class="btn" id="fc">Cancelar</button>
  ${P.antes.t?`<button type="button" class="btn" id="fr">Gravar outra vez</button>`:''}
- <button type="button" class="btn p" id="fs"${P.novos.length||P.sobram.length?'':' disabled'}>Importar</button></div>`;
+ <button type="button" class="btn p" id="fs"${P.novos.length||P.sobram.length||P.cal.length||P.adu.length?'':' disabled'}>Importar</button></div>`;
  const close=()=>$('#dlg').close();
  $('#fx').onclick=close;$('#fc').onclick=close;
  $('#fs').onclick=async()=>{
