@@ -105,6 +105,7 @@ window.treatAlerts=treatAlerts;treatAlerts.P=P;treatAlerts.render=()=>render();
 function vDef(){
  const c=cfg(),ests=all('estacoes');
  const counts=COLS.filter(x=>x!=='config').map(x=>[x,S[x].size]);
+ const y0=+new Date().toISOString().slice(0,4);
  return `<div class="top"><div><h1>Definições</h1><p>Exploração, modelos e dados</p></div></div>
  <form id="cfgF" class="card"><h2>Exploração e campanha</h2>
  <div class="fg">
@@ -112,6 +113,12 @@ function vDef(){
   <label for="c_est">Estação ativa nos modelos<select id="c_est" name="estacao">${ests.map(e=>`<option value="${esc(e.id)}" ${e.id===(c.estacao||ests[0]?.id)?'selected':''}>${esc(e.nome)}</option>`).join('')||'<option value="">— sem estações —</option>'}</select></label>
   <label for="c_fru">Início dos frutos / vingamento (dia-mês)<input id="c_fru" name="frutoIni" placeholder="15-04" value="${esc(c.frutoIni||'15-04')}"></label>
   ${FEN.map(([k,t,d])=>`<label for="c_f_${k}">${t} (dia-mês)<input id="c_f_${k}" name="fen_${k}" placeholder="${d}" value="${esc(c['fen_'+k]||d)}"></label>`).join('')}
+  </div><h2 style="margin-top:18px">Fenologia observada</h2>
+  <p class="note">As datas de cima são médias da região. Quando puser aqui as datas <b>deste pomar</b>, os modelos passam a usá-las nesse ano — e a duração da floração é o que mais pesa no fogo bacteriano.</p>
+  <div class="fg">
+  ${[y0,y0-1,y0-2].map(y=>FEN.map(([k,t])=>`<label for="c_fo_${k}_${y}">${t} ${y}<input id="c_fo_${k}_${y}" type="date" name="fen_${k}_${y}" value="${esc(c['fen_'+k+'_'+y]||'')}"></label>`).join('')).join('')}
+  </div><h2 style="margin-top:18px">Outros modelos</h2>
+  <div class="fg">
   <label for="c_bio">Biofix do bichado (1.ª captura contínua)<input id="c_bio" type="date" name="biofix" value="${esc(c.biofix||'')}"></label>
   <label for="c_fri">Início da contagem de frio (dia-mês)<input id="c_fri" name="frioIni" placeholder="15-10" value="${esc(c.frioIni||'15-10')}"></label>
   ${CHILL.map(m=>`<label for="c_n_${m.k}">Necessidade · ${m.t} (${m.u})<input id="c_n_${m.k}" type="number" step="any" name="nec_${m.k}" value="${esc(c['nec_'+m.k]||'')}" placeholder="${m.def} (referência)"></label>`).join('')}

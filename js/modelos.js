@@ -169,6 +169,7 @@ function vModelos(){
  <div class="grid c2e sec">
   <div class="card"><h2>Estenfiliose — índice diário</h2><p class="note">Estrutura do BSPcast: risco diário R de 0 a 1 (humectação contínua × favorabilidade térmica, ótimo ${fn(P.stemph.wopt,0)} h a ${fn(P.stemph.topt,1)} °C, mínimo ${P.stemph.wmin} h); a linha é o risco acumulado CR de ${P.stemph.acum} dias. ${M.stemLim?.local?`Atenção a partir de <b>${fn(M.stemLim.a,2)}</b> e risco elevado a partir de <b>${fn(M.stemLim.g,2)}</b>: são os percentis 75 e 90 deste pomar (${M.stemLim.n} dias), porque sem sensor de molhagem foliar a app conta como molhadas as horas com humidade ≥ 90 % e o limiar 0,4 do BSPcast seria ultrapassado quase sempre. <b>Um sensor de molhagem foliar na estação permitiria usar o limiar do modelo.</b>`:`Trata-se a partir de ${fn(P.stemph.alerta,1)}, o limiar do BSPcast.`} Um período de humectação só se corta com ${P.stemph.corte} h seguidas secas e humidade abaixo de ${P.stemph.hrSeca} %. Os coeficientes exatos da equação de Montesinos et al. (1995) ainda não estão aplicados.</p><div class="chart" style="height:220px"><canvas id="chSte"></canvas></div><div class="legend"><span><i style="background:#a8c824"></i>Índice diário</span><span><i style="background:var(--alert);height:3px;border-radius:2px"></i>Soma de ${P.stemph.acum} dias</span><span style="color:var(--amber)"><i class="tr"></i><span style="color:var(--mute)">Alerta (${String(P.stemph.alerta).replace('.',',')})</span></span></div></div>
   <div class="card"><h2>Fogo bacteriano — Maryblyt</h2><p class="note">Corre <b>todo o ano</b>, porque em Portugal a bactéria mantém-se ativa nos ramos e os cancros são a principal fonte de inóculo (INIAV, 2024). Hoje está na fase <b>${FASET[faseFogo(today())]}</b>. Com <b>flor aberta</b> junta três condições: <b>EIP ≥ 100</b> (${P.fogo.eip} graus-hora acima de ${P.fogo.base} °C em ${P.fogo.dias} dias), <b>molhagem</b> (chuva ≥ ${fn(P.fogo.chuva,2)} mm, orvalho ou ≥ ${fn(P.fogo.chuvaV,1)} mm na véspera) e <b>temperatura média ≥ ${fn(P.fogo.tmed,1)} °C</b>. Depois da floração não há flores, por isso é precisa uma ferida: as condições favoráveis só informam, e o alerta vem do acidente — granizo ou rajadas acima de ${P.fogo.vento} km/h (nas estações sem rajada, ${P.fogo.ventoObs} km/h de média horária), ou os trabalhos que deixam feridas que registar no caderno de campo (poda, monda, enxertia, colheita), com ${P.fogo.traumaJan} dias de vigilância a seguir. No repouso não há infeções novas, mas os cancros evoluem e é a altura das podas sanitárias — aí quem dá o sinal é o <b>Fire4CAST</b> (INIAV/COTHN, 2024), um modelo português feito para este período: ${F4C.length} regras com as variáveis dos últimos 4 dias, atenção a partir de ${P.f4c.a} regras positivas.</p><div class="chart" style="height:220px"><canvas id="chFog"></canvas></div><div class="legend"><span><i style="background:var(--ok)"></i>0–1 condições</span><span><i style="background:var(--amber)"></i>2 condições</span><span><i style="background:var(--alert)"></i>3 condições (infeção, ou ferida fresca depois da floração)</span><span><i class="tr"></i>EIP 100: inóculo suficiente</span></div></div>
+  ${florCard(est)}
   <div class="card"><h2>Fogo bacteriano no inverno — Fire4CAST</h2><p class="note">Modelo português do INIAV, do BioISI e do COTHN (McGuire et al., 2024), treinado em dois pomares de 'Rocha' em Alcobaça com a deteção da bactéria por qPCR e citometria de fluxo. Foi feito para o período que o Maryblyt não cobre: o estado fenológico nem sequer entrou no modelo, e as populações vivas de <i>Erwinia</i> aparecem logo em fevereiro, com o máximo em abril. Nos mesmos pomares acertou melhor do que os modelos clássicos — precisão 0,70 contra 0,40 do Cougarblight e 0,43 do BIS98. São ${F4C.length} regras, cada uma um par de variáveis somadas nos últimos 4 dias. Os autores dão alarme com <b>1</b> regra positiva, mas aqui isso aconteceria em 97 % dos dias, por este sítio ser mais húmido do que Alcobaça, por isso a app conta <b>quantas regras</b> estão positivas e avisa a partir de ${P.f4c.a} (o percentil 90 deste pomar).</p><div class="chart" style="height:200px"><canvas id="chF4c"></canvas></div><div class="legend"><span><i style="background:var(--ok)"></i>abaixo de ${P.f4c.a} regras</span><span><i style="background:var(--amber)"></i>${P.f4c.a} regras ou mais</span><span><i class="tr"></i>limiar deste pomar</span></div></div>
  </div>
  <div class="grid c2e sec">
@@ -266,7 +267,7 @@ function mbDay(get,d,ctx){const o=get(d),f=P.fogo;if(!o)return null;let dh=0;for
  const v=get(addD(d,-1)),eip=dh/f.eip*100,H=eip>=100,W=(o.chuva||0)>=f.chuva||(o.molh||0)>=f.molha||(v?.chuva||0)>=f.chuvaV,T=o.tmed!=null&&o.tmed>=f.tmed,n=H+W+T;
  const fase=faseFogo(d),tr=ctx?.trauma?.[d]||false,trJan=ctx?.traumaJan?.[d]||false,quente=(ctx?.dhPV?.[d]??f.traumaDH)>=f.traumaDH;
  const fav=H&&W&&T&&quente;// condições favoráveis à multiplicação da bactéria fora da floração
- const f4=ctx?.f4c?.[d]||null;
+ const f4=ctx?.f4c?.[d]||null,flor=fase==='flor'?ctx?.flor||null:null;
  let lv;
  if(fase==='flor')lv=n>=3?2:n>=2?1:0;              // Maryblyt: as 3 condições com flor aberta = infeção
  // Sem flor o Maryblyt não prevê infeções novas por si: é preciso uma ferida (trauma blight).
@@ -276,7 +277,7 @@ function mbDay(get,d,ctx){const o=get(d),f=P.fogo;if(!o)return null;let dh=0;for
  // Fire4CAST, feito para este período. Fica em atenção, nunca em risco alto: não há tratamento a
  // fazer, há vigilância e poda sanitária.
  else lv=f4&&f4.n>=P.f4c.a?1:0;
- return{d,eip,dh,H,W,T,n,tmed:o.tmed,fase,trauma:tr,traumaJan:trJan,fav,f4,lv}}
+ return{d,eip,dh,H,W,T,n,tmed:o.tmed,fase,trauma:tr,traumaJan:trJan,fav,f4,flor,lv}}
 const mbTxt=z=>{if(!z)return 'Sem dados.';const f=P.fogo;
  const cond=`EIP ${fn(z.eip,0)} ${z.H?'✓':'(< 100)'} · molhagem ${z.W?'✓':'não'} · T média ${fn(z.tmed,1)} °C ${z.T?'✓':'(< '+fn(f.tmed,1)+')'}`;
  const sint=z.lv===2?` · procure sintomas de ${fdate(addD(z.d,4)).slice(0,5)} a ${fdate(addD(z.d,10)).slice(0,5)} (incubação de 4 a 10 dias; o Maryblyt conta ${f.ddSint} graus-dia acima de ${fn(f.ddBase,1)} °C)`:'';
@@ -288,7 +289,11 @@ const mbTxt=z=>{if(!z)return 'Sem dados.';const f=P.fogo;
   if(z.lv===1)return `Há feridas abertas (acidente ou trabalhos nos últimos ${f.traumaJan} dias) e as condições mantêm-se favoráveis: vigie os rebentos feridos${sint}. · ${cond}${f4}`;
   if(z.fav)return `Condições favoráveis à bactéria, mas sem flor só há infeção através de feridas (granizo, vento forte, insetos ou cortes). Não pode, não corte nem desponte com tempo húmido. · ${cond}${f4}`;
   return `Condições pouco favoráveis nos rebentos. · ${cond}${f4}`}
- return `${z.lv===2?'Infeção prevista: as condições do Maryblyt juntam-se com flor aberta':z.lv===1?'Faltam condições do Maryblyt':'Condições pouco favoráveis'} · ${cond}${sint}${f4}`};
+ let fl='';
+ if(z.flor){const a=z.flor.inf.filter(d=>d<=z.d).length,n=Math.round((Date.parse(z.d)-Date.parse(z.flor.ini))/864e5)+1;
+  if(a)fl=` · ${a} ${a===1?'dia de infeção já nesta floração':'dias de infeção já nesta floração'}`;
+  if(n>=21)fl+=` · a floração já vai em ${n} dias: quanto mais se arrasta, mais dias de infeção apanha, e as últimas flores são as piores, porque têm o inóculo das primeiras ao lado`;}
+ return `${z.lv===2?'Infeção prevista: as condições do Maryblyt juntam-se com flor aberta':z.lv===1?'Faltam condições do Maryblyt':'Condições pouco favoráveis'} · ${cond}${sint}${fl}${f4}`};
 // janela para cortes (poda sanitária): 3 dias seguidos sem chuva e sem chuva prevista nos 2 dias seguintes (guia DGAV/COTHN/ANP/INIAV, 2025)
 function janelaCorte(est){const p=PV(),t0=today(),ch={},seco=d=>ch[d]!=null&&ch[d].mm<0.5&&(ch[d].pp==null||ch[d].pp<40);
  if(est)for(const d of days(est.id,addD(t0,-4),t0))ch[d.data]={mm:d.chuva||0};
@@ -299,7 +304,37 @@ P.ped.seco=8;// pedrado: um período húmido acaba ao fim de 8 h secas seguidas 
 // Estados fenológicos que ligam cada doença (dia-mês, ajustáveis em Definições)
 // por defeito: médias do INIAV na Quinta Nova (Alcobaça), 1995–2018: início da floração ≈ 30/03, plena floração ≈ 10/04; colheita ≈ 133 dias depois da plena floração
 const FEN=[['pv','Ponta verde (abrolhamento)','05-03'],['fi','Início da floração','30-03'],['pf','Plena floração','10-04'],['ff','Fim da floração','25-04'],['col','Colheita','20-08']];
-function fen(k,y){const def=FEN.find(f=>f[0]===k)[2],v=String(cfg()['fen_'+k]||def).split('-').map(Number);return y+'-'+pad(v[1]||+def.slice(3))+'-'+pad(v[0]||+def.slice(0,2))}
+// As datas observadas do ano (fen_<estado>_<ano>, guardadas em Definições) mandam sobre as médias.
+// A duração da floração é o que mais pesa no fogo bacteriano: ver florAno().
+function fen(k,y){const def=FEN.find(f=>f[0]===k)[2],c=cfg(),pa=c['fen_'+k+'_'+y];
+ if(pa&&/^\d{4}-\d{2}-\d{2}$/.test(pa))return pa;
+ const v=String(pa||c['fen_'+k]||def).split('-').map(Number);return y+'-'+pad(v[1]||+def.slice(3))+'-'+pad(v[0]||+def.slice(0,2))}
+const fenObs=(k,y)=>/^\d{4}-\d{2}-\d{2}$/.test(cfg()['fen_'+k+'_'+y]||'');
+// Dias de infeção do Maryblyt que calharam DENTRO da floração, ano a ano.
+// É isto que explica a diferença entre anos: em 2025 a floração durou mais de um mês e apanhou os
+// dias de infeção todos, incluindo um já no fim, quando as primeiras flores infetadas servem de
+// inóculo às últimas; em 2026 durou cerca de uma semana e deixou de fora a maior parte deles.
+// Ahn & Yun (2021), citados no Fire4CAST, descrevem o mesmo: floradas longas ou desencontradas
+// aumentam muito o risco, e a primeira variedade a abrir é fonte de inóculo para as outras.
+function florCard(est){
+ const y0=+today().slice(0,4),anos=[];
+ for(let y=y0;y>=y0-5;y--){const f=florAno(est,String(y));if(f)anos.push(f)}
+ if(!anos.length)return '';
+ const semObs=anos.filter(f=>!f.obs).length;
+ const lin=f=>`<tr><td><b>${f.y}</b></td><td>${fdate(f.ini)} a ${fdate(f.fim)}${f.obs?'':' <span class="note" style="margin:0">(média)</span>'}</td><td>${f.dias} dias</td><td><b>${f.inf.length}</b></td><td>${f.dois.length}</td><td class="note" style="margin:0">${f.inf.map(d=>fdate(d).slice(0,5)).join(', ')||'—'}</td></tr>`;
+ return `<div class="card"><h2>Floração e fogo bacteriano, ano a ano</h2>
+  <p class="note">O que decide o ano não é só o tempo: é <b>quantos dias de infeção calham com as flores abertas</b>. Uma floração que se arrasta apanha muito mais, e as últimas flores são as piores, porque já têm o inóculo das primeiras ao lado. ${semObs?'<b>As datas em falta estão pela média da região</b> — ponha as suas em Definições, que esta conta passa a ser a do seu pomar.':''}</p>
+  <div class="scroll"><table class="stack"><thead><tr><th>Ano</th><th>Floração</th><th>Duração</th><th>Dias de infeção</th><th>Quase (2 de 3)</th><th>Quando</th></tr></thead><tbody>${anos.map(lin).join('')}</tbody></table></div></div>`;
+}
+function florAno(est,y){
+ const ini=fen('fi',y),fim=fen('ff',y),t0=today();
+ if(!est||ini>t0)return null;
+ const mp=new Map(days(est.id,addD(ini,-5),fim).map(d=>[d.data,d]));
+ if(!mp.size)return null;
+ const g=x=>mp.get(x),inf=[],dois=[];
+ for(let d=ini;d<=fim&&d<=t0;d=addD(d,1)){const z=mbDay(g,d);if(!z)continue;if(z.n>=3)inf.push(d);else if(z.n>=2)dois.push(d)}
+ return{y,ini,fim,obs:fenObs('fi',y)&&fenObs('ff',y),
+  dias:Math.round((Date.parse(fim)-Date.parse(ini))/864e5)+1,inf,dois,fim2:fim>t0?t0:fim}}
 const EPOCA={ped:['da ponta verde à colheita',d=>{const y=d.slice(0,4);return d>=fen('pv',y)&&d<=fen('col',y)}],
  stem:['da floração à colheita',d=>{const y=d.slice(0,4);return d>=fen('fi',y)&&d<=fen('col',y)}],// GO ProtecEstenfilio: há infeção nas flores e nos frutos pequenos
  fogo:['todo o ano: flores, depois rebentos e feridas, e os cancros no repouso',()=>true]};
@@ -356,6 +391,7 @@ function fogoCtx(est,ds,get){const trauma={},traumaJan={},dhPV={},f4c={},pv=PV()
  const fer=new Set();try{for(const t of all('trabalhos'))if(t.data&&t.estado!=='Planeado'&&FERIDA.includes(t.tipo))fer.add(t.data)}catch(e){}
  // janela de vigilância depois do acidente ou do corte: as feridas ficam abertas alguns dias
  const ab=d=>(trauma[d]===undefined?traumaDia(get(d),m[d]):trauma[d])||fer.has(d);
+ const flor=florAno(est,ds[ds.length-1].slice(0,4));
  // o dia de hoje costuma estar incompleto: nesse caso vale o último dia fechado (o índice é de 4 dias)
  {let u=null;for(const d of ds){const z=f4cDia(get,d);if(z)u=z;f4c[d]=z||u}}
  for(const d of ds){traumaJan[d]=fer.has(d);
@@ -364,7 +400,7 @@ function fogoCtx(est,ds,get){const trauma={},traumaJan={},dhPV={},f4c={},pv=PV()
   if(fim>=ini){let a=0;for(const x of days(est.id,ini,fim)){a+=dhDay(x);dhPV[x.data]=a}
    let u=0;for(const d of ds){if(dhPV[d]!=null)u=dhPV[d];else dhPV[d]=u}}
  }catch(e){console.warn('fogoCtx',e)}
- return{trauma,traumaJan,dhPV,f4c}}
+ return{trauma,traumaJan,dhPV,f4c,flor}}
 function riskCal(est){const t0=today(),from=addD(t0,-14),to=addD(t0,7);if(!est)return null;
  const H=horas(est,addD(from,-12),to);if(!H.length)return null;const PD=pedHoras(H),SH=stemHoras(H),DM=diasDeHoras(H);
  const ds=[];for(let d=from;d<=to;d=addD(d,1))ds.push(d);
@@ -418,4 +454,4 @@ function rcBind(){const w=$('#rcw');if(!w||!RC)return;document.querySelectorAll(
 /* ---------- Alertas de tratamento (Painel, atalho Tratar e notificações no telemóvel) ---------- */
 P.fogo.vento=60;P.trat={epoca:['03-01','08-31'],prot:10,lavagem:20,janela:14};// dias de proteção de um tratamento; mm de chuva que o lavam; dias em que se vigia a lavagem
 const DOEN=[['ped','Pedrado',/pedrad|venturi/i],['stem','Estenfiliose',/estenf|stemph/i],['fogo','Fogo bacteriano',/fogo|erwin/i]];
-export {P,F4C,faseFogo,FASET,fogoCtx,f4cDia,f4cTxt,interp,wetPeriod,pedrado,stemR,stemIdx,stemHoras,stemLim,dhDay,gd,et0,frutoWin,models,LV,alertsFor,col,fichasDoencas,vModelos,mbDay,mbTxt,janelaCorte,FEN,fen,EPOCA,horas,hIdx,pedHoras,diasDeHoras,molhado,riskCal,RC,RCsel,riskCalCard,rcShow,rcBind,DOEN};
+export {P,F4C,florAno,florCard,fenObs,faseFogo,FASET,fogoCtx,f4cDia,f4cTxt,interp,wetPeriod,pedrado,stemR,stemIdx,stemHoras,stemLim,dhDay,gd,et0,frutoWin,models,LV,alertsFor,col,fichasDoencas,vModelos,mbDay,mbTxt,janelaCorte,FEN,fen,EPOCA,horas,hIdx,pedHoras,diasDeHoras,molhado,riskCal,RC,RCsel,riskCalCard,rcShow,rcBind,DOEN};

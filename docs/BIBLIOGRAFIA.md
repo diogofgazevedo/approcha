@@ -67,6 +67,34 @@ Limiares do vento: o Maryblyt conta como trauma o granizo e o vento acima de ~30
 máximo horário foi 4,8 km/h, o percentil 99 foi 20,9 km/h e o máximo absoluto 32,2 km/h — com o limiar de
 50 km/h nunca haveria trauma nos dados antigos.
 
+#### Validação no pomar: a duração da floração é que manda (2025 vs 2026)
+Observação do produtor: **2025 foi a pior floração de sempre**, sobretudo nas últimas flores, com uma
+floração de mais de um mês; **2026 teve uma floração de cerca de uma semana e muito menos infeções**,
+embora ainda com estragos.
+
+Só com o tempo, o modelo diz o contrário: entre 15/03 e 15/05 houve **4 dias com as 3 condições do
+Maryblyt em 2025 e 7 em 2026**. Com a duração real da floração a conta inverte-se e passa a bater
+certo com o que se viu:
+
+| Ano | Floração | Duração | Dias de infeção com flor aberta |
+|---|---|---|---|
+| 2025 | 28/03 a 02/05 | 36 dias | **4** (10, 11 e 12/04 e **29/04**) |
+| 2026 | 02/04 a 09/04 | 8 dias | **1** (06/04) |
+
+Os cinco dias de infeção de 19 a 28/04 de 2026 caíram fora da floração e não deram infeção floral. E o
+dia 29/04 de 2025 é precisamente o caso das «últimas flores»: já com o inóculo dos dias 10 a 12 ao
+lado. É o mesmo mecanismo descrito por Ahn & Yun (2021), citados no Fire4CAST: floradas longas ou
+desencontradas aumentam muito o número de dias com flor aberta, e as primeiras flores infetadas servem
+de fonte de inóculo às últimas.
+
+Por isso a app passou a aceitar as **datas fenológicas observadas ano a ano** (`fen_<estado>_<ano>`, em
+Definições), que mandam sobre as médias do INIAV, e mostra na página Modelos o cartão «Floração e fogo
+bacteriano, ano a ano», com a duração e os dias de infeção que calharam dentro dela. Durante a
+floração, a partir dos 21 dias, o texto do modelo avisa que a floração se está a arrastar.
+
+- Ahn, M., Yun, S. (2021). Application of the Maryblyt model for the infection of fire blight on apple
+  trees at Chungju, Jecheon, and Eumsung during 2015–2020. *Plant Pathology Journal* 37(6): 543–554.
+
 #### Fire4CAST — implementado, com limiar calibrado ao pomar
 McGuire, D., Pinto, F., Costa, T., Cruz, J., Sousa, R., Leão de Sousa, M., Martins, C.,
 Gama-Carvalho, M., Tenreiro, A., Tenreiro, R., Cruz, L. (2024). *Fire4CAST – a new integrative
