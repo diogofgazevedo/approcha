@@ -118,7 +118,7 @@ if HIST:
             out = correr('python3', 'sync.py', os.path.join(DB, 'meteo.jsonl'), '100' if TUDO else '55')
             meteo_w = json.load(open(os.path.join(B, 'batches.json')))
             st = json.load(open(os.path.join(B, 'status.json'))); st['id'] = 'sync'; escrever('sync', st)
-            resumo.append('histórico: ' + ' '.join(x for x in out.splitlines()[-1].split() if x.split('=')[0] in ('pedidos', 'meses_alterados', 'dias_antigos_em_falta', 'AVISO')))
+            resumo.append('histórico: ' + ' '.join(x for x in out.splitlines()[-1].split() if x.split('=')[0] in ('ecowitt', 'pedidos', 'meses_alterados', 'dias_antigos_em_falta', 'AVISO')))
             # para os alertas usarem já os meses atualizados
             docs = {o['id']: o for o in ler_jsonl('meteo')}
             for f in glob.glob(os.path.join(B, 'months', '*.json')):
@@ -158,4 +158,5 @@ escritas = [b for b in meteo_w if b] + ([config_w] if config_w else [])
 if FORMATO == 'artifactdata':
     escritas = [[{'op': e['op'], 'collection': e['path'].split('/')[0], 'doc_id': e['path'].split('/', 1)[1], 'file_path': e['file_path'],
                   **({'if_version': e['ifVersion']} if e.get('ifVersion') else {})} for e in lote] for lote in escritas]
+print('; '.join(resumo + erros) or 'nada a fazer', file=sys.stderr)  # o stdout é o JSON das escritas; o resumo vai para o registo da tarefa
 print(json.dumps({'escritas': escritas, 'push': push, 'resumo': '; '.join(resumo + erros) or 'nada a fazer', 'erros': erros}, ensure_ascii=False))
