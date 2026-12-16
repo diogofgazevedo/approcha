@@ -89,9 +89,9 @@ const feitosOk=x=>!/Ainda não há/.test(x.t);
 // estenfiliose: reduzir o inóculo no inverno (Boletim Técnico INIAV 03/2024; GO ProtecEstenfilio)
 function cInoculo(t0){const y=t0.slice(0,4),m=+t0.slice(5,7),col=fen('col',y);
  const L=[];if(t0>=col&&m<=12)L.push('retirar ou triturar as folhas e os frutos caídos (e a lenha de poda)');
- if(m===12||m<=2)L.push('aplicar no solo um produto homologado à base de <i>Trichoderma</i> ou <i>Bacillus</i>: reduz os ascósporos e resulta melhor agora, no início da maturação das pseudotecas (dezembro a fevereiro)');
+ if(m===12||m<=2)L.push('se usar um produto homologado de controlo biológico no solo (<i>Trichoderma</i>, <i>Bacillus</i>), aplicá-lo agora, no início da maturação das pseudotecas (dezembro a fevereiro)');
  if(!L.length)return null;
- return {ic:'🍂',n:0,t:`<b>Estenfiliose:</b> o fungo passa o inverno nos restos do pomar e liberta ascósporos de fevereiro a junho. Agora é altura de ${L.join('; e de ')}.${t0>=col&&m<=12?' Estrumes, se forem precisos, só até ao fim de dezembro.':''}`}}
+ return {ic:'🍂',n:0,t:`<b>Estenfiliose:</b> o fungo passa o inverno nos restos do pomar e liberta ascósporos de fevereiro a junho. Agora é altura de ${L.join('; e de ')}.${t0>=col&&m<=12?' Estrumes, se forem precisos, só até ao fim de dezembro. No Oeste, quatro anos de ensaios do GO ProtecEstenfilio não mostraram ganhos claros destes produtos; a limpeza dos restos é a medida mais segura.':''}`}}
 function comentarios(onde){
  const t0=today(),est=S.estacoes.get(S.config.get('geral')?.estacao)||stationOf();const out=[];
  const add=x=>{if(Array.isArray(x))out.push(...x.filter(Boolean));else if(x)out.push(x)};

@@ -39,7 +39,13 @@ O cartão «Bases científicas» na página Modelos de risco (`FONTES` em `js/mo
 - Revisão: Llorente, I. et al. (2012). An update on control of brown spot of pear. *Trees* 26: 239–245. https://link.springer.com/article/10.1007/s00468-011-0607-1
 - Clima e epidemiologia: *European Journal of Plant Pathology* (2026). https://link.springer.com/article/10.1007/s10658-026-03336-w
 - Oeste:
-  - GO ProtecEstenfilio (Pereira, 2022, ISA): https://repositorio.ulisboa.pt/handle/10400.5/29554
+  - Pereira, C.R. (2022). *Doença das manchas castanhas da pereira 'Rocha': resultados parciais obtidos no âmbito do Grupo Operacional Protecestenfilio e ensaios de patogenicidade com Stemphylium vesicarium e Alternaria sp.* Dissertação de mestrado, ISA/ULisboa (orientação: Cecília Rego). https://repositorio.ulisboa.pt/handle/10400.5/29554 — lida na íntegra a 16-12-2026.
+    - Confirma os parâmetros da app: infeção entre 20 e 25 °C com 6 h de molhagem (Llorente & Montesinos, 2006); ótimo de 22,6 °C nos frutos e 21,1 °C nas folhas; conídios germinam entre 15 e 32 °C. Sousa et al. (2004) indicam 4 h, valor mais exigente que o da app.
+    - Pseudotecas: maturação e libertação dos ascósporos com ótimo de 10 a 15 °C e HR acima de 96 %; a chuva desencadeia a esporulação e o vento dispersa. Conídios de abril a novembro, máximo de julho a setembro.
+    - **Ensaios de campo (6 pomares do Oeste, 4 anos):** nem a remoção do material vegetal do solo, nem os agentes de controlo biológico (Micoplas+VIT-ORG, MyrN, Condor Shield), nem os biocidas no solo (FRUITCARE, fosfato de amónio+ureia, lixívia) reduziram de forma clara o inóculo ou a incidência. Resultados muito variáveis entre anos e pomares; a idade do pomar, o histórico e o tempo pesaram mais.
+    - **A doença é provavelmente um complexo com *Alternaria* sp.:** em peras Rocha destacadas, isolados dos dois géneros deram sintomas iguais e característicos. Espera-se que a *Alternaria* ganhe peso com o aumento da temperatura, pelo que os produtos devem ter eficácia nos dois.
+    - Na app: ficha da doença matizada (a luta biológica do boletim INIAV não teve confirmação em campo no Oeste) e nota sobre o complexo com *Alternaria*.
+    - Não traz as equações do BSPcast.
   - Santos (2019, ISA): https://repositorio.ulisboa.pt/handle/10400.5/18392
   - Diogo, E., Leão, M., Sánchez, C., Sousa, R. (2024). *Estenfiliose da pereira*. Boletim Técnico INIAV n.º 03/2024 (outubro). https://iniav.pt/images/Noticias/2024-BT-03-Estenfiliose.pdf
     - Confirma os parâmetros da app: ótimo de 20–25 °C e **mínimo de 6 h de molhagem** (`P.stemph`). A Rocha é medianamente sensível.
