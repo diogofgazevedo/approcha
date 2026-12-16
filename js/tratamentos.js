@@ -1,4 +1,4 @@
-import {$,ADJ_FIN,ADU_FIN,ALVOS,BBCH,fenNorm,MOD,addD,esc,fdate,fn,insAdj,num,pad,sum,today,year} from './util.js';
+import {$,ADJ_FIN,ADU_FIN,ALVOS,BBCH,fenNorm,MOD,addD,det,esc,fdate,fn,insAdj,num,pad,sum,today,year} from './util.js';
 import {DB,S,all,cfg,flt,put,putMany,stationOf} from './dados.js';
 import {eqList,setCurMod} from './registos.js';
 import {aOfT,aReal} from './parcelas.js';
@@ -129,7 +129,7 @@ function vTrat(){
    ${plan.length?`<div class="steps" style="margin-top:10px">${plan.slice(0,6).map(x=>`<div class="step" data-edit="${esc(x.id)}" style="cursor:pointer"><span><b>${fdate(x.data)}${x.hora?' · '+esc(x.hora):''}</b> · ${esc((x.alvo||'').split(' (')[0])}<br><span class="note" style="margin:0">${esc(x.produtos.map(p=>p.nome).join(' + ')||'—')} · ${esc(x.parcelas.map(pname).join(', ')||'—')}</span></span>${janTag(x.data)}</div>`).join('')}</div>`:'<p class="note">Sem tratamentos planeados. Ao criar um tratamento escolha «Planeado» para o ver aqui com a janela meteorológica prevista.</p>'}</div>
  </div>
  <div class="card" style="margin-bottom:16px"><h2>Aplicações por produto na campanha ${ano}</h2>
-  ${Object.keys(st.prod).length?`<div class="scroll"><table class="stack"><thead><tr><th>Produto</th><th>Feitas</th><th>Máximo por ano (DGAV)</th><th>Ainda pode fazer</th><th>Última</th></tr></thead><tbody>${Object.values(st.prod).sort((a,b)=>b.n-a.n).map(p=>`<tr><td>${esc(p.nome)}</td><td>${p.n}</td><td>${p.max?p.max:'<span class="note" style="margin:0">sem limite indicado</span>'}</td><td>${p.max?`<span class="tag ${p.n>p.max?'t2':p.n===p.max?'t1':'t0'}">${p.n>=p.max?(p.n>p.max?'limite ultrapassado':'nenhuma'):p.max-p.n}</span>`:'–'}</td><td>${fdate(p.last)}</td></tr>`).join('')}</tbody></table></div>
+  ${Object.keys(st.prod).length?`${det('trProd','Ver as aplicações por produto',`<div class="scroll"><table class="stack"><thead><tr><th>Produto</th><th>Feitas</th><th>Máximo por ano (DGAV)</th><th>Ainda pode fazer</th><th>Última</th></tr></thead><tbody>${Object.values(st.prod).sort((a,b)=>b.n-a.n).map(p=>`<tr><td>${esc(p.nome)}</td><td>${p.n}</td><td>${p.max?p.max:'<span class="note" style="margin:0">sem limite indicado</span>'}</td><td>${p.max?`<span class="tag ${p.n>p.max?'t2':p.n===p.max?'t1':'t0'}">${p.n>=p.max?(p.n>p.max?'limite ultrapassado':'nenhuma'):p.max-p.n}</span>`:'–'}</td><td>${fdate(p.last)}</td></tr>`).join('')}</tbody></table></div>`,`${Object.keys(st.prod).length} produtos`)}
   <p class="note">Substâncias ativas: ${Object.entries(st.sub).sort((a,b)=>b[1].n-a[1].n).map(([s,v])=>esc(s)+' ('+v.n+(v.g?' · '+esc(v.g):'')+')').join(' · ')||'–'}</p>`:'<p class="note">Ainda sem tratamentos realizados neste ano.</p>'}</div>
  `;
 }

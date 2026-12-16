@@ -247,14 +247,12 @@ function acertoCard(estId){
  const melhor=porMod.filter(m=>m.eTmax!=null).sort((a,b)=>(a.eTmax+a.eTmin)-(b.eTmax+b.eTmin))[0];
  return `<div class="card sec"><h2>As previsões têm acertado?</h2>${intro}
   <p class="note"><b>${A.dias}</b> ${A.dias===1?'dia já comparado':'dias já comparados'}.${melhor?` Nos 3 primeiros dias, quem tem errado menos nas temperaturas é o <b>${esc(melhor.nome)}</b>.`:''}</p>
-  <h3 style="margin:16px 0 6px;font-size:15px">Por antecedência (Open-Meteo, a que a app usa)</h3>
-  <div class="scroll"><table class="stack"><thead><tr><th>Antecedência</th><th class="n">Erro T máx</th><th class="n">Erro T mín</th><th class="n">Erro chuva</th><th class="n">Acertou se choveu</th><th class="n">Dias</th></tr></thead><tbody>
+    ${det('acLead','Ver o erro por antecedência (Open-Meteo, a que a app usa)',`<div class="scroll"><table class="stack"><thead><tr><th>Antecedência</th><th class="n">Erro T máx</th><th class="n">Erro T mín</th><th class="n">Erro chuva</th><th class="n">Acertou se choveu</th><th class="n">Dias</th></tr></thead><tbody>
   ${lead.map(a=>`<tr><td><b>${a.lead} ${a.lead===1?'dia':'dias'} antes</b></td><td class="n">${num(a.eTmax,' °C',cT)}</td><td class="n">${num(a.eTmin,' °C',cT)}</td><td class="n">${num(a.eChuva,' mm',cC)}</td><td class="n">${num(a.acerto,' %',cA)}</td><td class="n">${a.n}</td></tr>`).join('')||'<tr><td colspan="6" class="note">Sem dados.</td></tr>'}
-  </tbody></table></div>
-  <h3 style="margin:16px 0 6px;font-size:15px">Qual o modelo que acerta mais (1 a 3 dias)</h3>
-  <div class="scroll"><table class="stack"><thead><tr><th>Modelo</th><th class="n">Erro T máx</th><th class="n">Erro T mín</th><th class="n">Erro chuva</th><th class="n">Acertou se choveu</th><th class="n">Comparações</th></tr></thead><tbody>
+  </tbody></table></div>`)}
+    ${det('acMod','Ver qual o modelo que acerta mais (1 a 3 dias)',`<div class="scroll"><table class="stack"><thead><tr><th>Modelo</th><th class="n">Erro T máx</th><th class="n">Erro T mín</th><th class="n">Erro chuva</th><th class="n">Acertou se choveu</th><th class="n">Comparações</th></tr></thead><tbody>
   ${porMod.map(m=>`<tr><td><b>${esc(m.nome)}</b></td><td class="n">${num(m.eTmax,' °C',cT)}</td><td class="n">${num(m.eTmin,' °C',cT)}</td><td class="n">${num(m.eChuva,' mm',cC)}</td><td class="n">${num(m.acerto,' %',cA)}</td><td class="n">${m.n}</td></tr>`).join('')}
-  </tbody></table></div></div>`;
+  </tbody></table></div>`)}</div>`;
 }
 function vPrev(){
  const p=PV();const head=`<div class="top"><div><h1>Previsão do tempo</h1><p>${p?esc(p.local)+' · '+fn(p.lat,3)+' N, '+fn(Math.abs(p.lon),3)+' O':'Póvoa (Cadaval)'}</p></div></div>`;
