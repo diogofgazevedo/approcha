@@ -58,6 +58,17 @@ const limpaNome=x=>String(x||'').replace(UNRE,' ').replace(PRECO,' ')
 //   "- Oxicloreto de cobre – 50 kg"            (cabeçalho: o que se pediu e quanto)
 //   "Curenox 25KG = 192.50€"                   (o produto, a embalagem e o preço)
 //   "- Patentkali – 1.500 kg // 25KG = 17.85€" (tudo na mesma linha: o pedido antes do //, a oferta depois)
+// Um palpite do catálogo só se aceita se o nome do produto estiver mesmo escrito na linha.
+// Sem isto, "Oxicloreto de Cobre" casava com "COPREN 25%" por duas letras de diferença, e a
+// linha ficava com a substância, o teor e o APV de um produto que o fornecedor não cotou.
+function aceita(pr,nome,linha){
+ if(!pr)return null;
+ const a=canon(pr.nome),b=' '+canon(nome)+' ',c=' '+canon(linha)+' ';
+ if(!a)return null;
+ if(b.includes(' '+a+' ')||c.includes(' '+a+' '))return pr;
+ const gr=a.split(' ').filter(w=>w.length>=5),ws=c.trim().split(' ');
+ return gr.length&&gr.some(w=>ws.some(y=>y===w||(y.length>=6&&w.length>=6&&dist(w,y)<=1)))?pr:null;
+}
 function lerLinhaOrc(t,C,ctx){
  if(NAO.test(t)&&!/\d/.test(t))return null;
  const cab=/^\s*[-–—•*]\s+/.test(t);
@@ -99,13 +110,15 @@ function lerLinhaOrc(t,C,ctx){
   .replace(/\s+(de|do|da|por|a|o|cada|custa|fica|sai|[ée]|pre[cç]o|embalagem|bid[ãa]o|garrafa|saco|caixa|cx|emb)\s*$/i,'')
   .replace(/[\s,:;–—-]+$/,'').trim();
  if(nome.length<3)nome=(bar>=0?desc:t).slice(0,60);
- const prod=procura(nome,C)||procura(t,C);
+ const prod=aceita(procura(nome,C)||procura(t,C),nome,t);
  // "Fuego (Oxifluorfena)": o que vem entre parênteses costuma ser a substância ativa
  const par=t.match(/\(([^)]{3,40})\)/);
  const sub0=par&&!/\d\s*-\s*\d/.test(par[1])&&/[a-zà-ú]{4}/i.test(par[1])?par[1].trim():'';
  const pedido=ped&&bar>=0?{v:emBase(ped.v,ped.u)[0],u:emBase(ped.v,ped.u)[1]}:(ctx&&ctx.pedido)||null;
  const cat=(bar>=0||!ctx||!ctx.cat?nome:ctx.cat).slice(0,60);
- return {nome:prod?prod.nome:nome.slice(0,60),ref:prod?prod.v:'',cat,sub0,
+ // o nome que fica é o que o fornecedor escreveu; o do catálogo serve para identificar,
+ // não para rebatizar a linha — "Oxicloreto de Cobre" não se transforma em "COPREN 25% HiBio"
+ return {nome:nome.slice(0,60),ofic:prod?prod.nome:'',ref:prod?prod.v:'',cat,sub0,
   q:q!=null?Math.round(q*1000)/1000:null,u,preco:Math.round(preco*100)/100,
   pu:pu!=null?Math.round(pu*1e4)/1e4:null,pedido,iva:IVAS(t),linha:t.slice(0,160),ok:!!prod};
 }
@@ -156,7 +169,27 @@ const refNome=ref=>{const P=String(ref||'').split(':');
 // do teor do catálogo fica a parte que distingue dois produtos da mesma substância
 const teorDe=c=>{const m=String(c?.teor||'').match(/(\d+(?:[.,]\d+)?)\s*(g\s*\/\s*[lL]|g\s*\/\s*kg|%|mg\s*\/\s*[lL])/);
  return m?m[1].replace('.',',')+' '+m[2].replace(/\s+/g,''):''};
+const curta=s=>String(s||'').replace(/\([^)]*\)/g,'').replace(/\s{2,}/g,' ').trim();
 const substDe=it=>{const c=catDe(it.ref);if(c&&c.subst)return c.subst;return it.sub0||insDe(it.ref)?.npk||''};
+// Quando o catálogo não aponta para um produto certo — o fornecedor escreveu "Montana" e lá
+// estão "MONTANA ASCENZA" e "MONTANA SUPRA 450" — ainda assim se sabe do que se trata, desde
+// que todos os produtos com aquele nome tenham a mesma substância. Fica a substância, e o teor
+// só se for igual em todos; o n.º de autorização não, porque esse não se adivinha.
+let IDXc=null,IDX=null;
+function idx(){if(IDX&&IDXc===CAT)return IDX;IDXc=CAT;IDX=new Map();
+ for(const c of CAT?.list||[])for(const w of new Set(canon(c.nome).split(' ').filter(w=>w.length>=5))){
+  if(!IDX.has(w))IDX.set(w,[]);IDX.get(w).push(c)}
+ return IDX}
+const PNc=new Map();
+function porNome(nome){const k=canon(nome);if(PNc.has(k))return PNc.get(k);
+ const ws=[...new Set(k.split(' ').filter(w=>w.length>=5))];let r=null;
+ if(ws.length){const I=idx();let hit=null;
+  for(const w of ws){const L=I.get(w);if(!L){hit=null;break}hit=hit?hit.filter(c=>L.includes(c)):L}
+  if(hit&&hit.length&&hit.length<=12){
+   const S=[...new Set(hit.map(c=>canon(c.subst)).filter(Boolean))];
+   if(S.length===1){const T=[...new Set(hit.map(teorDe).filter(Boolean))];
+    r={subst:hit[0].subst,teor:T.length===1?T[0]:''}}}}
+ PNc.set(k,r);return r}
 // todas as linhas de todos os orçamentos, já com as contas feitas
 function linhas(){
  const out=[];
@@ -171,6 +204,7 @@ function linhas(){
    iva:it.iva||o.iva||'',subst:substDe(it),
    // o que a DGAV diz deste produto: sem isto não se sabe o que se está a comparar
    apv:c?.apv||'',teor:teorDe(c),dgav:c?c.nome:''};
+  if(!x.subst){const g=porNome(it.nome);if(g){x.subst=g.subst;x.teor=g.teor}}
   // quanto custaria a quantidade que se pediu
   if(!x.pedido)x.pedido=PED.get(fold(x.cat||''))||PED.get(fold(x.nome||''))||null;
   x.total=x.pedido&&x.pedido.u===x.u&&x.pu!=null?x.pedido.v*x.pu:null;
@@ -217,17 +251,20 @@ const juntaDe=nome=>{const c=canon(nome);return juntas().find(j=>j.n.includes(c)
 function agrupar(L){
  const pai=L.map((_,i)=>i),ach=i=>pai[i]===i?i:(pai[i]=ach(pai[i])),jun=(a,b)=>{a=ach(a);b=ach(b);if(a!==b)pai[b]=a};
  const MAN=L.map(x=>juntaDe(x.nome));
+ const SB=L.map(x=>canon(x.subst));                    // a substância oficial, quando se sabe
+ const FM=L.map(x=>canon(famDe(x.subst||x.nome)));     // a família vem da substância, não do nome
  const ch=new Map();
  L.forEach((x,i)=>{
-  // quem está num conjunto à mão junta-se só a esse conjunto
-  const ks=MAN[i]?['mao:'+fold(MAN[i].t)]
-   :[canon(x.subst),canon(x.cat),canon(x.subst)?'':canon(famDe(x.nome))].filter(Boolean);
-  for(const k of ks){if(ch.has(k))jun(ch.get(k),i);else ch.set(k,i)}});
+  // quem está num conjunto à mão junta-se só a esse conjunto; quem tem substância da DGAV
+  // junta-se por ela e mais nada — a categoria que o fornecedor pôs no cabeçalho não manda
+  // num óleo parafínico contra um glifosato
+  const ks=MAN[i]?['mao:'+fold(MAN[i].t)]:SB[i]?[SB[i],FM[i]]:[canon(x.cat),FM[i]];
+  for(const k of ks.filter(Boolean)){if(ch.has(k))jun(ch.get(k),i);else ch.set(k,i)}});
  for(let i=0;i<L.length;i++)for(let j=i+1;j<L.length;j++)
   if(!MAN[i]&&!MAN[j]&&ach(i)!==ach(j)&&mesmoNome(L[i].nome,L[j].nome)
-   // dois números de autorização diferentes são dois produtos diferentes, por muito parecido
-   // que seja o nome: só a substância os pode pôr no mesmo grupo
-   &&!(L[i].apv&&L[j].apv&&L[i].apv!==L[j].apv))jun(i,j);
+   // duas autorizações diferentes são dois produtos diferentes, e duas substâncias diferentes
+   // são duas coisas diferentes, por muito parecidos que sejam os nomes
+   &&!(L[i].apv&&L[j].apv&&L[i].apv!==L[j].apv)&&!(SB[i]&&SB[j]&&SB[i]!==SB[j]))jun(i,j);
  const G=new Map();L.forEach((x,i)=>{const r=ach(i);if(!G.has(r))G.set(r,[]);G.get(r).push(x)});
  for(const g of G.values())g.sort((a,b)=>(a.total??(a.pu!=null?a.pu*1e6:9e9))-(b.total??(b.pu!=null?b.pu*1e6:9e9)));
  return [...G.values()].map(g=>[rotulo(g),g]).sort((a,b)=>b[1].length-a[1].length||a[0].localeCompare(b[0],'pt'))}
@@ -235,7 +272,7 @@ function agrupar(L){
 function rotulo(G){
  const m=juntaDe(G[0].nome);if(m)return m.t;
  const c={};
- for(const x of G){const k=String(x.subst||x.cat||'').trim();if(!k)continue;
+ for(const x of G){const k=curta(x.subst)||String(x.cat||'').trim();if(!k)continue;
   const f=fold(k);(c[f]=c[f]||{n:0,t:k}).n++}
  const b=Object.values(c).sort((a,b)=>b.n-a.n||b.t.length-a.t.length)[0];
  if(b&&(b.n>1||G.length===1))return b.t;
@@ -343,7 +380,7 @@ function vOrc(){
  // a lista dos preços: embalagem, quanto custa e quanto custa a unidade. Mais nada —
  // numa tabela normal cada preço ocupava seis linhas no telemóvel.
  const tab=(R,ped,marcar)=>`<div class="prcs">${R.map((x,i)=>`<div class="prc${i===0&&marcar?' best':''}">
-   <div><b>${esc(x.nome)}</b><br><span class="note" style="margin:0">${esc(x.fornecedor)}${x.teor?' · '+esc(x.teor):''}</span></div>
+   <div><b>${esc(x.nome)}</b><br><span class="note" style="margin:0">${esc(x.fornecedor)}${x.subst?' · '+esc(curta(x.subst).slice(0,30)):''}${x.teor?' '+esc(x.teor):''}</span></div>
    <div class="pe">${x.q!=null?fn(x.q,2)+' '+esc(x.u):'–'}<br><span class="note" style="margin:0">${fn(x.preco,2)} €${ivaT(x)}</span></div>
    <div class="pe"><b>${x.pu!=null?fn(x.pu,x.pu<1?3:2)+' €/'+esc(x.u):'–'}</b>${ped&&x.total?`<br><span class="note" style="margin:0">${fn(x.total,0)} € o pedido</span>`:''}</div>
   </div>`).join('')}</div>`;
@@ -378,7 +415,7 @@ function vOrc(){
   ${T.length>1?`<p class="note" style="margin:0 0 4px;color:var(--amber)">São produtos da mesma substância mas com teores diferentes: a dose não é a mesma, por isso o preço por litro não se compara directamente.</p>`:''}
   ${tab(g,g.some(x=>x.total),true)}`}).join('')}
   ${uns.length?`<p class="note" style="margin:16px 0 2px"><b>Só um preço</b> — ninguém mais cotou estes</p>${tab(uns,uns.some(x=>x.total),false)}`:''}
-  ${(()=>{const n=new Set(L.filter(x=>!x.ref).map(x=>fold(x.nome))).size;return n?`<p class="note" style="margin:12px 0 0">${n===1?'1 artigo está':n+' artigos estão'} sem ficha. Os adubos e correctivos não estão no catálogo DGAV, que só tem fitofarmacêuticos; mas se algum destes for um fitofarmacêutico, abra o orçamento e escolha-o na lista — é daí que vêm a substância, o teor e o n.º de autorização, e é isso que distingue o Montana do Montana Supra.</p>`:''})()}
+  ${(()=>{const n=new Set(L.filter(x=>!x.ref&&!x.subst).map(x=>fold(x.nome))).size;return n?`<p class="note" style="margin:12px 0 0">${n===1?'1 artigo está':n+' artigos estão'} sem ficha. Os adubos e correctivos não estão no catálogo DGAV, que só tem fitofarmacêuticos; mas se algum destes for um fitofarmacêutico, abra o orçamento e escolha-o na lista — é daí que vêm a substância, o teor e o n.º de autorização, e é isso que distingue o Montana do Montana Supra.</p>`:''})()}
   ${mistura(L)?`<p class="note" style="margin:8px 0 0;color:var(--amber)">Atenção: há preços com IVA e outros sem. Antes de decidir, ponha-os todos na mesma base.</p>`:''}`:''}
  </div>
  <div class="card sec"><h2>Orçamentos recebidos</h2>
