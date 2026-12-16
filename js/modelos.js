@@ -340,8 +340,8 @@ const EPOCA={ped:['da ponta verde à colheita',d=>{const y=d.slice(0,4);return d
  fogo:['todo o ano: flores, depois rebentos e feridas, e os cancros no repouso',()=>true]};
 // série horária: leituras da estação e, a seguir, a previsão
 function horas(est,from,to){const out=[],seen=new Set();
- for(const d of days(est.id,from,to))for(const x of (d.h||[]))if(x&&x.t!=null){out.push({d:d.data,h:x.h,t:x.t,hr:x.hr,p:x.p,w:x.w,v:x.v,g:x.g,fc:0});seen.add(d.data+'|'+x.h)}
- for(const d of prevDays())if(d.data>=from&&d.data<=to)for(const x of d.h)if(x.t!=null&&!seen.has(d.data+'|'+x.h))out.push({d:d.data,h:x.h,t:x.t,hr:x.hr,p:x.p,w:x.w,fc:1});
+ for(const d of days(est.id,from,to))for(const x of (d.h||[]))if(x&&x.t!=null){out.push({d:d.data,h:x.h,t:x.t,hr:x.hr,p:x.p,w:x.w,v:x.v,g:x.g,rad:x.rad,fc:0});seen.add(d.data+'|'+x.h)}
+ for(const d of prevDays())if(d.data>=from&&d.data<=to)for(const x of d.h)if(x.t!=null&&!seen.has(d.data+'|'+x.h))out.push({d:d.data,h:x.h,t:x.t,hr:x.hr,p:x.p,w:x.w,v:x.v,g:x.g,rad:x.rad,fc:1});
  return out.sort((a,b)=>a.d<b.d?-1:a.d>b.d?1:a.h-b.h)}
 const hIdx=x=>Math.round(Date.UTC(+x.d.slice(0,4),+x.d.slice(5,7)-1,+x.d.slice(8,10))/36e5)+x.h;
 // pedrado: períodos húmidos contínuos (atravessam a meia-noite) comparados com a tabela de Villalta (V. pirina)

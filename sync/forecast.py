@@ -11,7 +11,7 @@ def get(u):
         except Exception:
             if i == 3: raise
             time.sleep(3 * (i + 1))
-o = get(base + "&hourly=temperature_2m,relative_humidity_2m,precipitation,precipitation_probability,weather_code,wind_speed_10m,wind_gusts_10m,leaf_wetness_probability"
+o = get(base + "&hourly=temperature_2m,relative_humidity_2m,precipitation,precipitation_probability,weather_code,wind_speed_10m,wind_gusts_10m,leaf_wetness_probability,shortwave_radiation"
         "&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_sum,precipitation_probability_max,wind_speed_10m_max,wind_gusts_10m_max,et0_fao_evapotranspiration,sunrise,sunset")
 d, h = o['daily'], o['hourly']
 doc = {'id': 'previsao', 'local': 'Póvoa (Cadaval)', 'lat': LAT, 'lon': LON, 'fonte': 'Open-Meteo (melhor modelo disponível)',
@@ -20,7 +20,7 @@ doc = {'id': 'previsao', 'local': 'Póvoa (Cadaval)', 'lat': LAT, 'lon': LON, 'f
              'pp': d['precipitation_probability_max'], 'w': d['wind_speed_10m_max'], 'g': d['wind_gusts_10m_max'], 'et0': d['et0_fao_evapotranspiration'],
              'sr': [x[11:] for x in d['sunrise']], 'ss': [x[11:] for x in d['sunset']]},
        'h': {'time': h['time'], 't': h['temperature_2m'], 'hr': h['relative_humidity_2m'], 'p': h['precipitation'], 'pp': h['precipitation_probability'],
-             'wc': h['weather_code'], 'w': h['wind_speed_10m'], 'g': h['wind_gusts_10m'], 'lw': h['leaf_wetness_probability']}, 'mod': {}}
+             'wc': h['weather_code'], 'w': h['wind_speed_10m'], 'g': h['wind_gusts_10m'], 'lw': h['leaf_wetness_probability'], 'rad': h['shortwave_radiation']}, 'mod': {}}
 try:
     m = get(base + "&daily=temperature_2m_max,temperature_2m_min,precipitation_sum&models=ecmwf_ifs025,meteofrance_seamless,icon_seamless")['daily']
     for k, n in (('ecmwf_ifs025', 'ECMWF'), ('meteofrance_seamless', 'Météo-France (AROME/ARPEGE)'), ('icon_seamless', 'DWD ICON')):

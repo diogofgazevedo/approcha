@@ -18,7 +18,7 @@ function nowOf(est){
 const PN={per:'24h',est:null};
 const porNome=L=>[...L].sort((a,b)=>String(a.nome||a.id).localeCompare(String(b.nome||b.id),'pt'));
 // dias previstos convertidos para o formato das leituras (para aplicar os mesmos modelos)
-function prevDays(){const p=PV();if(!p)return[];return p.d.time.map((dt,i)=>{const h=[];p.h.time.forEach((t,k)=>{if(t.slice(0,10)===dt)h.push({h:+t.slice(11,13),t:p.h.t[k],hr:p.h.hr[k],p:p.h.p[k],w:p.h.lw?.[k]!=null?(p.h.lw[k]>=50?100:0):null})});return{data:dt,h,tmax:p.d.tmax[i],tmin:p.d.tmin[i],tmed:(p.d.tmax[i]+p.d.tmin[i])/2}}).filter(d=>d.data>=today())}
+function prevDays(){const p=PV();if(!p)return[];return p.d.time.map((dt,i)=>{const h=[];p.h.time.forEach((t,k)=>{if(t.slice(0,10)===dt)h.push({h:+t.slice(11,13),t:p.h.t[k],hr:p.h.hr[k],p:p.h.p[k],w:p.h.lw?.[k]!=null?(p.h.lw[k]>=50?100:0):null,v:p.h.w?.[k],g:p.h.g?.[k],rad:p.h.rad?.[k]})});return{data:dt,h,tmax:p.d.tmax[i],tmin:p.d.tmin[i],tmed:(p.d.tmax[i]+p.d.tmin[i])/2}}).filter(d=>d.data>=today())}
 function riscos(M){const pv=prevDays(),s=P.stemph,f=P.fogo;
  const obsS=M.ok?M.stem.map(x=>x.i):[],obsF=M.ok?M.dh:[];
  const fS=pv.map(stemIdx),fF=pv.map(dhDay);
@@ -177,6 +177,53 @@ function prevCard(){
  return `<div class="card sec"><div class="row" style="justify-content:space-between"><div><h2>Previsão · ${esc(p.local)}</h2><p class="note" style="margin:2px 0 0">Próximos 7 dias · atualizada ${esc(updTxt(p))}</p></div><a href="#previsao" class="btn sm p">Previsão detalhada</a></div>
  ${prevStrip(p,true)}</div>`;
 }
+// ---- Acerto das previsões ----------------------------------------------------
+// O sync guarda todos os dias (config/prevhist) o que cada modelo previa para os 7 dias
+// seguintes. Aqui compara-se com o que a estação acabou por medir.
+const FSRC=[['P','Open-Meteo (a que a app usa)'],['E','ECMWF'],['M','Météo-France'],['I','DWD ICON']];
+function acertoPrev(estId){
+ const h=S.config.get('prevhist');if(!h||!h.dias)return null;
+ const ac={},dias=new Set();
+ for(const [d,reg] of Object.entries(h.dias)){
+  const o=S.meteo.get(estId+'_'+d),H=(o?.h||[]).filter(x=>x&&x.t!=null);
+  if(H.length<20)continue;// dia incompleto não serve de juiz
+  const T=H.map(x=>x.t),real=[Math.max(...T),Math.min(...T),sum(H.map(x=>x.p||0))];
+  dias.add(d);
+  for(const [lead,linha] of Object.entries(reg))for(const [sig,v] of Object.entries(linha)){
+   const k=sig+'|'+lead,a=ac[k]||(ac[k]={src:sig,lead:+lead,n:0,tmax:0,tmin:0,nt:0,chuva:0,nc:0,ok:0});
+   a.n++;
+   if(v[0]!=null&&v[1]!=null){a.tmax+=Math.abs(v[0]-real[0]);a.tmin+=Math.abs(v[1]-real[1]);a.nt++}
+   if(v[2]!=null){a.chuva+=Math.abs(v[2]-real[2]);a.nc++;if((v[2]>=1)===(real[2]>=1))a.ok++}}}
+ const L=Object.values(ac).filter(a=>a.nt||a.nc);
+ if(!L.length)return{dias:dias.size,linhas:[]};
+ for(const a of L){a.eTmax=a.nt?a.tmax/a.nt:null;a.eTmin=a.nt?a.tmin/a.nt:null;
+  a.eChuva=a.nc?a.chuva/a.nc:null;a.acerto=a.nc?a.ok/a.nc*100:null}
+ return{dias:dias.size,linhas:L};
+}
+function acertoCard(estId){
+ const A=acertoPrev(estId);
+ const intro='<p class="note">Todos os dias fica guardado o que cada modelo previa para os 7 dias seguintes. Aqui compara-se com o que a estação mediu: <b>erro médio</b> das máximas e mínimas, erro da chuva e quantas vezes acertou em <b>choveu ou não choveu</b> (1 mm). Quanto mais dias passarem, mais fiável fica esta conta.</p>';
+ if(!A)return `<div class="card sec"><h2>As previsões têm acertado?</h2>${intro}<p class="note">Ainda não há previsões guardadas. A sincronização começa a guardá-las na próxima atualização, e daqui a uma semana já há com que comparar.</p></div>`;
+ if(!A.linhas.length)return `<div class="card sec"><h2>As previsões têm acertado?</h2>${intro}<p class="note">Já se guardam previsões, mas ainda não há dias medidos para comparar. Volte dentro de dois ou três dias.</p></div>`;
+ const num=(v,u,c)=>v==null?'<span class="note" style="margin:0">—</span>':`<span class="tag ${c(v)}">${fn(v,1)}${u}</span>`;
+ const cT=v=>v<=1.5?'t0':v<=3?'t1':'t2',cC=v=>v<=2?'t0':v<=6?'t1':'t2',cA=v=>v>=80?'t0':v>=60?'t1':'t2';
+ const lead=[1,2,3,4,5,6,7].map(l=>A.linhas.find(a=>a.src==='P'&&a.lead===l)).filter(Boolean);
+ const porMod=FSRC.map(([sig,nome])=>{const L=A.linhas.filter(a=>a.src===sig&&a.lead<=3);
+  if(!L.length)return null;const w=(k,nk)=>{const n=sum(L.map(a=>a[nk]));return n?sum(L.map(a=>a[k]*a[nk]))/n:null};
+  return{nome,n:sum(L.map(a=>a.n)),eTmax:w('eTmax','nt'),eTmin:w('eTmin','nt'),eChuva:w('eChuva','nc'),
+   acerto:(()=>{const n=sum(L.map(a=>a.nc));return n?sum(L.map(a=>a.ok))/n*100:null})()}}).filter(Boolean);
+ const melhor=porMod.filter(m=>m.eTmax!=null).sort((a,b)=>(a.eTmax+a.eTmin)-(b.eTmax+b.eTmin))[0];
+ return `<div class="card sec"><h2>As previsões têm acertado?</h2>${intro}
+  <p class="note"><b>${A.dias}</b> ${A.dias===1?'dia já comparado':'dias já comparados'}.${melhor?` Nos 3 primeiros dias, quem tem errado menos nas temperaturas é o <b>${esc(melhor.nome)}</b>.`:''}</p>
+  <h3 style="margin:16px 0 6px;font-size:15px">Por antecedência (Open-Meteo, a que a app usa)</h3>
+  <div class="scroll"><table class="stack"><thead><tr><th>Antecedência</th><th class="n">Erro T máx</th><th class="n">Erro T mín</th><th class="n">Erro chuva</th><th class="n">Acertou se choveu</th><th class="n">Dias</th></tr></thead><tbody>
+  ${lead.map(a=>`<tr><td><b>${a.lead} ${a.lead===1?'dia':'dias'} antes</b></td><td class="n">${num(a.eTmax,' °C',cT)}</td><td class="n">${num(a.eTmin,' °C',cT)}</td><td class="n">${num(a.eChuva,' mm',cC)}</td><td class="n">${num(a.acerto,' %',cA)}</td><td class="n">${a.n}</td></tr>`).join('')||'<tr><td colspan="6" class="note">Sem dados.</td></tr>'}
+  </tbody></table></div>
+  <h3 style="margin:16px 0 6px;font-size:15px">Qual o modelo que acerta mais (1 a 3 dias)</h3>
+  <div class="scroll"><table class="stack"><thead><tr><th>Modelo</th><th class="n">Erro T máx</th><th class="n">Erro T mín</th><th class="n">Erro chuva</th><th class="n">Acertou se choveu</th><th class="n">Comparações</th></tr></thead><tbody>
+  ${porMod.map(m=>`<tr><td><b>${esc(m.nome)}</b></td><td class="n">${num(m.eTmax,' °C',cT)}</td><td class="n">${num(m.eTmin,' °C',cT)}</td><td class="n">${num(m.eChuva,' mm',cC)}</td><td class="n">${num(m.acerto,' %',cA)}</td><td class="n">${m.n}</td></tr>`).join('')}
+  </tbody></table></div></div>`;
+}
 function vPrev(){
  const p=PV();const head=`<div class="top"><div><h1>Previsão do tempo</h1><p>${p?esc(p.local)+' · '+fn(p.lat,3)+' N, '+fn(Math.abs(p.lon),3)+' O':'Póvoa (Cadaval)'}</p></div></div>`;
  if(!p)return head+emptyBox('Sem previsão','A previsão é atualizada com a sincronização automática (a cada 2 horas).','');
@@ -196,6 +243,7 @@ function vPrev(){
  <div class="scroll"><table><thead><tr><th>Modelo</th>${p.d.time.map(t=>`<th class="n">${pd(t).toLocaleDateString('pt-PT',{weekday:'short',day:'2-digit'})}</th>`).join('')}<th class="n">Total</th></tr></thead><tbody>
  ${mods.map(([k,v])=>`<tr><td><b>${esc(k)}</b></td>${v.p.map((x,i)=>`<td class="n">${fn(x,1)}<br><span class="note" style="margin:0">${fn(v.tmax?.[i],0)}°/${fn(v.tmin?.[i],0)}°</span></td>`).join('')}<td class="n"><b>${fn(sum(v.p),0)} mm</b></td></tr>`).join('')}
  <tr><td><b>Diferença</b></td>${p.d.time.map((t,i)=>{const xs=mods.map(([k,v])=>v.p[i]).filter(x=>x!=null);const dlt=xs.length?Math.max(...xs)-Math.min(...xs):0;return `<td class="n"><span class="tag ${dlt>=5?'t2':dlt>=2?'t1':'t0'}">${fn(dlt,1)}</span></td>`}).join('')}<td></td></tr></tbody></table></div></div>`:''}
+ ${acertoCard((stationOf()||{}).id)}
  <p class="note">Fonte: ${esc(p.fonte)} · atualizada ${esc(updTxt(p))}. Pode passar a usar a Meteoblue com uma chave de API.</p>`;
 }
-export {nowOf,PN,prevDays,riscos,last24,perStats,vPainel,heroBg,heroCard,frioBox,heroBind,gauge,PVD,pdayDet,pdayBind,countUp,animR,animIn,AG,CARD,cardOf,agoraOf,agoraCard,prevCard,vPrev};
+export {acertoPrev,acertoCard,nowOf,PN,prevDays,riscos,last24,perStats,vPainel,heroBg,heroCard,frioBox,heroBind,gauge,PVD,pdayDet,pdayBind,countUp,animR,animIn,AG,CARD,cardOf,agoraOf,agoraCard,prevCard,vPrev};

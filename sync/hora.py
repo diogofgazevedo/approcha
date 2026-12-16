@@ -68,6 +68,33 @@ def escrever(doc_id, obj):
     if cfg.get(doc_id, (None, None))[1]: e['ifVersion'] = cfg[doc_id][1]
     config_w.append(e)
 
+def guardar_prev(P):
+    """Guarda o que cada modelo previu hoje para os próximos dias, para depois se ver quem acertou.
+    Uma fotografia por dia (a primeira execução do dia manda), por data-alvo e por antecedência."""
+    hoje = dt.datetime.now(ZoneInfo('Europe/Lisbon')).date().isoformat()
+    h = dict(cfg.get('prevhist', ({}, None))[0]); h.pop('id', None)
+    dias = dict(h.get('dias') or {})
+    FONTES = (('P', None), ('E', 'ECMWF'), ('M', 'Météo-France (AROME/ARPEGE)'), ('I', 'DWD ICON'))
+    mudou = False
+    for i, alvo in enumerate(P['d']['time']):
+        lead = (dt.date.fromisoformat(alvo) - dt.date.fromisoformat(hoje)).days
+        if lead < 1 or lead > 7: continue
+        reg = dict(dias.get(alvo) or {})
+        if str(lead) in reg: continue          # já foi guardada hoje
+        linha = {}
+        for sig, nome in FONTES:
+            src = P['d'] if nome is None else (P.get('mod') or {}).get(nome)
+            if not src: continue
+            try: v = [src['tmax'][i], src['tmin'][i], src['p'][i]]
+            except (KeyError, IndexError, TypeError): continue
+            if all(x is None for x in v): continue
+            linha[sig] = [None if x is None else round(x, 1) for x in v]
+        if not linha: continue
+        reg[str(lead)] = linha; dias[alvo] = reg; mudou = True
+    corte = (dt.date.fromisoformat(hoje) - dt.timedelta(days=200)).isoformat()
+    for k in [k for k in dias if k < corte]: del dias[k]; mudou = True
+    if mudou: escrever('prevhist', {'id': 'prevhist', 'dias': dias})
+
 def correr(*cmd, env=None):
     r = subprocess.run(cmd, cwd=B, capture_output=True, text=True, timeout=900, env={**os.environ, **(env or {})})
     if r.returncode: raise RuntimeError((r.stderr or r.stdout).strip().splitlines()[-1][:160] if (r.stderr or r.stdout).strip() else f'código {r.returncode}')
@@ -101,6 +128,7 @@ if HIST:
         antes = cfg.get('previsao', ({}, None))[0].get('atualizado')
         correr('python3', 'forecast.py'); P = json.load(open(os.path.join(B, 'previsao.json')))
         if P.get('atualizado') and P.get('atualizado') != antes: escrever('previsao', P); resumo.append('previsão atualizada')
+        guardar_prev(P)
     except Exception as e: erros.append(f'previsão: {e} (mantida a anterior)')
 
 # ---------- alertas de tratamento ----------
