@@ -1,6 +1,6 @@
 import {comentCard} from './comentarios.js';
 import {$,addD,ds,esc,fdate,fn,pad,pd,sum,today,year} from './util.js';
-import {all,cfg,days,lastDay,stationOf,wet} from './dados.js';
+import {S,all,cfg,days,lastDay,stationOf,wet} from './dados.js';
 import {tratAll} from './tratamentos.js';
 import {PV} from './meteo.js';
 import {prevDays} from './painel.js';
@@ -12,7 +12,8 @@ const P={
  pirina:[[4,27],[8,15],[10,13],[12,11],[15,10],[20,9],[25,9]],
  stemph:{tmin:10,tmax:30,topt:[20,25],wmin:6,acum:3,alerta:0.6,grave:1.2},
  fogo:{base:15.6,teto:31.1,dias:4,lim:[150,300,500,800]},
- bichado:{base:10,teto:31,fases:[[139,'Início da eclosão – 1.ª geração'],[250,'Pico de eclosão – 1.ª geração'],[556,'Início do 2.º voo'],[694,'Início da eclosão – 2.ª geração'],[1111,'Início do 3.º voo'],[1250,'Início da eclosão – 3.ª geração']]},
+ // limiares 10 e 31,1 °C, corte horizontal; biofix = 1.ª captura continuada na armadilha (UC IPM; WSU). Fases: tabela da MSU em °F (base 50 °F) convertida para °C (×5/9)
+ bichado:{base:10,teto:31.1,fases:[[139,'Início da eclosão – 1.ª geração'],[194,'20 % da eclosão – 1.ª geração'],[278,'Pico de eclosão – 1.ª geração (até ≈ 360 GD)'],[589,'Início do 2.º voo'],[694,'Início da eclosão – 2.ª geração'],[889,'Pico do 2.º voo']]},
  psila:{base:5.5},
  ped:{tmin:4,curativo:5},// curativo até 5 dias depois do início da infeção (Sobreiro, Unirocha, 2001)
  kc:[0,0,0.45,0.6,0.85,1.05,1.1,1.1,0.9,0.7,0,0]
@@ -40,6 +41,8 @@ function dhDay(d){
  if(d.tmax==null)return 0;const tx=Math.min(d.tmax,f.teto);return Math.max(0,tx-f.base)*8;
 }
 function gd(d,base,teto){if(d.tmax==null||d.tmin==null)return 0;const tx=Math.min(d.tmax,teto),tn=Math.max(d.tmin,base);return Math.max(0,(tx+tn)/2-base)}
+// ET0 de Penman-Monteith (FAO-56) calculada pela Open-Meteo (dias passados em config/previsao.e0p e a previsão em .d)
+function et0pm(dia){const p=S.config.get('previsao');if(!p)return null;const v=p.e0p?.[dia];if(v!=null)return v;const i=p.d?.time?.indexOf(dia)??-1;return i>=0?p.d.et0?.[i]??null:null}
 function et0(d,lat){
  if(d.tmax==null||d.tmin==null)return null;
  const J=Math.round((pd(d.data)-new Date(pd(d.data).getFullYear(),0,0))/864e5);
@@ -68,7 +71,7 @@ function models(est){
  const fw=frutoWin(y);out.fruIni=fw[0];out.fruFim=fw[1];out.frutos=last>=fw[0]&&last<=fw[1];
  const mo=+last.slice(5,7);out.psilaOn=mo>=3&&mo<=11;
  const d7=days(est.id,addD(last,-6),last);
- out.et07=sum(d7.map(d=>et0(d,est.lat)||0));out.chuva7=sum(d7.map(d=>d.chuva||0));
+ {let npm=0;out.et07=sum(d7.map(d=>{const v=et0pm(d.data);if(v!=null){npm++;return v}return et0(d,est.lat)||0}));out.et0pm=npm}out.chuva7=sum(d7.map(d=>d.chuva||0));
  out.kc=P.kc[pd(last).getMonth()];out.etc7=out.et07*out.kc;
  return out;
 }
@@ -167,12 +170,29 @@ function vModelos(){
    <p class="note">Use em conjunto com as observações de posturas e ninfas registadas em Observações. A psila mostra-se de março a novembro.</p>
    <h3 style="margin-top:18px">Balanço hídrico — 7 dias</h3>`:'<p class="note">Balanço hídrico dos últimos 7 dias. A psila mostra-se de março a novembro.</p>'}
    ${[['ET₀',M.et07],['ETc (Kc '+fn(M.kc,2)+')',M.etc7],['Chuva efetiva (80 %)',M.chuva7*0.8]].map(([l,v])=>`<div style="margin-top:10px"><div class="row" style="justify-content:space-between;font-size:14px"><span>${l}</span><b>${fn(v,1)} mm</b></div><div class="bar"><i style="width:${Math.min(100,v/Math.max(1,M.et07,M.chuva7)*100)}%"></i></div></div>`).join('')}
-   <p class="note">Necessidade de rega estimada ≈ <b>${fn(Math.max(0,M.etc7-M.chuva7*0.8),0)} mm</b> nos últimos 7 dias (≈ ${fn(Math.max(0,M.etc7-M.chuva7*0.8)*10,0)} m³/ha), antes de descontar regas já feitas.</p>
+   <p class="note">Necessidade de rega estimada ≈ <b>${fn(Math.max(0,M.etc7-M.chuva7*0.8),0)} mm</b> nos últimos 7 dias (≈ ${fn(Math.max(0,M.etc7-M.chuva7*0.8)*10,0)} m³/ha), antes de descontar regas já feitas. ET₀ ${M.et0pm>=7?'de Penman-Monteith (FAO-56, Open-Meteo)':M.et0pm?`de Penman-Monteith em ${M.et0pm} dos 7 dias, Hargreaves nos outros`:'de Hargreaves (só temperaturas)'}.</p>
   </div>
  </div>
  ${fichasDoencas(est)}
+ ${fontesCard()}
  <p class="note">Os modelos são ferramentas de apoio à decisão com parâmetros de referência (pedrado: Villalta et al. 2000; estenfiliose: índice simplificado tipo BSPcast; fogo bacteriano: Maryblyt, o modelo usado pela DRAP Centro; graus-dia de Cydia pomonella). Confirme sempre com as observações de campo e os Avisos Agrícolas da sua região antes de tratar.</p>`;
 }
+/* ---------- bases científicas (resumo de docs/BIBLIOGRAFIA.md) ---------- */
+// estado: 0 confirmado, 1 corrigido na revisão de 16-12-2026, 2 por validar
+const FONTES=[
+ ['Pedrado',0,'Horas de molhagem para infeção por ascósporos (27 h a 4 °C … 9 h a 20–25 °C).','Villalta et al. (2000) Aust. J. Agric. Res. 51:97–106; Spotts & Cervantes (1991) Plant Dis. 75:1204'],
+ ['Fogo bacteriano',0,'Maryblyt: EIP ≥ 100 (110 graus-hora > 18,3 °C em 4 dias), molhagem e T média ≥ 15,6 °C com flor aberta.','Steiner (1990); Lightner & Steiner (1992); MSU Enviro-weather; guia DGAV/COTHN/ANP/INIAV (2025)'],
+ ['Estenfiliose',2,'Índice simplificado com a estrutura do BSPcast. Falta usar as equações originais e o limiar de risco acumulado em 3 dias ≥ 0,4.','Montesinos et al. (1995) Phytopathology 85:586–592; Llorente et al. (2000, 2011); GO ProtecEstenfilio; INIAV (2024)'],
+ ['Bichado',1,'Graus-dia 10–31,1 °C desde o biofix. Fases da tabela MSU convertidas para °C: 2.º voo aos 589 GD (antes 556); retiradas as fases da 3.ª geração, que não tinham fonte.','UC IPM; WSU Decision Aid; MSU Extension (Enviro-weather)'],
+ ['Psila',2,'Graus-dia desde 1 de janeiro com base 5,5 °C, sem fonte. A literatura dá 3,5–4,3 °C (campo) a 11–12 °C (laboratório). Use só para comparar anos, sempre com as observações.','Schaub, Graf & Butturini (2005) Entomol. Exp. Appl. 117:105–111; Reeves et al. (2025) J. Pest Sci.'],
+ ['ET₀ e rega',1,'Penman-Monteith FAO-56 (Open-Meteo) no balanço de 7 dias; Hargreaves só quando falta. O Kc mensal da pereira ainda está por validar.','Allen et al. (1998) FAO-56; Andrade & Ventura (2024) Finisterra'],
+ ['Frio',0,'Horas 0–7,2 °C (500–550 h), Utah e Modelo Dinâmico (30 porções). No clima da Rocha, o Dinâmico é o mais fiável.','Couto (1979); Richardson et al. (1974); Fishman & Erez (1987); Fernandez et al. (2021); Fraga & Santos (2021)'],
+ ['Fenologia',0,'Datas médias de 1995–2018 do INIAV na Quinta Nova (Alcobaça); ajustáveis em Definições.','INIAV'],
+ ['Calibre',2,'Crescimento de 0,053/dia, média de 12 pomares do Oeste: falta a referência exata. Melhora com as medições do pomar.','—']];
+function fontesCard(){const tg=['<span class="tag t0">confirmado</span>','<span class="tag t1">corrigido</span>','<span class="tag t9">por validar</span>'];
+ return `<details class="card" style="margin-top:16px"><summary><b>Bases científicas</b> <span class="note" style="margin:0">— de onde vêm os números e o que ainda falta validar</span></summary>
+ <div class="scroll"><table class="stack" style="margin-top:10px"><thead><tr><th>Modelo</th><th>Estado</th><th>O que a app faz</th><th>Fontes</th></tr></thead><tbody>${FONTES.map(([m,e,t,f])=>`<tr><td><b>${m}</b></td><td>${tg[e]}</td><td>${t}</td><td class="s">${f}</td></tr>`).join('')}</tbody></table></div>
+ <p class="note">Revisão de 16-12-2026. A lista completa, com ligações, está em docs/BIBLIOGRAFIA.md no repositório. Os modelos apoiam a decisão e não substituem as circulares da Estação de Avisos nem as observações no pomar.</p></details>`}
 /* ---------- motor de risco das doenças, hora a hora (observado + previsão) ---------- */
 // Fogo bacteriano: modelo Maryblyt (Steiner), o usado pela DRAP Centro e validado no Oeste com o COTHN e o INIAV.
 // Com flores abertas, há infeção quando se juntam: (H) potencial epifítico EIP ≥ 100, isto é 110 graus-hora acima de 18,3 °C nos últimos 4 dias;

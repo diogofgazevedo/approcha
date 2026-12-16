@@ -27,5 +27,11 @@ try:
         doc['mod'][n] = {'p': m.get('precipitation_sum_' + k), 'tmax': m.get('temperature_2m_max_' + k), 'tmin': m.get('temperature_2m_min_' + k)}
 except Exception as e:
     doc['modErro'] = str(e)[:200]
+# ET0 de Penman-Monteith (FAO-56) dos últimos 10 dias, para o balanço hídrico (o Hargreaves só usa temperaturas)
+try:
+    e = get(base.replace('forecast_days=7', 'forecast_days=1') + "&past_days=10&daily=et0_fao_evapotranspiration")['daily']
+    doc['e0p'] = {t: v for t, v in zip(e['time'], e['et0_fao_evapotranspiration']) if v is not None}
+except Exception as ex:
+    doc['e0pErro'] = str(ex)[:200]
 json.dump(doc, open(os.path.join(B, 'previsao.json'), 'w'), separators=(',', ':'))
 print('previsão', doc['d']['time'][0], '→', doc['d']['time'][-1], 'modelos:', list(doc['mod']))

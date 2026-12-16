@@ -1,0 +1,115 @@
+# Bases científicas dos modelos da AppRocha
+
+Revisão feita a 16-12-2026. Para cada modelo: o que a app faz, o estado da verificação e as fontes.
+Estado: **confirmado** (os valores batem com a fonte), **corrigido** (mudado nesta revisão), **por validar** (falta a fonte primária ou calibração local).
+
+O cartão «Bases científicas» na página Modelos de risco (`FONTES` em `js/modelos.js`) resume esta lista.
+
+## Doenças
+
+### Pedrado (*Venturia pirina*) — confirmado
+- Horas mínimas de folha molhada para infeção por ascósporos: 27, 15, 13, 11, 10, 9 e 9 h a 4, 8, 10, 12, 15, 20 e 25 °C. É exatamente a tabela `P.pirina`.
+  Villalta, O., Washington, W.S., Rimmington, G.M., Taylor, P.A. (2000). Effects of temperature and leaf wetness duration on infection of pear leaves by *Venturia pirina*. *Australian Journal of Agricultural Research* 51: 97–106. https://doi.org/10.1071/AR99068
+- Frutos: Spotts, R.A., Cervantes, L.A. (1991). *Plant Disease* 75: 1204–1207.
+- Interrupções da molhagem reduzem as lesões: Villalta et al. (2000), *Australasian Plant Pathology*.
+- Prática no Oeste: Sobreiro (Unirocha, 2001), repositório do IPCB.
+
+### Fogo bacteriano (*Erwinia amylovora*) — confirmado
+- Maryblyt (Steiner, 1990; Lightner & Steiner, 1992). Com flores abertas, há infeção quando se juntam as seguintes condições:
+  - EIP ≥ 100, isto é, 198 graus-hora acima de 65 °F, o que dá 110 graus-hora acima de 18,3 °C (o valor de `P.fogo.eip`);
+  - molhagem: chuva ≥ 0,25 mm ou orvalho, ou chuva ≥ 2,5 mm na véspera;
+  - temperatura média ≥ 15,6 °C.
+- Fontes:
+  - MSU Extension, *Understanding the fire blight model on the Enviro-weather web site*: https://www.canr.msu.edu/news/understanding_the_fire_blight_model_on_the_enviro_weather_web_site
+  - UC IPM, Fire blight: https://ipm.ucanr.edu/DISEASE/DATABASE/fireblight.html
+- Nota: no Maryblyt 4.x a janela do EIP conta-se em graus-dia (80 GD > 4,4 °C na macieira; 120 na pereira, segundo a UC IPM). A app usa os últimos 4 dias, como a versão de Enviro-weather.
+- Guia «Medidas para o controlo do Fogo Bacteriano» (DGAV, COTHN, ANP, INIAV, 2025): janela para cortes e produtos.
+
+### Estenfiliose (*Stemphylium vesicarium*) — por validar
+- A app usa um índice simplificado com a estrutura do BSPcast:
+  - risco diário a partir das horas de molhagem e da temperatura média nesse período;
+  - acumulado de 3 dias.
+  Os coeficientes da equação original não foram usados.
+- BSPcast:
+  - Montesinos, E., Moragrega, C., Llorente, I., Vilardell, P., Bonaterra, A., Ponti, I., Bugiani, R., Cavanni, P., Brunelli, A. (1995). Development and evaluation of an infection model for *Stemphylium vesicarium* on pear based on temperature and wetness duration. *Phytopathology* 85: 586–592.
+  - Ensaios com temperaturas de 5 a 30 °C e 0 a 24 h de molhagem. O ótimo é cerca de 21 °C nas folhas e 22,6 °C nos frutos, com mais de 24 h de molhagem.
+- Limiar de tratamento: risco acumulado de 3 dias **CR ≥ 0,4** (Llorente et al., 2000, *Plant Disease*), com 25–50 % menos tratamentos. Na versão revista usa-se o risco diário Rm ≥ 0,2 e conta-se a humidade relativa nas interrupções da molhagem, mas não melhorou o controlo (Llorente et al., 2011).
+- Molhagem interrompida ≥ 3 h com humidade baixa corta a infeção: Llorente & Montesinos (2002).
+- Falsos alarmes quando há pouco inóculo: modelo de esporos BSPspor (Rossi et al., 2005/2006).
+- Revisão: Llorente, I. et al. (2012). An update on control of brown spot of pear. *Trees* 26: 239–245. https://link.springer.com/article/10.1007/s00468-011-0607-1
+- Clima e epidemiologia: *European Journal of Plant Pathology* (2026). https://link.springer.com/article/10.1007/s10658-026-03336-w
+- Oeste:
+  - GO ProtecEstenfilio (Pereira, 2022, ISA): https://repositorio.ulisboa.pt/handle/10400.5/29554
+  - Santos (2019, ISA): https://repositorio.ulisboa.pt/handle/10400.5/18392
+  - Boletim técnico INIAV 2024/03 «Estenfiliose»: o BSPcast permite menos aplicações sem perder eficácia, exceto em pomares com histórico de incidência alta.
+- **Para validar:** obter as equações de Montesinos et al. (1995) junto do INIAV ou do COTHN, e trocar o índice simplificado pelo BSPcast com CR ≥ 0,4. Hoje os limiares da app (0,6 e 1,2) estão noutra escala.
+
+## Pragas
+
+### Bichado (*Cydia pomonella*) — corrigido
+- Graus-dia com limiares de 10 °C e 31,1 °C, corte horizontal, contados a partir do biofix (1.ª captura continuada na armadilha sexual).
+  - UC IPM, Codling moth: https://ipm.ucanr.edu/weather/phenology-models-description/codling-moth/
+  - WSU, modelos preditivos: https://treefruit.wsu.edu/predictive-models/
+- Fases (tabela da MSU em graus-dia °F, base 50 °F, convertida para °C, ×5/9):
+
+  | Fase | °F | °C |
+  |---|---|---|
+  | Início da eclosão, 1.ª geração | 250 | 139 |
+  | 20 % da eclosão | 350 | 194 |
+  | Pico da eclosão | 500–650 | 278–361 |
+  | Início do 2.º voo | 1060 | 589 |
+  | Início da eclosão, 2.ª geração | 1250 | 694 |
+  | Pico do 2.º voo | 1600 | 889 |
+
+  Fonte: MSU Extension, *Codling moths: thinking about Enviro-weather model…*: https://www.canr.msu.edu/news/codling_moths_thinking_about_enviro_weather_model_and_hot_and_cold_temperat
+- **Correções desta revisão:**
+  - o 2.º voo passou de 556 para 589 GD;
+  - o limiar superior passou de 31 para 31,1 °C;
+  - saíram o «3.º voo» (1111 GD) e a «eclosão da 3.ª geração» (1250 GD), que não tinham fonte. A 3.ª geração depende do ano e do local.
+- O biofix também pode ser dispensado e contar-se desde 1 de janeiro (Jones et al., 2008, *J. Econ. Entomol.* 101: 1651; biofix médio aos 96 GD). Fica como alternativa a estudar.
+
+### Psila (*Cacopsylla pyri*) — por validar
+- A app mostra os graus-dia desde 1 de janeiro com base 5,5 °C. Não encontrámos fonte para os 5,5 °C.
+- Valores publicados para *C. pyri*, muito variáveis:
+  - ovo com 4,1 °C e 164 GD, e ninfa com 4,3 °C, em estudo de campo;
+  - 3,5 °C no modelo do FruitWeb (baseado em Schaub et al., 2005);
+  - 11,3–12,4 °C em estudos de laboratório.
+- Modelo fenológico: Schaub, L., Graf, B., Butturini, A. (2005). Phenological model of pear psylla *Cacopsylla pyri*. *Entomologia Experimentalis et Applicata* 117: 105–111. Resumo em francês: https://www.revuevitiarbohorti.ch/wp-content/uploads/2008_02_f_955.pdf
+- Avaliação recente: Reeves et al. (2025), *Journal of Pest Science*: https://centaur.reading.ac.uk/120944/2/Reeves%20et%20al.%202025%20J.%20Pest%20Sc..pdf
+- **Para validar:** usar o modelo de Schaub et al. (2005), com os seus limiares e somas por estado. Até lá, o valor serve só para comparar anos e deve ser sempre lido com as observações de posturas e ninfas.
+
+## Rega
+
+### ET₀ — corrigido
+- Antes: Hargreaves-Samani, que usa só temperaturas. Em Portugal funciona bem quando calibrado localmente (Andrade & Ventura, 2024, *Finisterra*: https://revistas.rcaap.pt/finisterra/article/view/33850), mas subestima no litoral.
+- Agora: o balanço hídrico de 7 dias usa a ET₀ de **Penman-Monteith (FAO-56)** calculada pela Open-Meteo com temperatura, vento, humidade e radiação (`sync/forecast.py`, `config/previsao.e0p`). O Hargreaves fica só como recurso. https://openmeteo.substack.com/p/reference-evapotranspiration-for
+- Allen, R.G., Pereira, L.S., Raes, D., Smith, M. (1998). *Crop evapotranspiration*, FAO Irrigation and Drainage Paper 56. https://www.fao.org/4/x0490e/x0490e00.htm
+
+### Kc da pereira — por validar
+- A app usa Kc mensais de 0,45 (março) a 1,10 (julho e agosto).
+- O FAO-56 dá valores para «Apples, Cherries, Pears»: Kcb, no Quadro 17, entre 0,90 e 1,15 a meio do ciclo, conforme o enrelvamento. Falta conferir o Quadro 12 com o documento original.
+- **Para validar:** curva do Kc com as datas da fenologia da Rocha e o enrelvamento do pomar.
+
+## Frio e fenologia
+
+### Necessidade de frio — confirmado
+- Três modelos:
+  - horas entre 0 e 7,2 °C: 500–550 h (Couto, 1979; Caderno de Especificações da Pera Rocha do Oeste);
+  - Utah (Richardson et al., 1974);
+  - Dinâmico (Fishman & Erez, 1987), com 30 porções por omissão: a mediana para pereira (Fernandez et al., 2021, *Agricultural and Forest Meteorology*).
+- Na região da Rocha o frio é muitas vezes insuficiente, e os modelos Utah e de horas de frio ajustam-se mal ao clima mediterrânico (ISHS, *Acta Horticulturae* 671). Por isso o Modelo Dinâmico é a referência do Painel.
+- Projeções para Portugal: Fraga & Santos (2021), *Frontiers in Plant Science* 12: 689121. https://www.frontiersin.org/articles/10.3389/fpls.2021.689121
+- Outro estudo indica 43,9–49,2 porções para pereira, sem dizer a cultivar (*Agronomy* 13: 518, 2023). Se a floração vier antes do que a app prevê, baixar a necessidade em Definições.
+
+### Fenologia — confirmado (dados locais)
+- Datas médias de 1995–2018 do INIAV (Quinta Nova, Alcobaça): início da floração ≈ 30/03, plena floração ≈ 10/04. Podem ser ajustadas em Definições.
+
+### Calibre — por validar
+- A taxa de 0,053/dia (média de 12 pomares do Oeste) precisa da referência exata. Ganha precisão com as medições do próprio pomar.
+
+## O que falta e ideias úteis com base científica
+1. BSPcast com as equações originais (Montesinos et al., 1995) e o limiar CR ≥ 0,4.
+2. Modelo da psila de Schaub et al. (2005), com a distribuição dos estados das 1.ª e 2.ª gerações.
+3. Bichado sem biofix, desde 1 de janeiro (Jones et al., 2008), para quem não tem armadilha.
+4. Calibrar o Hargreaves com a Penman-Monteith dos dias com os dois valores, para os anos antigos do histórico.
+5. Comparar os alertas da app com as circulares da Estação de Avisos (DRAP LVT/Centro) de cada campanha.
