@@ -191,10 +191,46 @@ function resumoDe(r){
   q.horas!=null?fn(q.horas,1)+' h':null,q.kg!=null?fn(q.kg,0)+' kg':null].filter(Boolean).join(' · ');
  return `<b>${esc(m?.t||r.mid)}</b>${det?' · '+esc(det):''} · ${esc(onde)} · ${fdate(q.data)}`;
 }
+// ---- ditado por voz ---------------------------------------------------------
+// Usa o reconhecimento de voz do próprio telemóvel ou navegador (Web Speech API), que é
+// gratuito. No iPhone pode não existir dentro da app instalada: aí fica o microfone do
+// teclado, que faz o mesmo e até funciona sem rede.
+const VOZ=()=>window.SpeechRecognition||window.webkitSpeechRecognition||null;
+const temVoz=()=>!!VOZ();
+function ligarVoz(ta,ver){
+ const B=$('#fzv'),E=$('#fzvs'),T=$('#fzvt');if(!B||!T||!VOZ())return()=>{};
+ let rec=null,base='',finais='',aOuvir=false;
+ const estado=(t,cor)=>{if(E){E.textContent=t||'';E.style.color=cor||''}};
+ const desligar=()=>{aOuvir=false;T.textContent='Ditar';B.classList.remove('p');
+  if(rec){try{rec.onend=null;rec.stop()}catch(e){}rec=null}};
+ B.onclick=()=>{
+  if(aOuvir){desligar();estado('');return}
+  try{rec=new (VOZ())()}catch(e){estado('Este aparelho não deixa ditar aqui.');return}
+  rec.lang='pt-PT';rec.continuous=true;rec.interimResults=true;
+  base=ta.value.trim();finais='';
+  rec.onstart=()=>{aOuvir=true;T.textContent='A ouvir — tocar para parar';B.classList.add('p');estado('Fale como se estivesse a contar o que fez.')};
+  rec.onresult=e=>{let prov='';
+   for(let i=e.resultIndex;i<e.results.length;i++){const r=e.results[i];
+    if(r.isFinal)finais+=r[0].transcript+' ';else prov+=r[0].transcript}
+   ta.value=[base,finais+prov].filter(Boolean).join(' ').replace(/\s+/g,' ').trim();ver()};
+  rec.onerror=ev=>{desligar();
+   estado(ev.error==='not-allowed'||ev.error==='service-not-allowed'
+    ?'Falta dar autorização ao microfone nas definições do aparelho.'
+    :ev.error==='no-speech'?'Não ouvi nada. Tente outra vez.'
+    :ev.error==='network'?'O ditado precisa de rede. Sem rede, use o microfone do teclado.'
+    :'Não consegui ouvir ('+ev.error+').','var(--alert)')};
+  rec.onend=()=>{const t=ta.value.trim();desligar();estado(t?'Pronto. Confirme o que está escrito.':'')};
+  try{rec.start()}catch(e){desligar();estado('Não consegui começar a ouvir.')}
+ };
+ return desligar;
+}
 function openFrase(){
  $('#frm').innerHTML=`<div class="row" style="justify-content:space-between"><h2>Escreva o que fez</h2><button type="button" class="btn sm" id="fx">Fechar</button></div>
- <p class="note">Numa frase, como lhe sair. A app percebe a data, as parcelas, os trabalhos e os produtos do catálogo, e guarda já o registo. O que faltar completa-se depois — fica marcado.</p>
+ <p class="note">Numa frase, como lhe sair — a escrever ou a ditar. A app percebe a data, as parcelas, os trabalhos e os produtos do catálogo, e guarda já o registo. O que faltar completa-se depois — fica marcado.</p>
  <textarea id="fz" rows="3" placeholder="Hoje andei a gradar nas parcelas todas" style="width:100%"></textarea>
+ <div class="row" style="gap:6px;margin:8px 0;align-items:center">
+  ${temVoz()?'<button type="button" class="btn" id="fzv"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" style="display:inline-block;vertical-align:-4px;margin-right:6px"><path d="M12 3a3 3 0 0 1 3 3v6a3 3 0 0 1-6 0V6a3 3 0 0 1 3-3z"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg><span id="fzvt">Ditar</span></button>':''}
+  <span id="fzvs" class="note" style="margin:0">${temVoz()?'':'Para ditar, use o microfone do teclado do telemóvel.'}</span></div>
  <div class="row" style="gap:6px;margin:8px 0">${EXEMPLOS.map((e,i)=>`<button type="button" class="btn sm" data-ex="${i}">${esc(e)}</button>`).join('')}</div>
  <div id="fzp"></div>
  <div class="row" style="margin-top:12px"><button type="button" class="btn p" id="fzg" disabled>Guardar</button><button type="button" class="btn" id="fzd" disabled>Guardar e completar</button></div>`;
@@ -211,13 +247,15 @@ function openFrase(){
    ${falta.length?`<p class="note" style="margin-top:8px">Fica por completar: <b>${falta.map(esc).join(', ')}</b>.</p>`:''}`};
  ta.oninput=ver;
  F.onsubmit=e=>e.preventDefault();
- $('#fx').onclick=()=>$('#dlg').close();
+ const parar=ligarVoz(ta,ver);
+ $('#fx').onclick=()=>{parar();$('#dlg').close()};
+ $('#dlg').addEventListener('close',parar,{once:true});
  F.querySelectorAll('[data-ex]').forEach(b=>b.onclick=()=>{ta.value=EXEMPLOS[+b.dataset.ex];ver();ta.focus()});
- const grava=async abrir=>{const L=lista;if(!L.length)return;bg.disabled=bd.disabled=true;
+ const grava=async abrir=>{const L=lista;if(!L.length)return;parar();bg.disabled=bd.disabled=true;
   const n=await guardar(L);$('#dlg').close();
   toast(n===1?'Registo guardado':n+' registos guardados');
   if(abrir)location.hash='#'+L[0].mid;else render()};
  bg.onclick=()=>grava(false);bd.onclick=()=>grava(true);
  $('#dlg').showModal();setTimeout(()=>ta.focus(),60);
 }
-export {lerFrase,porCompletar,openFrase,resumoDe,fold,dataDe,parcelasDe,produtosDe,numeros,alvoDe};
+export {temVoz,lerFrase,porCompletar,openFrase,resumoDe,fold,dataDe,parcelasDe,produtosDe,numeros,alvoDe};
