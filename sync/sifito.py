@@ -1,11 +1,16 @@
 #!/usr/bin/env python3
-"""Catálogo DGAV/SIFITO: produtos fitofarmacêuticos autorizados em pereira -> coleção `sifito` da aplicação.
+"""Catálogo DGAV/SIFITO -> coleção `sifito` da aplicação.
+Blocos s* : produtos autorizados em pereira, com os usos (doses, IS, inimigos).
+Blocos i* : índice de todos os produtos autorizados em Portugal (nome, APV, substância, teor), sem usos,
+            só para identificar o que chega num orçamento ou numa fatura.
 Uso: python3 sifito.py [DUMP_SIFITO]   (DUMP = db_list da coleção sifito, para as versões; opcional)
 Escreve sifito_docs/*.json e batches_sifito.json (lotes para db_write_files)."""
 import json, os, re, sys, time, glob, urllib.request, urllib.parse, datetime as dt
 B = os.path.dirname(os.path.abspath(__file__)); OUT = os.path.join(B, 'sifito_docs')
-CULT = ['Pereira', 'Macieira; Pereira', 'Pereira; Pereira-nashi', 'Pomóideas', 'Frutos pequenos, frutos secos, pomóideas e prunóideas',
-        'Árvores de fruto', 'Pomares', 'pomares jovens']
+# qualquer cultura que mencione pereira (o SIFITO escreve "Macieira; Pereira", "Pereira-nashi", ...)
+# mais as culturas genéricas que abrangem o pomar
+CULT = ['Pomóideas', 'Frutos pequenos, frutos secos, pomóideas e prunóideas', 'Árvores de fruto', 'Pomares', 'pomares jovens']
+FILTROS = ["NomeCultura~contains~'ereira'"] + ["NomeCultura~eq~'" + c.replace("'", "''") + "'" for c in CULT]
 def post(url, form):
     for i in range(4):
         try:
@@ -22,8 +27,12 @@ def read_all(ep, flt=''):
         out += d['Data']
         if pg * 500 >= d['Total']: return out
         pg += 1; time.sleep(1)
-usos = []
-for c in CULT: usos += read_all('divulgacaousos_read', "NomeCultura~eq~'" + c.replace("'", "''") + "'")
+usos, vistos = [], set()
+for f in FILTROS:
+    for u in read_all('divulgacaousos_read', f):
+        k = (u['TipoAutProd'], u['NumAutProd'], u.get('NomeCultura'), u.get('NomeInimigo'), u.get('Dose'), u.get('IsIr'), u.get('ÉpocaAplic'))
+        if k in vistos: continue
+        vistos.add(k); usos.append(u)
 prods = {(p['TipoAutProd'], p['NumAutProd']): p for p in read_all('divulgacaoprodutos_read')}
 cl = lambda s, n=None: (re.sub(r'\s+', ' ', str(s or '')).strip()[:n] if n else re.sub(r'\s+', ' ', str(s or '')).strip())
 d10 = lambda s: (s or '')[:10]
@@ -44,6 +53,13 @@ for u in usos:
     if lu and lu < str(dt.date.today() + dt.timedelta(days=3 * 365)): us['lu'] = lu
     o['usos'].append({k2: v for k2, v in us.items() if v not in ('', '-', None)})
 lst = sorted(cat.values(), key=lambda o: o['nome'].lower())
+# Índice de identificação: TODOS os produtos autorizados em Portugal, sem usos. Serve só para
+# saber de que se trata um nome que chega num orçamento ou numa fatura — não entra nas escolhas
+# de tratamento, que continuam a sair só do catálogo da pereira.
+idxl = sorted(({'id': f"{p['TipoAutProd']}-{p['NumAutProd']}", 'nome': cl(p['DesignCom']), 'apv': f"{p['TipoAutProd']} {p['NumAutProd']}",
+                'subst': cl(p.get('SaSin')), 'teor': cl(p.get('Teores')), 'form': cl(p.get('TipoFormul2')),
+                'tit': cl(p.get('Req2')), 'val': d10(p.get('DataValidAut'))}
+               for p in prods.values() if f"{p['TipoAutProd']}-{p['NumAutProd']}" not in cat), key=lambda o: o['nome'].lower())
 os.makedirs(OUT, exist_ok=True)
 for f in glob.glob(os.path.join(OUT, '*.json')): os.remove(f)
 versions = {}
@@ -60,11 +76,20 @@ ids = []
 for i, ps in enumerate(docs):
     did = f's{i:02d}'; ids.append(did)
     json.dump({'id': did, 'p': ps}, open(os.path.join(OUT, did + '.json'), 'w'), ensure_ascii=False, separators=(',', ':'))
+idocs, cur, size = [], [], 0
+for o in idxl:
+    n = len(json.dumps(o, ensure_ascii=False, separators=(',', ':')))
+    if cur and size + n > 120_000: idocs.append(cur); cur, size = [], 0
+    cur.append(o); size += n
+if cur: idocs.append(cur)
+for i, ps in enumerate(idocs):
+    did = f'i{i:02d}'; ids.append(did)
+    json.dump({'id': did, 'x': ps}, open(os.path.join(OUT, did + '.json'), 'w'), ensure_ascii=False, separators=(',', ':'))
 for did in versions:  # blocos que deixaram de ser precisos ficam vazios
-    if did.startswith('s') and did not in ids:
-        ids.append(did); json.dump({'id': did, 'p': []}, open(os.path.join(OUT, did + '.json'), 'w'))
-meta = {'id': '_meta', 'atualizado': dt.datetime.now(dt.timezone.utc).isoformat(timespec='seconds'), 'produtos': len(lst), 'usos': sum(len(o['usos']) for o in lst),
-        'blocos': [d for d in ids if os.path.getsize(os.path.join(OUT, d + '.json')) > 20], 'fonte': 'DGAV — SIFITO, usos autorizados em pereira'}
+    if did[0] in 'si' and did not in ids:
+        ids.append(did); json.dump({'id': did, 'p': [], 'x': []}, open(os.path.join(OUT, did + '.json'), 'w'))
+meta = {'id': '_meta', 'atualizado': dt.datetime.now(dt.timezone.utc).isoformat(timespec='seconds'), 'produtos': len(lst), 'usos': sum(len(o['usos']) for o in lst), 'indice': len(idxl),
+        'blocos': [d for d in ids if os.path.getsize(os.path.join(OUT, d + '.json')) > 20], 'fonte': 'DGAV — SIFITO: usos autorizados em pereira e índice de todos os produtos autorizados'}
 json.dump(meta, open(os.path.join(OUT, '_meta.json'), 'w'), ensure_ascii=False); ids.append('_meta')
 batches, cur, size = [], [], 0
 for did in ids:
@@ -75,4 +100,4 @@ for did in ids:
     cur.append(e); size += n
 if cur: batches.append(cur)
 json.dump(batches, open(os.path.join(B, 'batches_sifito.json'), 'w'), indent=0)
-print(f"produtos={meta['produtos']} usos={meta['usos']} blocos={len(meta['blocos'])} lotes={len(batches)} tamanho={sum(os.path.getsize(os.path.join(OUT, d + '.json')) for d in ids)//1024} KB")
+print(f"produtos={meta['produtos']} usos={meta['usos']} indice={meta['indice']} blocos={len(meta['blocos'])} lotes={len(batches)} tamanho={sum(os.path.getsize(os.path.join(OUT, d + '.json')) for d in ids)//1024} KB")

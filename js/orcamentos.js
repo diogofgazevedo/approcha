@@ -177,7 +177,9 @@ const substDe=it=>{const c=catDe(it.ref);if(c&&c.subst)return c.subst;return it.
 // só se for igual em todos; o n.º de autorização não, porque esse não se adivinha.
 let IDXc=null,IDX=null;
 function idx(){if(IDX&&IDXc===CAT)return IDX;IDXc=CAT;IDX=new Map();
- for(const c of CAT?.list||[])for(const w of new Set(canon(c.nome).split(' ').filter(w=>w.length>=5))){
+ // o índice (blocos `x`) traz todos os produtos autorizados no país, não só os da pereira:
+ // é o que permite identificar um herbicida que o fornecedor cota e que aqui não se pode usar
+ for(const c of [...(CAT?.list||[]),...(CAT?.idx||[])])for(const w of new Set(canon(c.nome).split(' ').filter(w=>w.length>=5))){
   if(!IDX.has(w))IDX.set(w,[]);IDX.get(w).push(c)}
  return IDX}
 const PNc=new Map();
@@ -187,8 +189,10 @@ function porNome(nome){const k=canon(nome);if(PNc.has(k))return PNc.get(k);
   for(const w of ws){const L=I.get(w);if(!L){hit=null;break}hit=hit?hit.filter(c=>L.includes(c)):L}
   if(hit&&hit.length&&hit.length<=12){
    const S=[...new Set(hit.map(c=>canon(c.subst)).filter(Boolean))];
-   if(S.length===1){const T=[...new Set(hit.map(teorDe).filter(Boolean))];
-    r={subst:hit[0].subst,teor:T.length===1?T[0]:''}}}}
+   if(S.length===1){const T=hit.map(teorDe);
+    // o teor só se diz se for o mesmo em todos — um teor em branco não é acordo nenhum
+    // sem nenhum destes produtos no catálogo da pereira, é coisa que aqui não se pode aplicar
+    r={subst:hit[0].subst,teor:T.every(Boolean)&&new Set(T).size===1?T[0]:'',fora:!hit.some(c=>c.usos)}}}}
  PNc.set(k,r);return r}
 // todas as linhas de todos os orçamentos, já com as contas feitas
 function linhas(){
@@ -199,12 +203,17 @@ function linhas(){
  for(const o of all('orcamentos'))for(const it of o.itens||[])
   if(it.pedido){for(const k of [fold(it.cat||''),fold(it.nome||'')])if(k&&!PED.has(k))PED.set(k,it.pedido)}
  for(const o of all('orcamentos'))for(const it of o.itens||[]){
-  const c=catDe(it.ref);
+  // o n.º de autorização e o teor só se assumem quando o nome bate certo com o do catálogo:
+  // "Curenox" sozinho pode ser o CURENOX 50 ou o CURENOX 52 FLOW, e não se inventa qual
+  const c0=catDe(it.ref),c=c0&&canon(c0.nome)===canon(it.nome)?c0:null;
   const x={...it,oid:o.id,fornecedor:o.fornecedor||it.quem||'(sem fornecedor)',data:o.data,validade:o.validade,
-   iva:it.iva||o.iva||'',subst:substDe(it),
-   // o que a DGAV diz deste produto: sem isto não se sabe o que se está a comparar
+   iva:it.iva||o.iva||'',subst:c&&c.subst?c.subst:(it.sub0||insDe(it.ref)?.npk||''),
    apv:c?.apv||'',teor:teorDe(c),dgav:c?c.nome:''};
-  if(!x.subst){const g=porNome(it.nome);if(g){x.subst=g.subst;x.teor=g.teor}}
+  // sem produto certo, vale o que é comum a todos os que se chamam assim
+  const g=porNome(it.nome);
+  if(g){if(!x.subst)x.subst=g.subst;if(!x.teor)x.teor=g.teor;if(!c0)x.fora=g.fora}
+  // um teor em g/L numa embalagem de kg (ou ao contrário) é de outro produto: não se mostra
+  if(x.teor&&/\/(L|kg)$/.test(x.teor)&&(x.u==='L'||x.u==='kg')&&!x.teor.endsWith('/'+x.u))x.teor='';
   // quanto custaria a quantidade que se pediu
   if(!x.pedido)x.pedido=PED.get(fold(x.cat||''))||PED.get(fold(x.nome||''))||null;
   x.total=x.pedido&&x.pedido.u===x.u&&x.pu!=null?x.pedido.v*x.pu:null;
@@ -380,7 +389,7 @@ function vOrc(){
  // a lista dos preços: embalagem, quanto custa e quanto custa a unidade. Mais nada —
  // numa tabela normal cada preço ocupava seis linhas no telemóvel.
  const tab=(R,ped,marcar)=>`<div class="prcs">${R.map((x,i)=>`<div class="prc${i===0&&marcar?' best':''}">
-   <div><b>${esc(x.nome)}</b><br><span class="note" style="margin:0">${esc(x.fornecedor)}${x.subst?' · '+esc(curta(x.subst).slice(0,30)):''}${x.teor?' '+esc(x.teor):''}</span></div>
+   <div><b>${esc(x.nome)}</b><br><span class="note" style="margin:0">${esc(x.fornecedor)}${x.subst?' · '+esc(curta(x.subst).slice(0,30)):''}${x.teor?' '+esc(x.teor):''}${x.fora?'<br><span style="color:var(--amber)">sem uso autorizado em pereira</span>':''}</span></div>
    <div class="pe">${x.q!=null?fn(x.q,2)+' '+esc(x.u):'–'}<br><span class="note" style="margin:0">${fn(x.preco,2)} €${ivaT(x)}</span></div>
    <div class="pe"><b>${x.pu!=null?fn(x.pu,x.pu<1?3:2)+' €/'+esc(x.u):'–'}</b>${ped&&x.total?`<br><span class="note" style="margin:0">${fn(x.total,0)} € o pedido</span>`:''}</div>
   </div>`).join('')}</div>`;

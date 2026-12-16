@@ -465,8 +465,14 @@ let CAT=null,catSub=null;const CF={q:'',i:'',f:'',bio:false,n:60};
 function loadCat(){
  if(catSub||!DB)return;
  try{catSub=DB.collection('sifito').onSnapshot(s=>{const L=[];let meta=null;
-  s.docs.forEach(d=>{const o=d.data();if(d.id==='_meta')meta=o;else(o?.p||[]).forEach(x=>L.push(x))});
-  L.sort((a,b)=>a.nome.localeCompare(b.nome,'pt'));CAT={list:L,meta,by:new Map(L.map(x=>[x.id,x])),byName:new Map(L.map(x=>[x.nome.toLowerCase(),x]))};
+  // blocos `p`: produtos autorizados em pereira, com os usos. blocos `x`: índice de todos os
+  // produtos autorizados no país, sem usos — só para identificar nomes (orçamentos, faturas).
+  // O índice NÃO entra em `list`, para não aparecer como opção de tratamento.
+  const IX=[];
+  s.docs.forEach(d=>{const o=d.data();if(d.id==='_meta')meta=o;else{(o?.p||[]).forEach(x=>L.push(x));(o?.x||[]).forEach(x=>IX.push(x))}});
+  L.sort((a,b)=>a.nome.localeCompare(b.nome,'pt'));
+  CAT={list:L,idx:IX,meta,by:new Map(L.map(x=>[x.id,x])),byName:new Map(L.map(x=>[x.nome.toLowerCase(),x])),
+   idxBy:new Map(IX.map(x=>[x.id,x]))};
   if(document.querySelector('dialog[open]')){const f=document.getElementById('tcalc');if(f&&window._tcat)window._tcat()}else if(['catalogo','tratamentos','produtos'].includes(route()))render()},()=>{catSub=null})}catch(e){catSub=null}
 }
 const nrm=s=>String(s||'').replace(/\(.*?\)/g,'').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'').split(/[^a-z0-9]+/).filter(Boolean);
