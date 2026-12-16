@@ -114,16 +114,21 @@ function vTrat(){
   <select id="fp" style="flex:1 1 150px"><option value="">Todas as parcelas</option>${all('parcelas').map(p=>`<option value="${esc(p.id)}" ${p.id===tf.parcela?'selected':''}>${esc(p.nome)}</option>`).join('')}</select>
   <select id="fcamp" style="flex:1 1 140px"><option value="all" ${tf.camp==='all'?'selected':''}>Todas as campanhas</option>${camps.map(a=>`<option value="${a}" ${a===tfCamp()?'selected':''}>Campanha ${campLbl(a)}</option>`).join('')}</select>
   <select id="fe" style="flex:1 1 120px"><option value="">Realizados e planeados</option>${TEST.map(a=>`<option ${a===tf.estado?'selected':''}>${a}</option>`).join('')}</select></div>
-  ${r.length?`<div class="scroll"><table class="stack ttr"><thead><tr><th>N.º</th><th>Data</th><th>Parcelas</th><th>Inimigo</th><th>Produtos e dose</th><th>Fim do IS</th><th></th></tr></thead><tbody>${r.map(x=>{const fim=isEnd(x);return `<tr>
-   <td><b class="tnum">${NUMS[x.id]}</b></td>
-   <td>${fdate(x.data)}${x.hora?' '+esc(x.hora):''}${x.estado==='Planeado'?' <span class="tag t1">Planeado</span>':''}</td>
-   <td>${nParc&&x.parcelas.length>=nParc?'Todo o pomar':esc(x.parcelas.map(pname).join(', '))}${x.area?'<br><span class="note" style="margin:0">'+fn(x.area,2)+' ha</span>':''}</td>
-   <td>${esc((x.alvo||'').split(' (')[0])}${x.estadoFen?'<br><span class="note" style="margin:0">'+esc(x.estadoFen.split(' (')[0])+'</span>':''}</td>
-   <td>${(()=>{const Fi=x.produtos.filter(p=>!p.tp),Ad=x.produtos.filter(p=>p.tp),P0=Fi.length?Fi:Ad,P1=Fi.length?Ad:[];
-    return P0.map(p=>`<b>${esc(p.nome)}</b>${tpTag(p)} <span class="nw">${esc(fdz(p.dose))} ${esc(p.un||'')}${!p.tp&&ORD[x.id+'|'+prodKey(p)]?(()=>{const o=ORD[x.id+'|'+prodKey(p)],mx=maxOf(p);return ` <span class="tag ${mx&&o>mx?'t2':'t9'}" title="Aplicação deste produto na campanha">${o}.ª${mx?' de '+mx:''}</span>`})():''}</span>${p.ini?'<br><span class="note" style="margin:0">'+esc(p.ini)+'</span>':''}`).join('<br>')
-     +(P1.length?`<div class="tadu">com ${P1.length} ${P1.length===1?'adubo/adjuvante':'adubos e adjuvantes'}: ${P1.map(p=>esc(p.nome)+(p.dose!==''&&p.dose!=null?' '+esc(fdz(p.dose))+' '+esc(p.un||''):'')).join(' · ')}</div>`:'')+(x.calda?`<div class="tadu">calda ${fn(x.calda,0)} L/ha</div>`:'')})()}</td>
-   <td>${fim?`<span class="tag ${fim>=today()&&x.estado==='Realizado'?'t2':'t0'}">${fim>=today()?'até ':''}${fdate(fim)}</span>`:''}</td>
-   <td style="white-space:nowrap"><button class="btn sm" data-edit="${esc(x.id)}">Editar</button> <button class="btn sm" data-copy="${esc(x.id)}">Repetir</button> <button class="btn sm x" data-del="${esc(x.id)}" title="Apagar" aria-label="Apagar tratamento">✕</button></td></tr>`}).join('')}</tbody></table></div>`
+  ${r.length?`<p class="lgd note">${[['zf','Fitofármaco'],['za','Adubo'],['zj','Adjuvante']].map(([k,t])=>`<span class="pz ${k}">${t}</span>`).join('')}</p>
+  <div class="trl">${r.map(x=>{const fim=isEnd(x),tod=nParc&&x.parcelas.length>=nParc;
+   const inis=[...new Set(x.produtos.filter(p=>!p.tp&&p.ini).map(p=>p.ini))];
+   const chip=p=>{const o=p.tp?0:ORD[x.id+'|'+prodKey(p)],mx=p.tp?null:maxOf(p);
+    return `<span class="pz ${p.tp==='adj'?'zj':p.tp?'za':'zf'}" title="${esc(p.tp?TPN[p.tp]:'Fitofármaco')}${p.ini?' · '+esc(p.ini):''}${p.subst?' · '+esc(p.subst):''}"><b>${esc(p.nome)}</b>${p.dose!==''&&p.dose!=null?` <span class="d">${esc(fdz(p.dose))} ${esc(p.un||'')}</span>`:''}${!p.tp&&p.ini&&inis.length>1?` <span class="i">${esc(p.ini.split(' (')[0])}</span>`:''}${o?` <i class="tag ${mx&&o>mx?'t2':'t9'}" title="Aplicação deste produto na campanha">${o}.ª${mx?' de '+mx:''}</i>`:''}</span>`};
+   const pe=[x.calda?fn(x.calda,0)+' L/ha de calda':'',x.estadoFen?x.estadoFen.split(' (')[0]:'',x.just||'',x.notas||''].filter(Boolean);
+   return `<article class="trc${x.estado==='Planeado'?' pln':''}">
+    <div class="trh"><span class="tnum">${NUMS[x.id]}</span>
+     <div class="trq"><b>${fdate(x.data)}</b>${x.hora?' <span class="note">'+esc(x.hora)+'</span>':''}
+      <div class="note">${tod?'Todo o pomar':esc(x.parcelas.map(pname).join(', '))}${x.area?' · '+fn(x.area,2)+' ha':''}</div></div>
+     <div class="trt">${x.estado==='Planeado'?'<span class="tag t1">Planeado</span>':''}${x.alvo?`<span class="tag t9">${esc(x.alvo.split(' (')[0])}</span>`:''}${fim?`<span class="tag ${fim>=today()&&x.estado==='Realizado'?'t2':'t0'}">IS ${fim>=today()?'até ':''}${fdate(fim)}</span>`:''}</div></div>
+    <div class="trp">${x.produtos.filter(p=>p.nome).map(chip).join('')}</div>
+    ${pe.length?`<div class="trf note">${esc(pe.join(' · '))}</div>`:''}
+    <div class="tra"><button class="btn sm" data-edit="${esc(x.id)}">Editar</button><button class="btn sm" data-copy="${esc(x.id)}">Repetir</button><button class="btn sm x" data-del="${esc(x.id)}" title="Apagar" aria-label="Apagar tratamento">✕</button></div>
+   </article>`}).join('')}</div>`
   :`<div class="empty"><h3>${T.length?'Nenhum resultado com estes filtros':'Ainda não há tratamentos'}</h3><p>${T.length?'Altere a pesquisa ou os filtros.':'Comece por registar os produtos que usa em «Produtos» e depois clique em «+ Novo tratamento».'}</p></div>`}
 
  <h2 class="sec-h">Estatísticas da campanha ${ano}</h2>
