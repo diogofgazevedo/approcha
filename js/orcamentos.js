@@ -235,10 +235,20 @@ function rotulo(G){const c={};
   const f=fold(k);(c[f]=c[f]||{n:0,t:k}).n++}
  const b=Object.values(c).sort((a,b)=>b.n-a.n||b.t.length-a.t.length)[0];
  return b&&(b.n>1||G.length===1)?b.t:[...G].map(x=>x.nome).sort((a,b)=>a.length-b.length)[0]||''}
+// O que o utilizador precisa de comprar, dito por ele ("matéria orgânica, 6.000 kg").
+// Serve para dar o custo do fornecimento mesmo quando nenhum fornecedor repetiu a quantidade.
+const necs=()=>(cfg().nec||[]).filter(x=>x&&x.q&&+x.v>0);
+// a necessidade que corresponde a um grupo de preços (pelo texto, com as mesmas regras dos nomes)
+function necDe(lb,G){
+ for(const n of necs()){
+  if(mesmoNome(n.q,lb)||canon(n.q)&&canon(lb).includes(canon(n.q)))return n;
+  if(G.some(x=>mesmoNome(n.q,x.nome)||mesmoNome(n.q,x.cat||'')))return n}
+ return null}
 // o que um fornecedor diz vale para o grupo todo: a quantidade pedida e o título do adubo
-function herda(gs){for(const[,G]of gs){
-  const p=G.map(x=>x.pedido).find(Boolean);
-  if(p)for(const x of G)if(!x.pedido&&x.u===p.u){x.pedido=p;x.total=x.pu!=null?p.v*x.pu:null}
+function herda(gs){for(const[lb,G]of gs){
+  const N=necDe(lb,G);
+  const p=G.map(x=>x.pedido).find(Boolean)||(N?{v:+N.v,u:N.u,meu:true}:null);
+  if(p)for(const x of G)if((!x.pedido||p.meu)&&x.u===p.u){x.pedido=p;x.total=x.pu!=null?p.v*x.pu:null}
   const np=G.map(x=>x.npk).find(Boolean);
   if(np)for(const x of G)if(!x.npk&&x.pu!=null)x.npk={npk:np.npk,nut:np.nut.map(([k,v])=>[k,v*(x.pu/G.find(y=>y.npk===np).pu)])};
   G.sort((a,b)=>(a.total??(a.pu!=null?a.pu*1e6:9e9))-(b.total??(b.pu!=null?b.pu*1e6:9e9)))}
@@ -278,6 +288,9 @@ function vOrc(){
   <textarea id="ocTxt" rows="4" placeholder="Cole a mensagem (ou a conversa exportada). Ex.: Score 250 EC 1L 45€ · Captan 80 WG 5kg 62,50 + iva" style="width:100%"></textarea>
   <div class="row" style="gap:6px;margin-top:8px"><button type="button" class="btn p" id="ocLer">Ler preços</button><button type="button" class="btn" id="ocMao">Escrever à mão</button></div>
   <p class="note" style="margin:8px 0 0">Nada sai do telemóvel: a leitura é feita aqui. O que a app não perceber mostra-se para corrigir antes de guardar.</p></div>
+ <div class="card sec"><div class="row" style="justify-content:space-between;align-items:center"><h2 style="margin:0">O que preciso comprar</h2><button type="button" class="btn sm" id="ocNec">${necs().length?'Alterar':'Dizer as quantidades'}</button></div>
+  ${necs().length?`<div class="steps" style="margin-top:10px">${necs().map(n=>`<div class="step"><span><b>${esc(n.q)}</b></span><span class="tag t1">${fn(+n.v,0)} ${esc(n.u)}</span></div>`).join('')}</div>`
+   :'<p class="note">Diga aqui de quanto precisa de cada coisa ("matéria orgânica, 6.000 kg") e os preços passam todos a mostrar quanto fica o fornecimento, mesmo quando o fornecedor não repetiu a quantidade na lista.</p>'}</div>
  <div class="card sec"><div class="row" style="justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px"><h2 style="margin:0">Comparar</h2>
   <div class="row" style="gap:6px;align-items:center"><select id="ocAlvo" aria-label="Para que inimigo"><option value="">Todos os produtos</option>${ALVOS.map(a=>`<option value="${esc(a)}"${F.alvo===a?' selected':''}>${esc(a)}</option>`).join('')}</select>
   <label class="row" style="gap:4px;align-items:center;margin:0"><input type="checkbox" id="ocSo"${F.so?' checked':''}> <span class="note" style="margin:0">só válidos</span></label></div></div>
@@ -323,12 +336,43 @@ function afterOrc(){
   if(!R.length){toast('Não encontrei preços nessa mensagem');return}
   R.length===1?openOrc(R[0]):openVarios(R)};
  $('#ocMao').onclick=()=>openOrc({data:today(),itens:[]});
+ $('#ocNec').onclick=openNec;
  $('#ocAlvo').onchange=e=>{F.alvo=e.target.value;render()};
  $('#ocSo').onchange=e=>{F.so=e.target.checked;render()};
  document.querySelectorAll('[data-oced]').forEach(b=>b.onclick=()=>openOrc(S.orcamentos.get(b.dataset.oced)));
  document.querySelectorAll('[data-ocdel]').forEach(b=>b.onclick=()=>del('orcamentos',b.dataset.ocdel));
 }
 
+// O que é preciso comprar e quanto: serve para dar o custo do fornecimento a todos os preços.
+function openNec(){
+ let L=necs().map(x=>({...x}));if(!L.length)L=[{q:'',v:'',u:'kg'}];
+ const linha=(x,i)=>`<div class="ocl" data-i="${i}">
+  <label class="f"><span>O quê</span><input name="q" value="${esc(x.q||'')}" placeholder="matéria orgânica" list="ocNecL"></label>
+  <label class="f q"><span>Quanto</span><input name="v" type="number" step="any" value="${x.v??''}"></label>
+  <label class="f q"><span>Un.</span><select name="u">${UNS.map(u=>`<option${u===x.u?' selected':''}>${u}</option>`).join('')}</select></label>
+  <button type="button" class="btn sm x" data-necrm="${i}" aria-label="Tirar">✕</button></div>`;
+ // sugestões: as coisas que já apareceram nos orçamentos
+ const sug=[...new Set(all('orcamentos').flatMap(o=>(o.itens||[]).map(i=>i.cat||i.nome)).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'pt'));
+ const ler=()=>{document.querySelectorAll('.ocl').forEach(d=>{const i=+d.dataset.i,g=n=>d.querySelector(`[name=${n}]`);
+  if(L[i])L[i]={q:g('q').value.trim(),v:num(g('v').value),u:g('u').value}})};
+ const pintar=()=>{$('#ocNecL2').innerHTML=L.map(linha).join('');
+  document.querySelectorAll('[data-necrm]').forEach(b=>b.onclick=()=>{ler();L.splice(+b.dataset.necrm,1);if(!L.length)L=[{q:'',v:'',u:'kg'}];pintar()})};
+ $('#frm').innerHTML=`<div class="row" style="justify-content:space-between"><h2>O que preciso comprar</h2><button type="button" class="btn sm" id="fx">Fechar</button></div>
+ <p class="note">Uma linha por necessidade, com a quantidade para a campanha. A app liga cada uma aos preços pelo nome — "cobre" apanha o Curenox e o Cuprocaffaro, "matéria orgânica" apanha os granulados.</p>
+ <datalist id="ocNecL">${sug.map(x=>`<option value="${esc(x)}">`).join('')}</datalist>
+ <div id="ocNecL2"></div>
+ <div class="row" style="gap:6px;margin-top:8px"><button type="button" class="btn sm" id="ocNecAdd">+ necessidade</button></div>
+ <div class="row qbt" style="margin-top:12px"><button type="button" class="btn" id="fc">Cancelar</button><button class="btn p" id="fs">Guardar</button></div>`;
+ const F2=$('#frm'),close=()=>{$('#dlg').close();render()};
+ $('#fx').onclick=close;$('#fc').onclick=close;
+ $('#ocNecAdd').onclick=()=>{ler();L.push({q:'',v:'',u:'kg'});pintar()};
+ pintar();
+ F2.onsubmit=async e=>{e.preventDefault();ler();
+  const nec=L.filter(x=>x.q&&+x.v>0);
+  $('#dlg').close();await put('config',{...cfg(),id:'geral',nec});
+  toast(nec.length?'Quantidades guardadas':'Quantidades apagadas')};
+ $('#dlg').showModal();
+}
 // Vários fornecedores na mesma conversa: diz-se o que se encontrou antes de guardar.
 function openVarios(R){
  $('#frm').innerHTML=`<div class="row" style="justify-content:space-between"><h2>Preços de ${R.length} fornecedores</h2><button type="button" class="btn sm" id="fx">Fechar</button></div>
@@ -396,4 +440,4 @@ function openOrc(rec){
   toast(its.length===1?'Orçamento guardado':'Orçamento guardado com '+its.length+' artigos')};
  $('#dlg').showModal();
 }
-export {vOrc,afterOrc,openVarios,lerWhats,lerLinhaOrc,mensagens,custoHa,custoNPK,linhas,openOrc};
+export {vOrc,afterOrc,openNec,openVarios,lerWhats,lerLinhaOrc,mensagens,custoHa,custoNPK,linhas,openOrc};
