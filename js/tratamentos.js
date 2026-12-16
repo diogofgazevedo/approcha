@@ -90,6 +90,7 @@ function vTrat(){
   ...st.res.map(x=>[1,`${x.alvo.split(' (')[0]}: 3 tratamentos seguidos com o grupo ${x.g} — rode o modo de ação`])];
  const kp=[['Realizados na campanha '+ano,st.R.length],['Planeados',plan.length],['Custo em produtos',custo?fn(custo,0)+' €':'–'],['Parcelas em IS',ativos.length?ativos.length+' de '+pis.length:'Nenhuma']];
  const VP=voltas(cN),vmax=Math.max(0,...VP.values());
+ const nParc=all('parcelas').length;
  const voltasCard=VP.size?`<div class="card" style="margin-bottom:16px"><h2 style="margin-bottom:4px">Voltas por parcela · ${ano}</h2>
   <p class="note" style="margin:0 0 10px">Quantas vezes se passou em cada pomar nesta campanha. Um tratamento que não apanhe tudo conta só nas parcelas tratadas.</p>
   <div class="scroll"><table><thead><tr><th>Parcela</th><th class="n">Voltas</th><th class="n">Área</th><th></th></tr></thead><tbody>
@@ -108,15 +109,16 @@ function vTrat(){
   <select id="fp" style="flex:1 1 150px"><option value="">Todas as parcelas</option>${all('parcelas').map(p=>`<option value="${esc(p.id)}" ${p.id===tf.parcela?'selected':''}>${esc(p.nome)}</option>`).join('')}</select>
   <select id="fcamp" style="flex:1 1 140px"><option value="all" ${tf.camp==='all'?'selected':''}>Todas as campanhas</option>${camps.map(a=>`<option value="${a}" ${a===tfCamp()?'selected':''}>Campanha ${campLbl(a)}</option>`).join('')}</select>
   <select id="fe" style="flex:1 1 120px"><option value="">Realizados e planeados</option>${TEST.map(a=>`<option ${a===tf.estado?'selected':''}>${a}</option>`).join('')}</select></div>
-  ${r.length?`<div class="scroll"><table class="stack"><thead><tr><th>N.º</th><th>Data</th><th>Parcelas</th><th>Inimigo / finalidade</th><th>Produtos e dose</th><th>Calda</th><th>Fim do IS</th><th></th></tr></thead><tbody>${r.map(x=>{const fim=isEnd(x);return `<tr>
+  ${r.length?`<div class="scroll"><table class="stack ttr"><thead><tr><th>N.º</th><th>Data</th><th>Parcelas</th><th>Inimigo</th><th>Produtos e dose</th><th>Fim do IS</th><th></th></tr></thead><tbody>${r.map(x=>{const fim=isEnd(x);return `<tr>
    <td><b class="tnum">${NUMS[x.id]}</b></td>
    <td>${fdate(x.data)}${x.hora?' '+esc(x.hora):''}${x.estado==='Planeado'?' <span class="tag t1">Planeado</span>':''}</td>
-   <td>${esc(x.parcelas.map(pname).join(', '))}${x.area?'<br><span class="note" style="margin:0">'+fn(x.area,2)+' ha</span>':''}</td>
+   <td>${nParc&&x.parcelas.length>=nParc?'Todo o pomar':esc(x.parcelas.map(pname).join(', '))}${x.area?'<br><span class="note" style="margin:0">'+fn(x.area,2)+' ha</span>':''}</td>
    <td>${esc((x.alvo||'').split(' (')[0])}${x.estadoFen?'<br><span class="note" style="margin:0">'+esc(x.estadoFen.split(' (')[0])+'</span>':''}</td>
-   <td>${x.produtos.map(p=>`<b>${esc(p.nome)}</b>${tpTag(p)} ${esc(fdz(p.dose))} ${esc(p.un||'')}${!p.tp&&ORD[x.id+'|'+prodKey(p)]?(()=>{const o=ORD[x.id+'|'+prodKey(p)],mx=maxOf(p);return ` <span class="tag ${mx&&o>mx?'t2':'t9'}" title="Aplicação deste produto na campanha">${o}.ª${mx?' de '+mx:''}</span>`})():''}${p.ini?'<br><span class="note" style="margin:0">'+esc(p.ini)+'</span>':''}`).join('<br>')}</td>
-   <td>${x.calda?fn(x.calda,0)+' L/ha':''}</td>
+   <td>${(()=>{const Fi=x.produtos.filter(p=>!p.tp),Ad=x.produtos.filter(p=>p.tp),P0=Fi.length?Fi:Ad,P1=Fi.length?Ad:[];
+    return P0.map(p=>`<b>${esc(p.nome)}</b>${tpTag(p)} <span class="nw">${esc(fdz(p.dose))} ${esc(p.un||'')}${!p.tp&&ORD[x.id+'|'+prodKey(p)]?(()=>{const o=ORD[x.id+'|'+prodKey(p)],mx=maxOf(p);return ` <span class="tag ${mx&&o>mx?'t2':'t9'}" title="Aplicação deste produto na campanha">${o}.ª${mx?' de '+mx:''}</span>`})():''}</span>${p.ini?'<br><span class="note" style="margin:0">'+esc(p.ini)+'</span>':''}`).join('<br>')
+     +(P1.length?`<div class="tadu">com ${P1.length} ${P1.length===1?'adubo/adjuvante':'adubos e adjuvantes'}: ${P1.map(p=>esc(p.nome)+(p.dose!==''&&p.dose!=null?' '+esc(fdz(p.dose))+' '+esc(p.un||''):'')).join(' · ')}</div>`:'')+(x.calda?`<div class="tadu">calda ${fn(x.calda,0)} L/ha</div>`:'')})()}</td>
    <td>${fim?`<span class="tag ${fim>=today()&&x.estado==='Realizado'?'t2':'t0'}">${fim>=today()?'até ':''}${fdate(fim)}</span>`:''}</td>
-   <td style="white-space:nowrap"><button class="btn sm" data-edit="${esc(x.id)}">Editar</button> <button class="btn sm" data-copy="${esc(x.id)}">Repetir</button> <button class="btn sm x" data-del="${esc(x.id)}">Apagar</button></td></tr>`}).join('')}</tbody></table></div>`
+   <td style="white-space:nowrap"><button class="btn sm" data-edit="${esc(x.id)}">Editar</button> <button class="btn sm" data-copy="${esc(x.id)}">Repetir</button> <button class="btn sm x" data-del="${esc(x.id)}" title="Apagar" aria-label="Apagar tratamento">✕</button></td></tr>`}).join('')}</tbody></table></div>`
   :`<div class="empty"><h3>${T.length?'Nenhum resultado com estes filtros':'Ainda não há tratamentos'}</h3><p>${T.length?'Altere a pesquisa ou os filtros.':'Comece por registar os produtos que usa em «Produtos» e depois clique em «+ Novo tratamento».'}</p></div>`}
 
  <h2 class="sec-h">Estatísticas da campanha ${ano}</h2>
