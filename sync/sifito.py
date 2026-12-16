@@ -12,13 +12,14 @@ B = os.path.dirname(os.path.abspath(__file__)); OUT = os.path.join(B, 'sifito_do
 CULT = ['Pomóideas', 'Frutos pequenos, frutos secos, pomóideas e prunóideas', 'Árvores de fruto', 'Pomares', 'pomares jovens']
 FILTROS = ["NomeCultura~contains~'ereira'"] + ["NomeCultura~eq~'" + c.replace("'", "''") + "'" for c in CULT]
 def post(url, form):
-    for i in range(4):
+    for i in range(6):
         try:
             rq = urllib.request.Request(url, data=urllib.parse.urlencode(form).encode(),
-                headers={'Content-Type': 'application/x-www-form-urlencoded; charset=UTF-8', 'X-Requested-With': 'XMLHttpRequest'})
+                headers={'Content-Type': 'application/x-www-form-urlencoded; charset=UTF-8', 'X-Requested-With': 'XMLHttpRequest',
+                         'User-Agent': 'Mozilla/5.0', 'Accept': 'application/json, text/javascript, */*'})
             return json.load(urllib.request.urlopen(rq, timeout=120))
         except Exception as e:
-            print('nova tentativa:', e, file=sys.stderr); time.sleep(5 * (i + 1))
+            print('nova tentativa:', e, file=sys.stderr); time.sleep(10 * (i + 1))
     raise SystemExit('SIFITO indisponível')
 def read_all(ep, flt=''):
     out, pg = [], 1
