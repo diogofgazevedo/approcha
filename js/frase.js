@@ -14,8 +14,11 @@ const MES=['janeiro','fevereiro','marco','abril','maio','junho','julho','agosto'
 const SEM=['domingo','segunda','terca','quarta','quinta','sexta','sabado'];
 
 // ---- data -------------------------------------------------------------------
-function dataDe(t){
+function dataDe(t){const d=dataAchada(t);return d||today()}
+// Devolve null quando a frase não diz data nenhuma, para se poder herdar a da frase anterior.
+function dataAchada(t){
  const f=' '+fold(t)+' ';
+ if(/\bhoje\b|\besta manha\b|\besta tarde\b|\bagora\b/.test(f))return today();
  if(/\banteontem\b/.test(f))return addD(today(),-2);
  if(/\bontem\b/.test(f))return addD(today(),-1);
  let m=f.match(/\bha (\d{1,2}) dias?\b/);if(m)return addD(today(),-Math.min(60,+m[1]));
@@ -30,7 +33,7 @@ function dataDe(t){
  m=f.match(/\bdia (\d{1,2})\b/);
  if(m){const n=new Date(),y=n.getFullYear(),d=ymd(y,n.getMonth()+1,+m[1]);
   if(d)return d>today()?ymd(y,n.getMonth(),+m[1])||d:d}
- return today();
+ return null;
 }
 function ymd(y,mo,d){if(!(mo>=1&&mo<=12&&d>=1&&d<=31))return null;
  const x=new Date(Date.UTC(y,mo-1,d));if(x.getUTCMonth()!==mo-1)return null;return x.toISOString().slice(0,10)}
@@ -127,16 +130,45 @@ const VERBOS=[
  [/\btrat(ei|ar|amento)|pulveriz|sulfat|apliqu(ei|ar)|calda\b/,'tratamentos',{}],
 ];
 
+// Uma frase pode trazer duas coisas ("reguei o Casal e depois podei a Lameira").
+// Parte-se nas pausas fortes e, no "e", só quando dos dois lados há mesmo um trabalho.
+const temVerbo=s=>VERBOS.some(([re])=>re.test(fold(s)));
+function segmentos(t){
+ const fortes=String(t).split(/[.;!?\n]+|\be depois\b|\be tambem\b|\be ainda\b|\bdepois disso\b/i);
+ const out=[];
+ for(const parte of fortes){const p=parte.trim();if(!p)continue;
+  const bits=p.split(/\s+e\s+/i);let cur=bits[0];
+  for(let i=1;i<bits.length;i++){
+   if(temVerbo(bits[i])&&temVerbo(cur)){out.push(cur.trim());cur=bits[i]}
+   else cur+=' e '+bits[i]}
+  if(cur.trim())out.push(cur.trim())}
+ return out.length?out:[String(t).trim()];
+}
 // Frase -> registos prontos a guardar. Devolve sempre uma lista (pode ser vazia).
 function lerFrase(txt){
  const t=String(txt||'').trim();if(!t)return[];
- const data=dataDe(t),{ids,todas}=parcelasDe(t),prods=produtosDe(t),N=numeros(t),alvo=alvoDe(t);
+ const segs=segmentos(t),out=[];let hData=null,hIds=null;
+ for(const seg of segs){const r=umRegisto(seg,t,segs.length>1,hData,hIds);
+  if(!r.length)continue;
+  const a=dataAchada(seg);if(a)hData=a;
+  const pp=parcelasDe(seg);if(pp.ids.length)hIds=pp.ids;
+  out.push(...r)}
+ return out;
+}
+// Um pedaço de frase -> os registos que ele dá. Herda a data e as parcelas do pedaço anterior.
+function umRegisto(txt,inteira,partida,hData,hIds){
+ const t=String(txt||'').trim();if(!t)return[];
+ const data=dataAchada(t)||hData||dataAchada(inteira)||today();
+ const pz=parcelasDe(t);
+ const ids=pz.ids.length?pz.ids:(pz.todas?pz.ids:(hIds||[]));
+ const todas=pz.todas;
+ const prods=produtosDe(t),N=numeros(t),alvo=alvoDe(t);
  let mid=null,extra={};
  for(const [re,m,ex] of VERBOS)if(re.test(fold(t))){mid=m;extra={...ex};break}
  if(prods.length)mid='tratamentos';                      // nomeou um produto: é tratamento
  if(mid==='colheita')mid=N.kg?'producoes':'trabalhos',extra=N.kg?{}:{tipo:'Colheita'};
  if(!mid)return[];
- const falta=[],base={data,notas:t};
+ const falta=[],base={data,notas:partida?t:inteira};
  if(!ids.length)falta.push('parcela');
  const campos={...base,...extra};
  if(mid==='tratamentos'){
@@ -199,28 +231,34 @@ const VOZ=()=>window.SpeechRecognition||window.webkitSpeechRecognition||null;
 const temVoz=()=>!!VOZ();
 function ligarVoz(ta,ver){
  const B=$('#fzv'),E=$('#fzvs');if(!B||!VOZ())return()=>{};
- let rec=null,base='',finais='',aOuvir=false;
+ let rec=null,base='',finais='',aOuvir=false,antes='';
  const estado=(t,cor)=>{if(E){E.textContent=t||'';E.style.color=cor||''}};
+ // Repõe o texto que havia antes do ditado, quando o ditado não deu nada.
+ const repor=()=>{if(ta.value.trim()||!antes.trim())return false;ta.value=antes;ver();return true};
  const desligar=()=>{aOuvir=false;B.setAttribute('aria-label','Ditar');B.title='Ditar';B.classList.remove('p');
   if(rec){try{rec.onend=null;rec.stop()}catch(e){}rec=null}};
  B.onclick=()=>{
   if(aOuvir){desligar();estado('');return}
   try{rec=new (VOZ())()}catch(e){estado('Este aparelho não deixa ditar aqui.');return}
   rec.lang='pt-PT';rec.continuous=true;rec.interimResults=true;
-  base=ta.value.trim();finais='';
-  rec.onstart=()=>{aOuvir=true;B.setAttribute('aria-label','A ouvir — tocar para parar');B.title='A ouvir — tocar para parar';B.classList.add('p');estado('Fale como se estivesse a contar o que fez.')};
+  // Ditar outra vez recomeça a frase, para se poder corrigir; o texto de antes fica guardado.
+  antes=ta.value;base='';finais='';if(ta.value){ta.value='';ver()}
+  rec.onstart=()=>{aOuvir=true;B.setAttribute('aria-label','A ouvir — tocar para parar');B.title='A ouvir — tocar para parar';B.classList.add('p');
+   estado(antes.trim()?'A ouvir — o que disser agora fica no lugar do texto anterior.':'Fale como se estivesse a contar o que fez.')};
   rec.onresult=e=>{let prov='';
    for(let i=e.resultIndex;i<e.results.length;i++){const r=e.results[i];
     if(r.isFinal)finais+=r[0].transcript+' ';else prov+=r[0].transcript}
    ta.value=[base,finais+prov].filter(Boolean).join(' ').replace(/\s+/g,' ').trim();ver()};
-  rec.onerror=ev=>{desligar();
+  rec.onerror=ev=>{desligar();repor();
    estado(ev.error==='not-allowed'||ev.error==='service-not-allowed'
     ?'Falta dar autorização ao microfone nas definições do aparelho.'
     :ev.error==='no-speech'?'Não ouvi nada. Tente outra vez.'
     :ev.error==='network'?'O ditado precisa de rede. Sem rede, use o microfone do teclado.'
     :'Não consegui ouvir ('+ev.error+').','var(--alert)')};
-  rec.onend=()=>{const t=ta.value.trim();desligar();estado(t?'Pronto. Confirme o que está escrito.':'')};
-  try{rec.start()}catch(e){desligar();estado('Não consegui começar a ouvir.')}
+  rec.onend=()=>{const t=ta.value.trim();desligar();
+   if(!t&&repor())estado('Não ouvi nada — ficou o texto de antes.');
+   else estado(t?'Pronto. Confirme o que está escrito.':'')};
+  try{rec.start()}catch(e){desligar();repor();estado('Não consegui começar a ouvir.')}
  };
  return desligar;
 }
@@ -230,6 +268,7 @@ function openFrase(){
  <textarea id="fz" rows="3" placeholder="Hoje andei a gradar nas parcelas todas" style="width:100%"></textarea>
  <div class="row" style="gap:6px;margin:8px 0;align-items:center">
   ${temVoz()?'<button type="button" class="btn" id="fzv" aria-label="Ditar" title="Ditar" style="padding:10px;line-height:0"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:block"><path d="M12 3a3 3 0 0 1 3 3v6a3 3 0 0 1-6 0V6a3 3 0 0 1 3-3z"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button>':''}
+  <button type="button" class="btn sm" id="fzl">Limpar</button>
   <span id="fzvs" class="note" style="margin:0">${temVoz()?'':'Para ditar, use o microfone do teclado do telemóvel.'}</span></div>
  <div class="row" style="gap:6px;margin:8px 0">${EXEMPLOS.map((e,i)=>`<button type="button" class="btn sm" data-ex="${i}">${esc(e)}</button>`).join('')}</div>
  <div id="fzp"></div>
@@ -250,6 +289,7 @@ function openFrase(){
  const parar=ligarVoz(ta,ver);
  $('#fx').onclick=()=>{parar();$('#dlg').close()};
  $('#dlg').addEventListener('close',parar,{once:true});
+ $('#fzl').onclick=()=>{parar();ta.value='';ver();ta.focus()};
  F.querySelectorAll('[data-ex]').forEach(b=>b.onclick=()=>{ta.value=EXEMPLOS[+b.dataset.ex];ver();ta.focus()});
  const grava=async abrir=>{const L=lista;if(!L.length)return;parar();bg.disabled=bd.disabled=true;
   const n=await guardar(L);$('#dlg').close();
@@ -258,4 +298,4 @@ function openFrase(){
  bg.onclick=()=>grava(false);bd.onclick=()=>grava(true);
  $('#dlg').showModal();setTimeout(()=>ta.focus(),60);
 }
-export {temVoz,lerFrase,porCompletar,openFrase,resumoDe,fold,dataDe,parcelasDe,produtosDe,numeros,alvoDe};
+export {temVoz,lerFrase,segmentos,dataAchada,temVerbo,porCompletar,openFrase,resumoDe,fold,dataDe,parcelasDe,produtosDe,numeros,alvoDe};
