@@ -72,3 +72,29 @@ para o caderno continuar verdadeiro sem os sugerir num tratamento novo. Os resta
 foliares, bioestimulantes, correctores e adjuvantes, criados em «Adubos e adjuvantes».
 
 **Inimigo.** O caderno não o escreve. Fica em branco de propósito, para não inventar o que não está lá.
+
+## Produções (`Produção2026.xlsx`, dezembro de 2026)
+
+Duas folhas interessam: **«Produção 2026»**, que tem as entregas de fruta uma a uma (nº, dia, nº do
+recibo, parcela, quantidade, palotes) e um quadro «Produção por Pomar» com os totais de 2023 a 2026; e
+**«Comparativo»**, com os totais de cada parcela desde 2016. A folha «Vasilhame2021» (guias de taras de
+2022) ficou de fora — não é produção.
+
+- **2026 entra só pelas entregas** (36 guias, 102 950 kg, 391 palotes, que batem certo com a coluna de
+  2026 do quadro). O total do ano não se grava outra vez, para não contar a dobrar.
+- **2016 a 2025 entram pelos totais de cada parcela**, datados de 31 de agosto (`tot:1` no registo).
+- **Montes Claros é o Barroncão.** No Excel são duas parcelas (0,53 + 0,62 ha) e na app é uma só, de
+  1,15 ha. O quadro «Produção por Pomar» tem, na linha do Montes Claros, uma coluna a mais com a soma
+  das duas — é essa que a folha «Comparativo» usa na linha MONTES CLAROS, e é essa que vai para o
+  Barroncão (confirmado em 2018: 15 345 + 15 510 = 30 855, e em 2024: 6 445 + 7 265 = 13 710). Em 2016
+  e 2017 só existe o valor combinado.
+- **Onde as duas folhas se contradizem, fica o maior** (decisão do produtor, 16-12-2026). São gralhas de
+  transposição no Pomar Américo: 3 471/3 417 em 2024 e 1 843/1 834 em 2023. Daí 2024 ficar em 83 904 kg
+  e 2023 em 75 210 kg.
+- **Valores abaixo de 50 kg não criam registo**, como os anos sem produção: são marcas de «ainda não
+  dava» (Pomar Américo 2021 e Terra do Poço 2023 estão a 1 kg no Excel) e, se entrassem, punham a
+  parcela a contar para a área em produção do ano e baixavam o t/ha sem razão.
+- **Por confirmar:** a célula TOTAL de 2024 da folha «Produção 2026» diz 85 850 kg, mais 1 946 kg do que
+  a sua própria coluna (83 904). Não há parcela nenhuma por trás desses 1 946 kg, por isso ficou a soma
+  das parcelas; o mais provável é ser um total antigo que não foi refeito quando a Terra do Poço passou
+  a 1 000 kg (também um valor redondo de mais).
