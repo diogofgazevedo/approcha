@@ -15,7 +15,10 @@ import {catByName,loadCat} from './tratamentos.js';
 import {toast} from './main.js';
 
 const fold=s=>String(s||'').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/\s+/g,' ').trim();
-const chave=t=>t.data+'|'+(t.produtos||[]).map(p=>fold(p.nome)).sort().join('+');
+// A chave de um tratamento é a data, as parcelas e os produtos: o mesmo dia pode ter dois
+// tratamentos, em pomares diferentes e com misturas diferentes.
+const chave=(t,ids)=>t.data+'|'+[...(ids||t.parcelas||[])].sort().join(',')+'|'+
+ (t.produtos||[]).map(p=>fold(p.nome)).sort().join('+');
 
 let H=null;
 async function carregar(){
@@ -27,31 +30,39 @@ async function carregar(){
  return H;
 }
 
-// o que falta criar, parcela a parcela e produto a produto
+// O que falta criar e o que sobra. A importação é feita por diferença, não por repetição:
+// cria o que não está lá, apaga o que uma importação anterior criou e já não existe no ficheiro,
+// e deixa em paz tudo o que foi escrito à mão. Assim pode-se carregar as vezes que for preciso.
 function plano(H){
  const PM=new Map(all('parcelas').map(p=>[fold(p.nome),p]));
  const IM=new Map(all('insumos').map(p=>[fold(p.nome),p]));
- // o que já foi importado antes é substituído, por isso só conta como repetido o que foi escrito à mão
- const jaT=new Set(all('tratamentos').filter(x=>!x.hist).map(chave));
- const jaC=new Set(all('calibres').filter(c=>!c.hist).map(c=>c.data+'|'+c.parcela));
- const semP=new Map(),novos=[],repet=[];
+ const TT=all('tratamentos'),CC=all('calibres');
+ const jaT=new Map(TT.map(x=>[chave(x),x]));
+ const jaC=new Map(CC.map(c=>[c.data+'|'+c.parcela,c]));
+ const semP=new Map(),novos=[],repet=[],vivos=new Set(),vivosC=new Set();
  for(const t of H.tratamentos){
   const ids=[];
   for(const n of t.parcelas){const p=PM.get(fold(n));if(p)ids.push(p.id);else semP.set(n,(semP.get(n)||0)+1)}
-  if(jaT.has(chave(t))){repet.push(t);continue}
-  if(ids.length)novos.push({...t,ids});
+  if(!ids.length)continue;
+  const k=chave(t,ids);vivos.add(k);
+  if(jaT.has(k)){repet.push(t);continue}
+  novos.push({...t,ids});
  }
  const adu=H.adubos.filter(a=>!IM.has(fold(a.nome)));
  const cal=[];
  for(const c of H.calibres){
-  for(const n of c.parcelas){const p=PM.get(fold(n));
-   if(p&&!jaC.has(c.data+'|'+p.id))cal.push({...c,pid:p.id})}
+  for(const n of c.parcelas){const p=PM.get(fold(n));if(!p)continue;
+   const k=c.data+'|'+p.id;vivosC.add(k);
+   if(!jaC.has(k))cal.push({...c,pid:p.id})}
  }
+ // o que uma importação anterior criou e já não corresponde a nada no ficheiro
+ const sobram=TT.filter(x=>x.hist&&!vivos.has(chave(x)))
+  .concat(CC.filter(c=>c.hist&&!vivosC.has(c.data+'|'+c.parcela)));
  const fito=new Set(),hist=new Set();
  for(const t of novos)for(const p of t.produtos){
   if(p.tipo!=='fito')continue;(p.hist?hist:fito).add(p.nome)}
- const antes={t:all('tratamentos').filter(x=>x.hist).length,c:all('calibres').filter(x=>x.hist).length};
- return {novos,repet,adu,cal,semP,fito:[...fito],hist:[...hist],PM,IM,antes};
+ const antes={t:TT.filter(x=>x.hist).length,c:CC.filter(x=>x.hist).length};
+ return {novos,repet,adu,cal,sobram,semP,fito:[...fito],hist:[...hist],PM,IM,antes};
 }
 
 function recTrat(t,PM,IM){
@@ -81,38 +92,47 @@ function recTrat(t,PM,IM){
   notas:n.join(' · ').slice(0,900),hist:1,_upd:Date.now()};
 }
 
-// Gravar em lote: no site vai pela importação do bd.js (upsert de 20 em 20, dá erro se falhar),
-// que é bem mais rápida e mais segura do que gravar documento a documento.
+// Gravar em lote, com nova tentativa: a ligação do telemóvel no pomar falha a meio, e um lote
+// que se perca não pode levar o resto atrás — se falhar três vezes seguidas é que se desiste.
 async function gravar(c,recs,prog){
- if(!recs.length)return;
- if(DB?.importar)await DB.importar(recs.map(d=>({colecao:c,id:d.id,dados:d})),prog);
- else await putMany(c,recs);
+ if(!recs.length)return 0;
+ if(!DB?.importar){await putMany(c,recs);return recs.length}
+ let n=0;
+ for(let i=0;i<recs.length;i+=20){
+  const lote=recs.slice(i,i+20).map(d=>({colecao:c,id:d.id,dados:d}));
+  for(let tent=1;;tent++){
+   try{await DB.importar(lote);break}
+   catch(e){if(tent>=3)throw e;await new Promise(r=>setTimeout(r,700*tent))}
+  }
+  n+=lote.length;prog&&prog(n,recs.length);
+ }
+ return n;
 }
 
-// Substituir: só se apaga o que esta importação criou (hist:1), nunca um registo escrito à mão.
-async function apagar(P){
- const T=all('tratamentos').filter(x=>x.hist),C=all('calibres').filter(x=>x.hist);
+// Apagar só o que uma importação anterior criou e já não existe nesta leitura do caderno.
+// Um registo escrito à mão nunca é apagado, mesmo que o ficheiro não o tenha.
+async function apagar(L){
  let i=0;
- for(const x of T.concat(C)){const c=x.diam!==undefined?'calibres':'tratamentos';
-  await del(c,x.id);if(++i%25===0)toast('A apagar o que estava… '+i+' de '+(T.length+C.length))}
- return T.length+C.length;
+ for(const x of L){await del(x.diam!==undefined?'calibres':'tratamentos',x.id);
+  if(++i%20===0)toast('A limpar o que já não existe… '+i+' de '+L.length)}
+ return L.length;
 }
 
-async function importar(P,comCal,subst){
- if(subst)await apagar(P);
- const ins=P.adu.map(a=>{const o={id:uid(),nome:a.nome,cat:a.cat||'Outro',
+async function importar(P,comCal){
+ const ins=P.adu.map(a=>{const o={id:uid(),nome:a.nome,cat:a.cat||'Outro',hist:1,
    notas:'Criado na importação do histórico do caderno de campo'+(a.comp?'':' — falta a composição do rótulo'),_upd:Date.now()};
   for(const k of ['comp','n','p','k','ca','mg','b'])if(a[k]!==undefined)o[k]=a[k];
   return o});
  if(ins.length){await gravar('insumos',ins);for(const i of ins)P.IM.set(fold(i.nome),i)}
  const T=P.novos.map(t=>recTrat(t,P.PM,P.IM));
- await gravar('tratamentos',T,(i,n)=>toast('A importar… '+i+' de '+n));
+ const nt=await gravar('tratamentos',T,(i,n)=>toast('A importar… '+i+' de '+n));
  let nc=0;
  if(comCal&&P.cal.length){
   const C=P.cal.map(c=>({id:uid(),data:c.data,parcela:c.pid,diam:c.diam,notas:c.notas,hist:1,_upd:Date.now()}));
-  await gravar('calibres',C);nc=C.length;
+  nc=await gravar('calibres',C);
  }
- return {t:T.length,i:ins.length,c:nc};
+ const nf=P.sobram.length?await apagar(P.sobram):0;
+ return {t:nt,i:ins.length,c:nc,f:nf};
 }
 
 async function openHist(){
@@ -130,6 +150,7 @@ async function openHist(){
  <p class="note">Os cadernos de campo de 2016 a 2026, lidos dos ficheiros Excel. Nada é gravado sem carregar em Importar, e o que já estiver na app não se repete.</p>
  <table><tbody>
  ${linha('Tratamentos a criar','<b>'+P.novos.length+'</b>')}
+ ${P.sobram.length?linha('A apagar (de uma importação anterior)',P.sobram.length):''}
  ${ds.length?linha('Período',fdate(ds[0])+' a '+fdate(ds[ds.length-1])):''}
  ${linha('Linhas de produto',P.novos.reduce((s,t)=>s+t.produtos.length,0))}
  ${linha('Fitofármacos reconhecidos na DGAV',P.fito.length)}
@@ -140,14 +161,14 @@ async function openHist(){
  ${P.hist.length?`<p class="note" style="margin-top:8px">Sem ficha na DGAV de hoje, ficam com o nome como foi escrito: ${esc(P.hist.slice(0,14).join(', '))}${P.hist.length>14?'…':''}</p>`:''}
  ${P.semP.size?`<p class="note" style="color:var(--warn)">Parcelas que não encontrei na app: ${esc([...P.semP.keys()].join(', '))}. Esses tratamentos ficam de fora.</p>`:''}
  ${P.cal.length?`<label class="row" style="gap:8px;align-items:center;margin:10px 0"><input type="checkbox" id="hcCal" checked style="min-height:0;width:auto"> Criar também as ${P.cal.length} medições de calibre anotadas nos tratamentos</label>`:''}
- ${P.antes.t?`<p class="note" style="margin-top:8px"><b>${P.antes.t} tratamentos${P.antes.c?' e '+P.antes.c+' calibres':''}</b> já tinham sido importados e vão ser substituídos por esta leitura. Os registos escritos à mão não se tocam.</p>`:''}
- <div class="row qbt" style="margin-top:12px"><button type="button" class="btn" id="fc">Cancelar</button><button type="button" class="btn p" id="fs"${P.novos.length?'':' disabled'}>Importar</button></div>`;
+ ${P.antes.t?`<p class="note" style="margin-top:8px">Já lá estão <b>${P.antes.t} tratamentos${P.antes.c?' e '+P.antes.c+' calibres':''}</b> desta mesma origem: só se cria o que falta${P.sobram.length?` e apagam-se <b>${P.sobram.length}</b> que já não existem nesta leitura`:''}. Os registos escritos à mão não se tocam.</p>`:''}
+ <div class="row qbt" style="margin-top:12px"><button type="button" class="btn" id="fc">Cancelar</button><button type="button" class="btn p" id="fs"${P.novos.length||P.sobram.length?'':' disabled'}>Importar</button></div>`;
  const close=()=>$('#dlg').close();
  $('#fx').onclick=close;$('#fc').onclick=close;
  $('#fs').onclick=async()=>{
   $('#fs').disabled=true;$('#fs').textContent='A importar…';
-  try{const r=await importar(P,$('#hcCal')?.checked,P.antes.t>0);
-   close();toast(r.t+' tratamentos, '+r.i+' adubos e '+r.c+' calibres importados');
+  try{const r=await importar(P,$('#hcCal')?.checked);
+   close();toast(r.t+' tratamentos, '+r.i+' adubos e '+r.c+' calibres importados'+(r.f?', '+r.f+' apagados':''));
    location.hash='#tratamentos';
   }catch(e){console.error(e);toast('Erro ao importar: '+(e?.message||e?.code||'erro'))}
  };
