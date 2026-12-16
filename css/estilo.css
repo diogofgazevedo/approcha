@@ -489,3 +489,18 @@ tr.best td:first-child{box-shadow:inset 3px 0 0 var(--ok)}
 .prc.best{background:color-mix(in srgb,var(--ok) 12%,transparent);border-color:color-mix(in srgb,var(--ok) 35%,var(--line))}
 @media(max-width:430px){.prc{gap:8px;font-size:13px}}
 .lnk{background:none;border:0;padding:0;font:inherit;color:var(--leaf);text-decoration:underline;cursor:pointer}
+
+/* A produção de cada parcela (página Parcelas) */
+.ppl{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(230px,1fr))}
+.ppc{border:1px solid var(--line);border-radius:14px;padding:12px}
+.pph{display:flex;justify-content:space-between;align-items:baseline;gap:8px}
+.pph .note{margin:0;flex:none}
+.ppv{font:600 26px/1.05 Outfit,sans-serif;margin:8px 0 8px}
+.ppv.s{color:var(--mute)}
+.ppv .note{font:400 14px/1 Inter,sans-serif;margin:0}
+.ppy{margin:2px 0 8px}
+.ppb{width:100%;height:46px;display:block}
+.ppa{justify-content:space-between;margin-top:2px}
+.ppa .note{margin:0;font-size:12.5px}
+.ppn{margin:8px 0 0;padding-left:18px}
+.ppn li{margin:2px 0}

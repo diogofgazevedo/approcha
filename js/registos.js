@@ -72,6 +72,7 @@ function vMod(m){
   <tbody>${r.map(x=>`<tr>${m.cols.map(k=>`<td>${cellHtml(m,x,k)}</td>`).join('')}<td style="white-space:nowrap"><button class="btn sm" data-edit="${esc(x.id)}">Editar</button> <button class="btn sm" data-copy="${esc(x.id)}" title="Duplicar">Duplicar</button> <button class="btn sm x" data-del="${esc(x.id)}">Apagar</button></td></tr>`).join('')}</tbody></table></div>`
   :`<div class="empty"><h3>${all(m.id).length?'Nenhum resultado com estes filtros':'Ainda não há registos'}</h3><p>${all(m.id).length?'Altere a pesquisa ou os filtros.':'Clique em «+ '+novo(m)+'» para começar.'}</p></div>`}
  </div>
+ ${m.id==='parcelas'&&all('producoes').length?prodParc():''}
  ${m.id==='calibres'?calibreCard():''}
  ${m.id==='producoes'&&all('producoes').length?prodCards()+`<div class="card sec"><h2>Produtividade por parcela e ano (t/ha)</h2><div class="chart"><canvas id="chProd"></canvas></div></div>`:''}
  ${m.id==='adubacoes'&&all('adubacoes').length?`<div class="card sec"><h2>Unidades fertilizantes por parcela (${flt.ano||'todos os anos'})</h2><div class="chart"><canvas id="chAdu"></canvas></div></div>`:''}`;
@@ -113,6 +114,45 @@ function prodCtx(anos){
     if(n>1500)frio=h}
   }
   return {...o,volt,chuva,frio}})}
+/* ---------- A produção de cada parcela (página Parcelas) ---------- */
+// Cada pomar com a sua história: as barras são os t/ha de cada ano, à mesma escala em todas as
+// parcelas, para se poderem comparar de relance. Ordenadas pela produtividade do último ano, que é
+// a pergunta que se faz à frente do mapa: qual é que está a dar mais por hectare?
+function prodParc(){
+ const A=prodAnos();if(!A.length)return '';
+ const anos=A.map(o=>o.ano),ultA=anos[anos.length-1];
+ const PL=all('parcelas').map(p=>{const ar=aReal(p)||0;
+  const serie=A.map(o=>{const kg=o.parc.get(p.id)||0;return{ano:o.ano,kg,tha:ar&&kg?kg/1000/ar:null}});
+  return {p,ar,serie,comF:serie.filter(s=>s.kg>0)}}).filter(x=>x.comF.length);
+ if(!PL.length)return '';
+ const mx=Math.max(...PL.flatMap(x=>x.comF.map(s=>s.tha||0)),0.1);
+ const totU=A[A.length-1].kg;
+ const ordem=x=>{const u=x.comF[x.comF.length-1];return[u.ano===ultA?0:1,-(u.tha||0)]};
+ PL.sort((a,b)=>{const[x1,y1]=ordem(a),[x2,y2]=ordem(b);return x1-x2||y1-y2});
+ const med=L=>L.length?sum(L.map(s=>s.tha||0))/L.length:null;
+ const cards=PL.map(x=>{
+  const u=x.comF[x.comF.length-1],mel=x.comF.slice().sort((a,b)=>(b.tha||0)-(a.tha||0))[0];
+  const barras=x.serie.map(s=>{const h=s.tha?Math.max(3,Math.round(s.tha/mx*100)):0,i=anos.indexOf(s.ano);
+   return s.kg?`<rect x="${i*10+1}" y="${100-h}" width="8" height="${h}" rx="1.5" fill="var(--pear)" opacity="${s.ano===ultA?1:0.5}"><title>${s.ano}: ${fn(s.kg/1000,1)} t${s.tha?' · '+fn(s.tha,1)+' t/ha':''}</title></rect>`
+    :`<rect x="${i*10+1}" y="98" width="8" height="2" fill="var(--line)"><title>${s.ano}: sem colheita</title></rect>`}).join('');
+  const L=[];
+  if(mel&&mel.ano!==u.ano&&mel.tha)L.push(`Melhor ano: <b>${mel.ano}</b>, com ${fn(mel.tha,1)} t/ha`);
+  if(x.comF.length>=5){const a3=med(x.comF.slice(-3)),b3=med(x.comF.slice(-6,-3));
+   if(a3&&b3){const v=(a3-b3)/b3;L.push(`Últimos 3 anos: ${fn(a3,1)} t/ha, ${Math.abs(v)<0.03?'o mesmo que':(v>0?'mais ':'menos ')+fn(Math.abs(v)*100,0)+' % do que'} nos 3 anteriores`)}}
+  if(x.comF[0].ano!==anos[0])L.push(`Primeira colheita em <b>${x.comF[0].ano}</b>`);
+  if(u.ano===ultA&&totU)L.push(`${fn(u.kg/totU*100,0)} % da colheita de ${ultA}`);
+  return `<article class="ppc"><div class="pph"><b>${esc(x.p.nome)}</b><span class="note">${x.ar?fn(x.ar,2)+' ha':'sem área'}</span></div>
+   <div class="ppv${u.ano===ultA?'':' s'}">${fn(u.kg/1000,1)} t${u.tha?` <span class="note">· ${fn(u.tha,1)} t/ha</span>`:''}</div>
+   ${u.ano===ultA?'':`<div class="note ppy">última colheita em ${u.ano}</div>`}
+   <svg class="ppb" viewBox="0 0 ${anos.length*10} 100" preserveAspectRatio="none" role="img" aria-label="Produtividade de ${esc(x.p.nome)} por ano">${barras}</svg>
+   <div class="row ppa"><span class="note">${anos[0]}</span><span class="note">${ultA}</span></div>
+   ${L.length?`<ul class="ppn note">${L.map(t=>`<li>${t}</li>`).join('')}</ul>`:''}</article>`}).join('');
+ return `<div class="card sec"><h2 style="margin-bottom:4px">A produção de cada parcela</h2>
+  <p class="note" style="margin:0 0 12px">${PL.length} pomares com colheita registada, de ${anos[0]} a ${ultA}. As barras são os t/ha de cada ano, à mesma escala em todas as parcelas: a mais alta de todas é ${fn(mx,1)} t/ha. O número grande é a colheita de ${ultA}; a ordem é a dos t/ha desse ano.</p>
+  <div class="ppl">${cards}</div>
+  <p class="note">Os traços rasos são anos sem colheita nessa parcela — plantação nova ou pomar ainda a entrar em produção. Toque numa barra para ver o ano. O quadro completo, parcela a parcela e ano a ano, está na página <a href="#producoes">Produções</a>.</p></div>`;
+}
+
 function prodCards(){
  const A=prodAnos();if(A.length<2)return '';
  const C=prodCtx(A),ult=C[C.length-1];
@@ -260,4 +300,4 @@ function openQuick(NIC){
  $('#dlg').showModal();
 }
 const setCurMod=v=>(curMod=v);
-export {eqList,curMod,cellVal,cellHtml,rowsOf,summaryOf,vMod,prodAnos,CAL,pesoD,diamP,calStats,calPrev,calibreCard,field,AMOST,openForm,openQuick,setCurMod};
+export {eqList,curMod,cellVal,cellHtml,rowsOf,summaryOf,vMod,prodAnos,prodParc,CAL,pesoD,diamP,calStats,calPrev,calibreCard,field,AMOST,openForm,openQuick,setCurMod};
