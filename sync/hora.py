@@ -93,7 +93,9 @@ def guardar_prev(P):
         reg[str(lead)] = linha; dias[alvo] = reg; mudou = True
     corte = (dt.date.fromisoformat(hoje) - dt.timedelta(days=200)).isoformat()
     for k in [k for k in dias if k < corte]: del dias[k]; mudou = True
-    if mudou: escrever('prevhist', {'id': 'prevhist', 'dias': dias})
+    if mudou:
+        escrever('prevhist', {'id': 'prevhist', 'dias': dias})
+        resumo.append(f'previsões guardadas ({len(dias)} dias no histórico)')
 
 def correr(*cmd, env=None):
     r = subprocess.run(cmd, cwd=B, capture_output=True, text=True, timeout=900, env={**os.environ, **(env or {})})
