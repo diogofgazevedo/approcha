@@ -2,15 +2,15 @@
 // para comparar o que é comparável. Sem IA e sem rede: o texto é lido por regras, como o registo
 // por frase e as faturas do Stock. O que a app não perceber corrige-se à mão antes de guardar.
 //
-// A comparação faz-se a três níveis, que é o que o catálogo DGAV/SIFITO permite:
-//   1) o mesmo produto em fornecedores diferentes;
-//   2) a mesma substância ativa com nomes comerciais diferentes (marca vs genérico);
-//   3) produtos diferentes autorizados para o mesmo inimigo (mesma função, outra substância).
-// E o que conta não é o preço da embalagem, é o custo por hectare tratado: dose × preço por litro.
-// Nos adubos a conta é a mesma, mas por kg de nutriente (NPK).
-import {$,ALVOS,esc,fdate,fn,num,today,uid} from './util.js';
+// O que é a mesma coisa fica junto — o mesmo produto noutro fornecedor, a mesma substância
+// com outro nome comercial, o mesmo adubo com outra marca — e de cada preço mostra-se só o
+// que decide a compra: a embalagem, quanto custa e quanto custa a unidade (€/kg ou €/L).
+// A dose, o intervalo de segurança e o custo por hectare são questões da altura de tratar,
+// não da altura de comprar, e só atrapalhavam a leitura. Os preços dos fornecedores vêm
+// sempre sem IVA: só se marca a linha quando algum vier com IVA incluído.
+import {$,esc,fdate,fn,num,today,uid} from './util.js';
 import {S,all,cfg,del,put} from './dados.js';
-import {CAT,alvoMatch,doseOfU,fold,insLib,isOfU,loadCat,nOfU,parseNPK,prodLib} from './tratamentos.js';
+import {CAT,fold,insLib,loadCat,prodLib} from './tratamentos.js';
 import {candidatos,keyNome,nomeDe,procura} from './stock.js';
 import {numPT} from './parcelas.js';
 import {emptyBox,render,toast} from './main.js';
@@ -47,7 +47,7 @@ const unPorUn=t=>{const m=t.match(PORUN);if(!m)return null;const u=(m[1]||m[2]||
  return /^(tonelada|ton)$/.test(u)?'ton':/^(litro|lt?|l)$/.test(u)?'L':/^(kg|k|quilo|kilo)$/.test(u)?'kg':null};
 const NAO=/\b(bom dia|boa tarde|boa noite|obrigad|cumpriment|at[ée] (?:j[áa]|logo)|ok|certo|combinad|whatsapp|imagem|v[íi]deo|ficheiro|chamada|mensagem apagada|encriptad)\b/i;
 const IVAS=t=>/(?:mais|\+|s\s*\/|sem)\s*iva\b|\biva\s*(?:n[ãa]o|por)\s*inclu/i.test(t)?'sem'
- :/(?:c\s*\/|com)\s*iva\b|\biva\s*inclu/i.test(t)?'com':'';
+ :/(?:c\s*\/|com)\s*iva\b|\biva\s*inclu/i.test(t)?'com':'sem';// nada dito: por cá os preços dos fornecedores vêm sempre sem IVA
 
 const limpaNome=x=>String(x||'').replace(UNRE,' ').replace(PRECO,' ')
  .replace(/(?:€|eur\w*)/gi,' ')
@@ -148,32 +148,6 @@ const catDe=ref=>{if(!CAT||!ref)return null;const[t,id]=ref.split(':');
  if(t==='produtos'){const l=S.produtos.get(id);return (l?.sid&&CAT.by.get(l.sid))||CAT.byName.get(String(l?.nome||'').toLowerCase())||null}
  return null};
 const insDe=ref=>{const[t,id]=String(ref||'').split(':');return t==='insumos'?S.insumos.get(id):null};
-// custo por hectare: dose do catálogo × preço por litro/kg. Em dose por hL usa-se a calda das Definições.
-function custoHa(it,alvo){
- const c=catDe(it.ref);if(!c||it.pu==null)return null;
- const us=c.usos.filter(u=>!alvo||alvoMatch(alvo,u.i,c.func));
- const U=us.length?us:(alvo?[]:c.usos);if(!U.length)return null;
- const d=U.map(doseOfU).find(Boolean);if(!d)return null;
- const calda=+cfg().caldaDef||1000;
- const [qu,per]=d.un.split('/');
- let v=d.dose;if(qu==='mL'||qu==='g')v/=1000;
- if(per==='hL')v=v*calda/100;
- const is=U.map(isOfU).filter(x=>x!=null),n=U.map(nOfU).filter(x=>x!=null);
- return {ha:v*it.pu,q:v,un:(qu==='mL'||qu==='L'?'L':'kg')+'/ha',dose:d,
-  is:is.length?Math.max(...is):null,n:n.length?Math.min(...n):null,
-  subst:c.subst||'',nome:c.nome,func:c.func||''};
-}
-// adubos: o que interessa é o preço do nutriente, não o do saco
-function custoNPK(it){
- if(it.pu==null)return null;
- const l=insDe(it.ref);
- // os adubos da lista já trazem as percentagens; senão tenta-se ler o NPK do nome ou da composição
- let npk=l&&(+l.n||+l.p||+l.k)?{n:+l.n||0,p:+l.p||0,k:+l.k||0}:null;
- if(!npk)npk=parseNPK(l?.comp||'')||parseNPK(l?.nome||it.nome);
- if(!npk)return null;
- const out=[];for(const[k,et]of[['n','N'],['p','P₂O₅'],['k','K₂O']]){const v=+npk[k];if(v>0)out.push([et,it.pu/(v/100)])}
- return out.length?{nut:out,npk}:null;
-}
 // nome legível de uma referência ('produtos:id', 'insumos:id', 'cat:id', 'trat:produtos:Nome')
 const refNome=ref=>{const P=String(ref||'').split(':');
  if(P[0]==='cat')return CAT?.by.get(P[1])?.nome||'';
@@ -181,7 +155,7 @@ const refNome=ref=>{const P=String(ref||'').split(':');
  return keyNome(ref)||''};
 const substDe=it=>{const c=catDe(it.ref);if(c&&c.subst)return c.subst;return it.sub0||insDe(it.ref)?.npk||''};
 // todas as linhas de todos os orçamentos, já com as contas feitas
-function linhas(alvo){
+function linhas(){
  const out=[];
  // a quantidade que se pediu costuma vir só na lista de um fornecedor: vale para os outros
  // que cotaram a mesma coisa, senão não se compara o custo do fornecimento
@@ -191,7 +165,6 @@ function linhas(alvo){
  for(const o of all('orcamentos'))for(const it of o.itens||[]){
   const x={...it,oid:o.id,fornecedor:o.fornecedor||it.quem||'(sem fornecedor)',data:o.data,validade:o.validade,
    iva:it.iva||o.iva||'',subst:substDe(it)};
-  x.ha=custoHa(x,alvo);x.npk=custoNPK(x);
   // quanto custaria a quantidade que se pediu
   if(!x.pedido)x.pedido=PED.get(fold(x.cat||''))||PED.get(fold(x.nome||''))||null;
   x.total=x.pedido&&x.pedido.u===x.u&&x.pu!=null?x.pedido.v*x.pu:null;
@@ -249,14 +222,12 @@ function herda(gs){for(const[lb,G]of gs){
   const N=necDe(lb,G);
   const p=G.map(x=>x.pedido).find(Boolean)||(N?{v:+N.v,u:N.u,meu:true}:null);
   if(p)for(const x of G)if((!x.pedido||p.meu)&&x.u===p.u){x.pedido=p;x.total=x.pu!=null?p.v*x.pu:null}
-  const np=G.map(x=>x.npk).find(Boolean);
-  if(np)for(const x of G)if(!x.npk&&x.pu!=null)x.npk={npk:np.npk,nut:np.nut.map(([k,v])=>[k,v*(x.pu/G.find(y=>y.npk===np).pu)])};
   G.sort((a,b)=>(a.total??(a.pu!=null?a.pu*1e6:9e9))-(b.total??(b.pu!=null?b.pu*1e6:9e9)))}
  return gs}
 // Quanto fica cada orçamento para as quantidades pedidas, contando a opção mais barata
 // de cada necessidade — e em quantas necessidades esse fornecedor deu preço.
 function totais(){const T=new Map();
- for(const[,G]of herda(agrupar(linhas('')))){
+ for(const[,G]of herda(agrupar(linhas()))){
   if(!G.some(x=>x.total!=null))continue;
   const best=new Map();
   for(const x of G){if(x.total==null)continue;
@@ -283,7 +254,7 @@ const escKey=lb=>fold(lb).slice(0,40);
 // uma linha de decisão por necessidade: as opções (a melhor de cada fornecedor) e a escolhida
 function escolha(){
  const pin=cfg().ocEsc||{};const out=[];
- for(const[lb,G]of herda(agrupar(linhas('').filter(valido)))){
+ for(const[lb,G]of herda(agrupar(linhas().filter(valido)))){
   const ped=G.map(x=>x.pedido).find(Boolean);if(!ped)continue;
   const ops=G.map(x=>({x,f:fornecer(x,ped)})).filter(o=>o.f).sort((a,b)=>a.f.custo-b.f.custo);
   if(!ops.length)continue;
@@ -317,7 +288,7 @@ const mistura=L=>new Set(L.map(x=>x.iva||'')).size>1;
 const grpKey=x=>fold(x.subst||'')||'nome:'+fold(x.nome||'');
 
 /* ---------- página ---------- */
-let F={alvo:'',so:true};
+let F={so:true};
 function vOrc(){
  loadCat();
  const O=all('orcamentos').sort((a,b)=>String(b.data||'').localeCompare(String(a.data||'')));
@@ -325,16 +296,23 @@ function vOrc(){
  let E=[];try{E=escolha()}catch(e){console.error(e)}
  const EF=new Map();for(const e of E){const r=EF.get(e.sel.x.fornecedor)||[];r.push(e);EF.set(e.sel.x.fornecedor,r)}
  const Etot=E.reduce((a,e)=>a+e.sel.f.custo,0),Ecaro=E.reduce((a,e)=>a+e.caro.f.custo,0),US=umSo(E);
- let L=linhas(F.alvo);
+ let L=linhas();
  if(F.so)L=L.filter(valido);
- if(F.alvo)L=L.filter(x=>x.ha||!x.ref);
- const comHa=L.filter(x=>x.ha).sort((a,b)=>a.ha.ha-b.ha.ha);
- const adub=L.filter(x=>!x.ha&&x.npk).sort((a,b)=>a.npk.nut[0][1]-b.npk.nut[0][1]);
- const resto=L.filter(x=>!x.ha&&!x.npk).sort((a,b)=>(a.pu??9e9)-(b.pu??9e9));
- const ivaT=x=>x.iva==='sem'?'<span class="tag t1">s/ IVA</span>':x.iva==='com'?'<span class="tag t0">c/ IVA</span>':'<span class="tag t9">IVA?</span>';
- const gHa=herda(agrupar(comHa)),gAd=herda(agrupar(adub)),gOut=herda(agrupar(resto));
- const melhor=comHa.slice().sort((a,b)=>a.ha.ha-b.ha.ha)[0]||null;
- return `<div class="top"><div><h1>Orçamentos</h1><p>Cole aqui os preços que recebe pelo WhatsApp. A app junta tudo e compara pelo que interessa: o custo por hectare tratado.</p></div></div>
+ // os preços são sempre sem IVA: só se marca quando um vem com IVA incluído
+ // um grupo = a mesma coisa em fornecedores diferentes; os que só têm um preço vão todos
+ // para uma tabela no fim, senão a página enche-se de tabelas de uma linha
+ const GR=herda(agrupar(L)).sort((a,b)=>(b[1][0].pedido?1:0)-(a[1][0].pedido?1:0)||b[1].length-a[1].length||a[0].localeCompare(b[0],'pt'));
+ const cheio=g=>g[1].length>1||!!g[1][0].pedido;// com quantidade pedida vale a pena ver sozinho
+ const muitos=GR.filter(cheio),uns=GR.filter(g=>!cheio(g)).flatMap(g=>g[1]).sort((a,b)=>(a.pu??9e9)-(b.pu??9e9));
+ const ivaT=x=>x.iva==='com'?' <span class="tag t0">c/ IVA</span>':'';
+ // a lista dos preços: embalagem, quanto custa e quanto custa a unidade. Mais nada —
+ // numa tabela normal cada preço ocupava seis linhas no telemóvel.
+ const tab=(R,ped,marcar)=>`<div class="prcs">${R.map((x,i)=>`<div class="prc${i===0&&marcar?' best':''}">
+   <div><b>${esc(x.nome)}</b><br><span class="note" style="margin:0">${esc(x.fornecedor)}</span></div>
+   <div class="pe">${x.q!=null?fn(x.q,2)+' '+esc(x.u):'–'}<br><span class="note" style="margin:0">${fn(x.preco,2)} €${ivaT(x)}</span></div>
+   <div class="pe"><b>${x.pu!=null?fn(x.pu,x.pu<1?3:2)+' €/'+esc(x.u):'–'}</b>${ped&&x.total?`<br><span class="note" style="margin:0">${fn(x.total,0)} € o pedido</span>`:''}</div>
+  </div>`).join('')}</div>`;
+ return `<div class="top"><div><h1>Orçamentos</h1><p>Cole aqui os preços que recebe pelo WhatsApp. A app junta tudo, põe lado a lado o que é a mesma coisa e diz o preço por kg ou por litro.</p></div></div>
  <div class="card sec"><h2>Colar preços do WhatsApp</h2>
   <textarea id="ocTxt" rows="4" placeholder="Cole a mensagem (ou a conversa exportada). Ex.: Score 250 EC 1L 45€ · Captan 80 WG 5kg 62,50 + iva" style="width:100%"></textarea>
   <div class="row" style="gap:6px;margin-top:8px"><button type="button" class="btn p" id="ocLer">Ler preços</button><button type="button" class="btn" id="ocMao">Escrever à mão</button></div>
@@ -344,49 +322,26 @@ function vOrc(){
    :'<p class="note">Diga aqui de quanto precisa de cada coisa ("matéria orgânica, 6.000 kg") e os preços passam todos a mostrar quanto fica o fornecimento, mesmo quando o fornecedor não repetiu a quantidade na lista.</p>'}</div>
  ${E.length?`<div class="card sec"><h2>A melhor compra</h2>
   <p class="note" style="margin:0 0 10px">De cada coisa que precisa, a app fica com o preço mais baixo e conta as embalagens inteiras (50 kg em sacos de 20 kg são 3 sacos). Dá <b>${fn(Etot,0)} €</b> em ${EF.size} ${EF.size===1?'fornecedor':'fornecedores'}${Ecaro>Etot+1?`, menos <b>${fn(Ecaro-Etot,0)} €</b> do que comprar tudo ao mais caro`:''}.</p>
-  <div class="scroll"><table class="stack"><thead><tr><th>Preciso</th><th>A quem comprar</th><th>Quanto</th><th>Custo</th><th></th></tr></thead><tbody>
+  <div class="scroll"><table class="stack"><thead><tr><th>Preciso</th><th>A quem comprar</th><th>Quanto</th><th>Custo</th></tr></thead><tbody>
   ${E.map(e=>`<tr><td><b>${esc(e.lb)}</b><br><span class="note" style="margin:0">${fn(e.ped.v,0)} ${esc(e.ped.u)}</span></td>
    <td><select data-ock="${esc(e.k)}" aria-label="A quem comprar ${esc(e.lb)}">${e.ops.map((o,i)=>`<option value="${esc(o.x.oid)}"${o===e.sel?' selected':''}>${esc(o.x.fornecedor)} · ${fn(o.f.custo,0)} €${i===0?' ★':''}</option>`).join('')}</select>${e.manual?'<br><span class="note" style="margin:0">escolha sua</span>':''}</td>
    <td>${e.sel.f.n?`${e.sel.f.n} × ${fn(e.sel.x.q,2)} ${esc(e.sel.x.u)}`:`${fn(e.ped.v,0)} ${esc(e.ped.u)}`}${e.sel.f.qtd>e.ped.v+1e-6?`<br><span class="note" style="margin:0">dá ${fn(e.sel.f.qtd,0)} ${esc(e.ped.u)}</span>`:''}</td>
-   <td><b>${fn(e.sel.f.custo,2)} €</b>${e.sel.x.pu!=null?`<br><span class="note" style="margin:0">${fn(e.sel.x.pu,e.sel.x.pu<1?3:2)} €/${esc(e.sel.x.u)}</span>`:''}</td>
-   <td>${ivaT(e.sel.x)}</td></tr>`).join('')}
+   <td><b>${fn(e.sel.f.custo,2)} €</b>${ivaT(e.sel.x)}${e.sel.x.pu!=null?`<br><span class="note" style="margin:0">${fn(e.sel.x.pu,e.sel.x.pu<1?3:2)} €/${esc(e.sel.x.u)}</span>`:''}</td></tr>`).join('')}
   </tbody></table></div>
   <p class="note" style="margin:6px 0 0">★ é o mais barato. Troque o fornecedor na lista se quiser comprar a outro — a app refaz as contas e a encomenda.</p>
   <div class="steps" style="margin-top:12px">${[...EF].map(([f,G])=>`<div class="step"><span><b>${esc(f)}</b><br><span class="note" style="margin:0">${esc(G.map(e=>e.sel.x.nome).join(', '))}</span></span>
    <span class="albt"><b>${fn(G.reduce((a,e)=>a+e.sel.f.custo,0),0)} €</b><button type="button" class="btn sm" data-occopy="${esc(f)}">Copiar encomenda</button></span></div>`).join('')}</div>
   ${US.length?`<p class="note" style="margin:10px 0 0">Tudo a um fornecedor só: <b>${esc(US[0].f)}</b> por ${fn(US[0].t,0)} €${US[0].t>Etot+1?` — mais ${fn(US[0].t-Etot,0)} € do que repartir, mas é uma encomenda em vez de ${EF.size}`:''}.</p>`:''}
-  ${mistura(E.map(e=>e.sel.x))?`<p class="note" style="margin:6px 0 0;color:var(--amber)">Atenção: esta conta mistura preços com IVA e sem IVA.</p>`:''}
+  ${mistura(E.map(e=>e.sel.x))?`<p class="note" style="margin:6px 0 0;color:var(--amber)">Atenção: esta conta mistura preços com IVA e sem IVA.</p>`:'<p class="note" style="margin:6px 0 0">Preços sem IVA.</p>'}
  </div>`:''}
  <div class="card sec"><div class="row" style="justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px"><h2 style="margin:0">Comparar</h2>
-  <div class="row" style="gap:6px;align-items:center"><select id="ocAlvo" aria-label="Para que inimigo"><option value="">Todos os produtos</option>${ALVOS.map(a=>`<option value="${esc(a)}"${F.alvo===a?' selected':''}>${esc(a)}</option>`).join('')}</select>
-  <label class="row" style="gap:4px;align-items:center;margin:0"><input type="checkbox" id="ocSo"${F.so?' checked':''}> <span class="note" style="margin:0">só válidos</span></label></div></div>
+  <div class="row" style="gap:6px;align-items:center"><label class="row" style="gap:4px;align-items:center;margin:0"><input type="checkbox" id="ocSo"${F.so?' checked':''}> <span class="note" style="margin:0">só válidos</span></label></div></div>
   ${!L.length?emptyBox('Ainda não há preços','Cole aí em cima a mensagem de um fornecedor e os preços aparecem aqui, prontos a comparar.'):''}
-  ${comHa.length?`<p class="note" style="margin:10px 0 4px">${F.alvo?`Para <b>${esc(F.alvo)}</b>: dose autorizada × preço, por hectare.`:'Custo por hectare com a dose autorizada de cada produto.'} ${melhor?`O mais barato é <b>${esc(melhor.nome)}</b> de ${esc(melhor.fornecedor)}, a ${fn(melhor.ha.ha,2)} €/ha.`:''}</p>
-  <div class="scroll"><table class="stack"><thead><tr><th>Produto</th><th>Fornecedor</th><th>Embalagem</th><th>Preço</th><th>Dose</th><th>€/ha</th><th>IS</th><th></th></tr></thead><tbody>
-  ${gHa.map(([lb,g])=>g.map((x,i)=>`<tr${x===melhor?' class="best"':''}>
-   <td>${esc(x.nome)}${i===0&&lb&&fold(lb)!==fold(x.nome)?`<br><span class="note" style="margin:0">${esc(lb)}</span>`:''}${g.length>1&&i>0?'<br><span class="note" style="margin:0">o mesmo que acima</span>':''}</td>
-   <td>${esc(x.fornecedor)}<br><span class="note" style="margin:0">${x.data?fdate(x.data):''}</span></td>
-   <td>${x.q!=null?fn(x.q,2)+' '+x.u:'–'}</td>
-   <td>${fn(x.preco,2)} €<br><span class="note" style="margin:0">${x.pu!=null?fn(x.pu,2)+' €/'+x.u:''}</span></td>
-   <td>${fn(x.ha.q,x.ha.q<1?3:2)} ${esc(x.ha.un)}</td>
-   <td><b>${fn(x.ha.ha,2)} €</b>${x.u!==(x.ha.un[0]==='L'?'L':'kg')?'<span title="O preço veio em '+x.u+' e a dose é em '+esc(x.ha.un)+': confirme a embalagem." style="color:var(--amber)"> ?</span>':''}</td>
-   <td>${x.ha.is!=null?x.ha.is+' d':'–'}${x.ha.n!=null?`<br><span class="note" style="margin:0">máx. ${x.ha.n}×</span>`:''}</td>
-   <td>${ivaT(x)}</td></tr>`).join('')).join('')}
-  </tbody></table></div>
-  ${comHa.length>1&&gHa.length>1?`<p class="note" style="margin:8px 0 0">Produtos de substâncias diferentes fazem o mesmo serviço mas não são iguais: veja o intervalo de segurança e o número de aplicações, e não repita o mesmo modo de ação seguido.</p>`:''}
-  ${mistura(comHa)?`<p class="note" style="margin:4px 0 0;color:var(--amber)">Atenção: há preços com IVA e outros sem (ou por dizer). Antes de decidir, ponha-os todos na mesma base.</p>`:''}`:''}
-  ${adub.length?`<h3 style="margin:18px 0 4px">Adubos — preço do nutriente</h3>
-  <div class="scroll"><table class="stack"><thead><tr><th>Adubo</th><th>Fornecedor</th><th>Embalagem</th><th>Por unidade</th><th>Por nutriente</th>${adub.some(x=>x.total)?'<th>Para o pedido</th>':''}<th></th></tr></thead><tbody>
-  ${gAd.flatMap(([,g])=>g).map((x,i)=>`<tr${i===0&&adub.length>1?' class="best"':''}><td>${esc(x.nome)}</td><td>${esc(x.fornecedor)}</td><td>${x.q!=null?fn(x.q,2)+' '+x.u:'–'}</td>
-   <td>${x.pu!=null?fn(x.pu,x.pu<1?3:2)+' €/'+x.u:'–'}</td><td>${x.npk.nut.map(([k,v])=>`${k}: <b>${fn(v,2)} €/kg</b>`).join(' · ')}</td>
-   ${adub.some(y=>y.total)?`<td>${x.total?fn(x.total,0)+' €':'–'}${x.pedido?`<br><span class="note" style="margin:0">${fn(x.pedido.v,0)} ${x.pedido.u}</span>`:''}</td>`:''}<td>${ivaT(x)}</td></tr>`).join('')}
-  </tbody></table></div>`:''}
-  ${resto.length?`<h3 style="margin:18px 0 4px">Outros preços</h3>
-  ${gOut.map(([c,G])=>`${c?`<p class="note" style="margin:10px 0 2px"><b>${esc(c)}</b>${G[0].pedido?` · pediu ${fn(G[0].pedido.v,0)} ${G[0].pedido.u}`:''}</p>`:''}
-  <div class="scroll"><table class="stack"><thead><tr><th>Artigo</th><th>Fornecedor</th><th>Embalagem</th><th>Preço</th><th>Por unidade</th>${G.some(x=>x.total)?'<th>Para o pedido</th>':''}<th></th></tr></thead><tbody>
-  ${G.map((x,i)=>`<tr${i===0&&G.length>1?' class="best"':''}><td>${esc(x.nome)}</td><td>${esc(x.fornecedor)}</td><td>${x.q!=null?fn(x.q,2)+' '+x.u:'–'}</td><td>${fn(x.preco,2)} €</td><td><b>${x.pu!=null?fn(x.pu,x.pu<1?3:2)+' €/'+x.u:'–'}</b></td>${G.some(y=>y.total)?`<td>${x.total?fn(x.total,0)+' €':'–'}</td>`:''}<td>${ivaT(x)}</td></tr>`).join('')}
-  </tbody></table></div>`).join('')}
-  <p class="note" style="margin:8px 0 0">Aqui a app não sabe a dose (o produto não está no catálogo ou não foi reconhecido), por isso compara à unidade — e, quando disse ao fornecedor a quantidade que queria, mostra quanto fica esse fornecimento.</p>`:''}
+  ${L.length?`<p class="note" style="margin:10px 0 4px">O que é a mesma coisa aparece junto, do mais barato para o mais caro. De cada preço: a embalagem e quanto custa, e à direita o que decide — o <b>preço por kg ou por litro</b>.</p>
+  ${muitos.map(([lb,g])=>`<p class="note" style="margin:14px 0 2px"><b>${esc(lb)}</b>${g[0].pedido?` · precisa de ${fn(g[0].pedido.v,0)} ${esc(g[0].pedido.u)}`:''}</p>
+  ${tab(g,g.some(x=>x.total),true)}`).join('')}
+  ${uns.length?`<p class="note" style="margin:16px 0 2px"><b>Só um preço</b> — ninguém mais cotou estes</p>${tab(uns,uns.some(x=>x.total),false)}`:''}
+  ${mistura(L)?`<p class="note" style="margin:8px 0 0;color:var(--amber)">Atenção: há preços com IVA e outros sem. Antes de decidir, ponha-os todos na mesma base.</p>`:''}`:''}
  </div>
  <div class="card sec"><h2>Orçamentos recebidos</h2>
   ${O.length?`<div class="scroll"><table class="stack"><thead><tr><th>Data</th><th>Fornecedor</th><th>Artigos</th><th>Para o que pediu</th><th>IVA</th><th>Validade</th><th></th></tr></thead><tbody>
@@ -403,7 +358,6 @@ function afterOrc(){
   R.length===1?openOrc(R[0]):openVarios(R)};
  $('#ocMao').onclick=()=>openOrc({data:today(),itens:[]});
  $('#ocNec').onclick=openNec;
- $('#ocAlvo').onchange=e=>{F.alvo=e.target.value;render()};
  $('#ocSo').onchange=e=>{F.so=e.target.checked;render()};
  document.querySelectorAll('[data-ock]').forEach(se=>se.onchange=async()=>{const c=cfg();
   await put('config',{...c,id:'geral',ocEsc:{...(c.ocEsc||{}),[se.dataset.ock]:se.value}})});
@@ -509,4 +463,4 @@ function openOrc(rec){
   toast(its.length===1?'Orçamento guardado':'Orçamento guardado com '+its.length+' artigos')};
  $('#dlg').showModal();
 }
-export {vOrc,afterOrc,openNec,openVarios,lerWhats,lerLinhaOrc,mensagens,custoHa,custoNPK,linhas,openOrc,escolha,fornecer,umSo,textoEnc};
+export {vOrc,afterOrc,openNec,openVarios,lerWhats,lerLinhaOrc,mensagens,linhas,openOrc,escolha,fornecer,umSo,textoEnc};
