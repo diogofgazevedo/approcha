@@ -153,6 +153,9 @@ const refNome=ref=>{const P=String(ref||'').split(':');
  if(P[0]==='cat')return CAT?.by.get(P[1])?.nome||'';
  if(P[0]==='trat')return P.slice(2).join(':');
  return keyNome(ref)||''};
+// do teor do catálogo fica a parte que distingue dois produtos da mesma substância
+const teorDe=c=>{const m=String(c?.teor||'').match(/(\d+(?:[.,]\d+)?)\s*(g\s*\/\s*[lL]|g\s*\/\s*kg|%|mg\s*\/\s*[lL])/);
+ return m?m[1].replace('.',',')+' '+m[2].replace(/\s+/g,''):''};
 const substDe=it=>{const c=catDe(it.ref);if(c&&c.subst)return c.subst;return it.sub0||insDe(it.ref)?.npk||''};
 // todas as linhas de todos os orçamentos, já com as contas feitas
 function linhas(){
@@ -163,8 +166,11 @@ function linhas(){
  for(const o of all('orcamentos'))for(const it of o.itens||[])
   if(it.pedido){for(const k of [fold(it.cat||''),fold(it.nome||'')])if(k&&!PED.has(k))PED.set(k,it.pedido)}
  for(const o of all('orcamentos'))for(const it of o.itens||[]){
+  const c=catDe(it.ref);
   const x={...it,oid:o.id,fornecedor:o.fornecedor||it.quem||'(sem fornecedor)',data:o.data,validade:o.validade,
-   iva:it.iva||o.iva||'',subst:substDe(it)};
+   iva:it.iva||o.iva||'',subst:substDe(it),
+   // o que a DGAV diz deste produto: sem isto não se sabe o que se está a comparar
+   apv:c?.apv||'',teor:teorDe(c),dgav:c?c.nome:''};
   // quanto custaria a quantidade que se pediu
   if(!x.pedido)x.pedido=PED.get(fold(x.cat||''))||PED.get(fold(x.nome||''))||null;
   x.total=x.pedido&&x.pedido.u===x.u&&x.pu!=null?x.pedido.v*x.pu:null;
@@ -191,9 +197,6 @@ function mesmoNome(a,b){const ca=canon(a),cb=canon(b);if(!ca||!cb)return false;
  if(ca===cb)return true;
  const sa=sig(a),sb=sig(b),int=sa.filter(w=>sb.includes(w));
  if(int.length>=2)return true;
- // um nome contido no outro é a mesma marca com mais um pormenor ("Montana" / "Montana Supra")
- const[cu,lo]=sa.length<=sb.length?[sa,sb]:[sb,sa];
- if(cu.length&&cu.every(w=>lo.includes(w))&&Math.max(...cu.map(w=>w.length))>=5)return true;
  return sa.length===1&&sb.length===1&&dist(sa[0],sb[0])<=1}
 // Quando o catálogo não conhece o produto, o nome ainda diz de que se trata: um óleo é um
 // óleo, chame-se "Summer OIL", "Plantoil" ou "Óleo de verão". Estas famílias juntam o que faz
@@ -221,7 +224,10 @@ function agrupar(L){
    :[canon(x.subst),canon(x.cat),canon(x.subst)?'':canon(famDe(x.nome))].filter(Boolean);
   for(const k of ks){if(ch.has(k))jun(ch.get(k),i);else ch.set(k,i)}});
  for(let i=0;i<L.length;i++)for(let j=i+1;j<L.length;j++)
-  if(!MAN[i]&&!MAN[j]&&ach(i)!==ach(j)&&mesmoNome(L[i].nome,L[j].nome))jun(i,j);
+  if(!MAN[i]&&!MAN[j]&&ach(i)!==ach(j)&&mesmoNome(L[i].nome,L[j].nome)
+   // dois números de autorização diferentes são dois produtos diferentes, por muito parecido
+   // que seja o nome: só a substância os pode pôr no mesmo grupo
+   &&!(L[i].apv&&L[j].apv&&L[i].apv!==L[j].apv))jun(i,j);
  const G=new Map();L.forEach((x,i)=>{const r=ach(i);if(!G.has(r))G.set(r,[]);G.get(r).push(x)});
  for(const g of G.values())g.sort((a,b)=>(a.total??(a.pu!=null?a.pu*1e6:9e9))-(b.total??(b.pu!=null?b.pu*1e6:9e9)));
  return [...G.values()].map(g=>[rotulo(g),g]).sort((a,b)=>b[1].length-a[1].length||a[0].localeCompare(b[0],'pt'))}
@@ -289,7 +295,8 @@ function escolha(){
   const vis=new Set(),porF=[];
   for(const o of ops){const k=fold(o.x.fornecedor);if(vis.has(k))continue;vis.add(k);porF.push(o)}
   const k=escKey(lb),sel=porF.find(o=>o.x.oid===pin[k])||porF[0];
-  out.push({lb,k,ped,ops:porF,sel,manual:sel!==porF[0],caro:porF[porF.length-1]})}
+  out.push({lb,k,ped,ops:porF,sel,manual:sel!==porF[0],caro:porF[porF.length-1],
+   teores:[...new Set(G.map(x=>x.teor).filter(Boolean))]})}
  return out.sort((a,b)=>b.sel.f.custo-a.sel.f.custo);
 }
 // os fornecedores que cotaram tudo — às vezes compensa perder uns euros e fazer uma encomenda só
@@ -336,7 +343,7 @@ function vOrc(){
  // a lista dos preços: embalagem, quanto custa e quanto custa a unidade. Mais nada —
  // numa tabela normal cada preço ocupava seis linhas no telemóvel.
  const tab=(R,ped,marcar)=>`<div class="prcs">${R.map((x,i)=>`<div class="prc${i===0&&marcar?' best':''}">
-   <div><b>${esc(x.nome)}</b><br><span class="note" style="margin:0">${esc(x.fornecedor)}</span></div>
+   <div><b>${esc(x.nome)}</b><br><span class="note" style="margin:0">${esc(x.fornecedor)}${x.teor?' · '+esc(x.teor):''}</span></div>
    <div class="pe">${x.q!=null?fn(x.q,2)+' '+esc(x.u):'–'}<br><span class="note" style="margin:0">${fn(x.preco,2)} €${ivaT(x)}</span></div>
    <div class="pe"><b>${x.pu!=null?fn(x.pu,x.pu<1?3:2)+' €/'+esc(x.u):'–'}</b>${ped&&x.total?`<br><span class="note" style="margin:0">${fn(x.total,0)} € o pedido</span>`:''}</div>
   </div>`).join('')}</div>`;
@@ -351,7 +358,7 @@ function vOrc(){
  ${E.length?`<div class="card sec"><h2>A melhor compra</h2>
   <p class="note" style="margin:0 0 10px">De cada coisa que precisa, a app fica com o preço mais baixo e conta as embalagens inteiras (50 kg em sacos de 20 kg são 3 sacos). Dá <b>${fn(Etot,0)} €</b> em ${EF.size} ${EF.size===1?'fornecedor':'fornecedores'}${Ecaro>Etot+1?`, menos <b>${fn(Ecaro-Etot,0)} €</b> do que comprar tudo ao mais caro`:''}.</p>
   <div class="scroll"><table class="stack"><thead><tr><th>Preciso</th><th>A quem comprar</th><th>Quanto</th><th>Custo</th></tr></thead><tbody>
-  ${E.map(e=>`<tr><td><b>${esc(e.lb)}</b><br><span class="note" style="margin:0">${fn(e.ped.v,0)} ${esc(e.ped.u)}</span></td>
+  ${E.map(e=>`<tr><td><b>${esc(e.lb)}</b><br><span class="note" style="margin:0">${fn(e.ped.v,0)} ${esc(e.ped.u)}${e.teores.length>1?' · <span style="color:var(--amber)">teores diferentes</span>':e.sel.x.teor?' · '+esc(e.sel.x.teor):''}</span></td>
    <td><select data-ock="${esc(e.k)}" aria-label="A quem comprar ${esc(e.lb)}">${e.ops.map((o,i)=>`<option value="${esc(o.x.oid)}"${o===e.sel?' selected':''}>${esc(o.x.fornecedor)} · ${fn(o.f.custo,0)} €${i===0?' ★':''}</option>`).join('')}</select>${e.manual?'<br><span class="note" style="margin:0">escolha sua</span>':''}</td>
    <td>${e.sel.f.n?`${e.sel.f.n} × ${fn(e.sel.x.q,2)} ${esc(e.sel.x.u)}`:`${fn(e.ped.v,0)} ${esc(e.ped.u)}`}${e.sel.f.qtd>e.ped.v+1e-6?`<br><span class="note" style="margin:0">dá ${fn(e.sel.f.qtd,0)} ${esc(e.ped.u)}</span>`:''}</td>
    <td><b>${fn(e.sel.f.custo,2)} €</b>${ivaT(e.sel.x)}${e.sel.x.pu!=null?`<br><span class="note" style="margin:0">${fn(e.sel.x.pu,e.sel.x.pu<1?3:2)} €/${esc(e.sel.x.u)}</span>`:''}</td></tr>`).join('')}
@@ -366,9 +373,12 @@ function vOrc(){
   <div class="row" style="gap:6px;align-items:center"><label class="row" style="gap:4px;align-items:center;margin:0"><input type="checkbox" id="ocSo"${F.so?' checked':''}> <span class="note" style="margin:0">só válidos</span></label><button type="button" class="btn sm" id="ocJun">Juntar produtos</button></div></div>
   ${!L.length?emptyBox('Ainda não há preços','Cole aí em cima a mensagem de um fornecedor e os preços aparecem aqui, prontos a comparar.'):''}
   ${L.length?`<p class="note" style="margin:10px 0 4px">O que é a mesma coisa aparece junto, do mais barato para o mais caro. De cada preço: a embalagem e quanto custa, e à direita o que decide — o <b>preço por kg ou por litro</b>.</p>
-  ${muitos.map(([lb,g])=>`<p class="note" style="margin:14px 0 2px"><b>${esc(lb)}</b>${g[0].pedido?` · precisa de ${fn(g[0].pedido.v,0)} ${esc(g[0].pedido.u)}`:''}</p>
-  ${tab(g,g.some(x=>x.total),true)}`).join('')}
+  ${muitos.map(([lb,g])=>{const T=[...new Set(g.map(x=>x.teor).filter(Boolean))];
+   return `<p class="note" style="margin:14px 0 2px"><b>${esc(lb)}</b>${g[0].pedido?` · precisa de ${fn(g[0].pedido.v,0)} ${esc(g[0].pedido.u)}`:''}${T.length>1?` <span class="tag t9">${esc(T.join(' / '))}</span>`:''}</p>
+  ${T.length>1?`<p class="note" style="margin:0 0 4px;color:var(--amber)">São produtos da mesma substância mas com teores diferentes: a dose não é a mesma, por isso o preço por litro não se compara directamente.</p>`:''}
+  ${tab(g,g.some(x=>x.total),true)}`}).join('')}
   ${uns.length?`<p class="note" style="margin:16px 0 2px"><b>Só um preço</b> — ninguém mais cotou estes</p>${tab(uns,uns.some(x=>x.total),false)}`:''}
+  ${(()=>{const n=new Set(L.filter(x=>!x.ref).map(x=>fold(x.nome))).size;return n?`<p class="note" style="margin:12px 0 0">${n===1?'1 artigo está':n+' artigos estão'} sem ficha. Os adubos e correctivos não estão no catálogo DGAV, que só tem fitofarmacêuticos; mas se algum destes for um fitofarmacêutico, abra o orçamento e escolha-o na lista — é daí que vêm a substância, o teor e o n.º de autorização, e é isso que distingue o Montana do Montana Supra.</p>`:''})()}
   ${mistura(L)?`<p class="note" style="margin:8px 0 0;color:var(--amber)">Atenção: há preços com IVA e outros sem. Antes de decidir, ponha-os todos na mesma base.</p>`:''}`:''}
  </div>
  <div class="card sec"><h2>Orçamentos recebidos</h2>
@@ -492,7 +502,7 @@ function linhaHtml(it,i){
   <label class="f q"><span>Preço (€)</span><input name="preco" type="number" step="0.01" value="${it.preco??''}"></label>
   <label class="f q"><span>IVA</span><select name="iva"><option value=""${it.iva?'':' selected'}>?</option><option value="sem"${it.iva==='sem'?' selected':''}>sem</option><option value="com"${it.iva==='com'?' selected':''}>com</option></select></label>
   <button type="button" class="btn sm x" data-ocrm="${i}" aria-label="Tirar esta linha">✕</button>
-  <p class="note ocn">${it.ref?'Reconhecido: <b>'+esc(refNome(it.ref)||it.nome)+'</b>':'Não reconhecido — escreva o nome como está na sua lista de produtos para a app o ligar ao catálogo.'}${it.linha?'<br><i>'+esc(it.linha)+'</i>':''}</p></div>`;
+  <p class="note ocn">${it.ref?'Reconhecido: <b>'+esc(refNome(it.ref)||it.nome)+'</b>'+(()=>{const c=catDe(it.ref);return c?` · ${esc(c.subst||'')}${teorDe(c)?' '+esc(teorDe(c)):''}${c.apv?' · APV '+esc(c.apv):''}`:''})():'Não reconhecido — escreva o nome como está na sua lista de produtos para a app o ligar ao catálogo.'}${it.linha?'<br><i>'+esc(it.linha)+'</i>':''}</p></div>`;
 }
 function openOrc(rec){
  rec={itens:[],...rec};let itens=(rec.itens||[]).map(x=>({...x}));
