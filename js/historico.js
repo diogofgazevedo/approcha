@@ -1,5 +1,10 @@
 // Histórico do caderno de campo: os Excel de 2016 a 2026 lidos de uma vez.
 //
+// Trabalho feito: os 455 tratamentos entraram na app a 16-12-2026. O botão saiu das Definições
+// para não ficar lá uma coisa que já não se usa; o módulo fica, e para o repor basta importar
+// `openHist` no main.js, pôr outra vez o botão nas Definições e voltar a copiar a pasta `dados`
+// no publicar.sh. O que esta importação criou continua marcado com `hist:1`.
+//
 // O ficheiro `dados/historico.json` traz os tratamentos já limpos (parcelas pelo nome, doses
 // por hectolitro, estados fenológicos na escala da APAS) mas nada entra na base de dados sem
 // o utilizador ver primeiro o que vai ser criado. A importação corre no aparelho, com a sessão
