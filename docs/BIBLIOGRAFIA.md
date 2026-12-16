@@ -25,6 +25,55 @@ O cartão «Bases científicas» na página Modelos de risco (`FONTES` em `js/mo
 - Nota: no Maryblyt 4.x a janela do EIP conta-se em graus-dia (80 GD > 4,4 °C na macieira; 120 na pereira, segundo a UC IPM). A app usa os últimos 4 dias, como a versão de Enviro-weather.
 - Guia «Medidas para o controlo do Fogo Bacteriano» (DGAV, COTHN, ANP, INIAV, 2025): janela para cortes e produtos.
 
+#### As quatro fases do Maryblyt e porque é que o modelo corre o ano todo
+O Maryblyt não é só o modelo da floração: prevê quatro tipos de fogo bacteriano, cada um com o seu
+contador de graus-dia (os valores originais são em °F; entre parênteses a conversão usada na app).
+
+| Fase | O que prevê | Acumulado |
+|---|---|---|
+| *Blossom blight* | infeção das flores abertas | EIP ≥ 100 (110 GH > 18,3 °C em 4 dias) + molhagem + T média ≥ 15,6 °C |
+| *Canker blight* | sintomas nos cancros do ano anterior | atividade a 130 GD > 55 °F (72 GD > 12,7 °C); sintomas a 220 GD > 55 °F (122 GD > 12,7 °C), contados da ponta verde |
+| *Shoot blight* | sintomas nos rebentos depois de uma infeção | 90 GD > 55 °F (50 GD > 12,7 °C) |
+| *Trauma blight* | infeção por feridas (granizo, vento forte, geada tardia) | só conta depois de 300 GH > 18,3 °C acumulados; sintomas 103 GD > 55 °F (57 GD > 12,7 °C) depois da infeção |
+
+Fontes das fases: Steiner & Lightner, *Maryblyt 4.3 user manual*; NC State Extension, *Fire blight of apple and pear*;
+Turechek & Biggs (2015), *Maryblyt revisited*; Acta Horticulturae 273 (1990).
+
+Em Portugal a bactéria **não desaparece no inverno**: o Boletim Técnico INIAV 02/2024 (*Fogo bacteriano
+das rosáceas*) diz textualmente que «a bactéria mantém-se ativa nos ramos dos hospedeiros infetados ao
+longo do ano em Portugal» e que os cancros são a principal fonte de inóculo das infeções secundárias da
+primavera. O ciclo descrito é: inverno — os cancros evoluem; primavera — exsudado e aborto floral;
+verão — novo exsudado; outono — cancros e necrose dos rebentos. A entrada faz-se pelos gomos, estomas,
+lentículas, hidátodos e feridas pequenas, levada pela chuva, pelos insetos e pelo vento. A 'Rocha' é
+mais suscetível do que as outras variedades portuguesas. Os antibióticos não são permitidos; a poda
+faz-se 50 cm abaixo dos sintomas, com desinfeção dos cortes a cobre e das ferramentas com hipoclorito
+de sódio a 10 %, e as operações culturais só com tempo seco.
+
+Por isso o modelo da app corre **todo o ano**, em três fases (`faseFogo`):
+- **floração** (de 3 dias antes do início da floração a 14 dias depois do fim): as 3 condições do
+  Maryblyt com flor aberta — 3 condições = infeção, 2 = atenção;
+- **rebentos e feridas** (da ponta verde a 30 de novembro): sem flor o Maryblyt não prevê infeções novas
+  por si, é preciso uma ferida. As condições favoráveis sozinhas **não dão alerta**, só informam (na
+  prática juntavam-se em 56 % dos dias de abril a novembro em Lamas, o que tornaria o aviso inútil).
+  O alerta vem do acidente: granizo ou vento forte (risco alto) ou feridas frescas dos trabalhos
+  registados no caderno de campo — poda, monda, enxertia, colheita — nos 3 dias anteriores (atenção);
+- **cancros (repouso)**: sem infeções novas, mas com a bactéria ativa nos cancros; é a altura das podas
+  sanitárias, com a janela de tempo seco que a app calcula (`janelaCorte`).
+
+Limiares do vento: o Maryblyt conta como trauma o granizo e o vento acima de ~30 mph (50 km/h). A app usa
+50 km/h nas rajadas previstas e nas medidas (campo `g`, agora gravado pelo `sync.py` da WU
+`windgustHigh` e da Ecowitt `wind_gust`). Nas estações que só guardaram a **média horária** usa-se
+25 km/h, porque a média de uma hora fica muito abaixo da rajada: em Lamas, em 713 dias, a mediana do
+máximo horário foi 4,8 km/h, o percentil 99 foi 20,9 km/h e o máximo absoluto 32,2 km/h — com o limiar de
+50 km/h nunca haveria trauma nos dados antigos.
+
+#### Fire4CAST — por consultar
+McGuire, H. *et al.* (2024). *Fire4CAST: a decision support system for fire blight in Portugal*.
+*Journal of Plant Pathology* 106: 953–966. https://link.springer.com/article/10.1007/s42161-024-01622-2
+Modelo epidemiológico português, validado em Alcobaça, que deteta alarmes de latência de inverno.
+Está atrás de paywall e não se consegue abrir desta sessão (a Springer responde com um pedido de
+autenticação). Vale a pena obtê-lo: pode substituir ou calibrar a fase de repouso.
+
 ### Estenfiliose (*Stemphylium vesicarium*) — por validar
 - A app usa um índice simplificado com a estrutura do BSPcast:
   - risco diário a partir das horas de molhagem e da temperatura média nesse período;

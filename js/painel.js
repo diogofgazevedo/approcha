@@ -18,7 +18,7 @@ function nowOf(est){
 const PN={per:'24h',est:null};
 const porNome=L=>[...L].sort((a,b)=>String(a.nome||a.id).localeCompare(String(b.nome||b.id),'pt'));
 // dias previstos convertidos para o formato das leituras (para aplicar os mesmos modelos)
-function prevDays(){const p=PV();if(!p)return[];return p.d.time.map((dt,i)=>{const h=[];p.h.time.forEach((t,k)=>{if(t.slice(0,10)===dt)h.push({h:+t.slice(11,13),t:p.h.t[k],hr:p.h.hr[k],p:p.h.p[k],w:p.h.lw?.[k]!=null?(p.h.lw[k]>=50?1:0):null})});return{data:dt,h,tmax:p.d.tmax[i],tmin:p.d.tmin[i],tmed:(p.d.tmax[i]+p.d.tmin[i])/2}}).filter(d=>d.data>=today())}
+function prevDays(){const p=PV();if(!p)return[];return p.d.time.map((dt,i)=>{const h=[];p.h.time.forEach((t,k)=>{if(t.slice(0,10)===dt)h.push({h:+t.slice(11,13),t:p.h.t[k],hr:p.h.hr[k],p:p.h.p[k],w:p.h.lw?.[k]!=null?(p.h.lw[k]>=50?100:0):null})});return{data:dt,h,tmax:p.d.tmax[i],tmin:p.d.tmin[i],tmed:(p.d.tmax[i]+p.d.tmin[i])/2}}).filter(d=>d.data>=today())}
 function riscos(M){const pv=prevDays(),s=P.stemph,f=P.fogo;
  const obsS=M.ok?M.stem.map(x=>x.i):[],obsF=M.ok?M.dh:[];
  const fS=pv.map(stemIdx),fF=pv.map(dhDay);

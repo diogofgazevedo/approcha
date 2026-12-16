@@ -104,6 +104,7 @@ def ec_day(st, d):
     if not isinstance(D, dict) or not D.get('outdoor'): return None
     L = lambda g, k: {int(t): num(v) for t, v in (((D.get(g) or {}).get(k) or {}).get('list') or {}).items()}
     T, HR, R, V, SR = L('outdoor', 'temperature'), L('outdoor', 'humidity'), L('rainfall', 'daily'), L('wind', 'wind_speed'), L('solar_and_uvi', 'solar')
+    G = L('wind', 'wind_gust')
     hrs = {}
     for t, v in T.items():
         lt = dt.datetime.fromtimestamp(t, LX)
@@ -119,6 +120,8 @@ def ec_day(st, d):
         p = end - prev if end >= prev else end; prev = end
         x = {'h': hh, 't': m(T), 'hr': (lambda v: None if v is None else round(v))(m(HR)), 'p': round(max(0.0, p), 2)}
         if m(V) is not None: x['v'] = m(V)
+        gst = [G[t] for t in ts if G.get(t) is not None]
+        if gst: x['g'] = max(gst)
         rad = [SR[t] for t in ts if SR.get(t) is not None]
         if rad: x['rad'] = max(rad)
         h[hh] = x
@@ -197,6 +200,7 @@ def day(st, d):
         if t is None: continue
         x = {'h': hh, 't': t, 'hr': o.get('humidityAvg'), 'p': round(p * 25.4, 2)}
         if im.get('windspeedAvg') is not None: x['v'] = round(im['windspeedAvg'] * 1.609, 1)
+        if im.get('windgustHigh') is not None: x['g'] = round(im['windgustHigh'] * 1.609, 1)
         if o.get('solarRadiationHigh') is not None: x['rad'] = o['solarRadiationHigh']
         h[hh] = x
     return resume(h, 'Weather Underground')
