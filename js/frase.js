@@ -1,0 +1,223 @@
+// Entrada rápida por frase.
+// Sem IA e sem rede: a app já conhece as suas parcelas, os trabalhos que faz, os seus adubos e o
+// catálogo DGAV, e isso chega para perceber frases como "hoje andei a gradar nas parcelas todas"
+// ou "fiz tratamento com Score e Captana". Funciona no pomar sem cobertura, não custa nada e
+// nunca inventa: o que não perceber fica por preencher e diz-se que ficou.
+import {$,ALVOS,MOD,addD,esc,fdate,fn,num,pd,today,uid} from './util.js';
+import {S,all,put} from './dados.js';
+import {prodLib,prodSearch} from './tratamentos.js';
+import {pname,render,toast} from './main.js';
+
+const fold=s=>String(s||'').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/\s+/g,' ').trim();
+const pal=s=>fold(s).split(/[^a-z0-9]+/).filter(Boolean);
+const MES=['janeiro','fevereiro','marco','abril','maio','junho','julho','agosto','setembro','outubro','novembro','dezembro'];
+const SEM=['domingo','segunda','terca','quarta','quinta','sexta','sabado'];
+
+// ---- data -------------------------------------------------------------------
+function dataDe(t){
+ const f=' '+fold(t)+' ';
+ if(/\banteontem\b/.test(f))return addD(today(),-2);
+ if(/\bontem\b/.test(f))return addD(today(),-1);
+ let m=f.match(/\bha (\d{1,2}) dias?\b/);if(m)return addD(today(),-Math.min(60,+m[1]));
+ m=f.match(/\b(\d{1,2})[\/-](\d{1,2})(?:[\/-](\d{2,4}))?\b/);
+ if(m){const y=m[3]?(m[3].length===2?2000+ +m[3]:+m[3]):+today().slice(0,4);
+  const d=ymd(y,+m[2],+m[1]);if(d)return d>today()?ymd(y-1,+m[2],+m[1]):d}
+ m=f.match(/\b(?:dia )?(\d{1,2}) de ([a-z]+)/);
+ if(m){const mi=MES.findIndex(x=>x.startsWith(m[2].slice(0,3)));
+  if(mi>=0){const y=+today().slice(0,4),d=ymd(y,mi+1,+m[1]);if(d)return d>today()?ymd(y-1,mi+1,+m[1]):d}}
+ m=f.match(/\b(?:na |a )?(domingo|segunda|terca|quarta|quinta|sexta|sabado)(?:-feira)?\b/);
+ if(m){const alvo=SEM.indexOf(m[1]);for(let i=1;i<=7;i++){const d=addD(today(),-i);if(pd(d).getDay()===alvo)return d}}
+ m=f.match(/\bdia (\d{1,2})\b/);
+ if(m){const n=new Date(),y=n.getFullYear(),d=ymd(y,n.getMonth()+1,+m[1]);
+  if(d)return d>today()?ymd(y,n.getMonth(),+m[1])||d:d}
+ return today();
+}
+function ymd(y,mo,d){if(!(mo>=1&&mo<=12&&d>=1&&d<=31))return null;
+ const x=new Date(Date.UTC(y,mo-1,d));if(x.getUTCMonth()!==mo-1)return null;return x.toISOString().slice(0,10)}
+
+// ---- parcelas ---------------------------------------------------------------
+function parcelasDe(t){
+ const P=all('parcelas'),f=' '+fold(t)+' ';
+ if(!P.length)return{ids:[],todas:false};
+ if(/\b(todas|todo o pomar|pomar todo|toda a exploracao|em todas)\b/.test(f))return{ids:P.map(p=>p.id),todas:true};
+ const ids=[];
+ for(const p of P){const n=fold(p.nome);if(!n)continue;
+  const re=new RegExp('(^| )'+n.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')+'( |$)');
+  if(re.test(f))ids.push(p.id)}
+ return{ids,todas:false};
+}
+
+// ---- produtos ---------------------------------------------------------------
+// Só conta como produto o que bate certo com o nome inteiro de um produto da sua lista
+// ou do catálogo DGAV. Assim não se confunde uma palavra qualquer com um fitofármaco.
+// Palavras comuns que nunca são nome de produto.
+const STOP=new Set(['hoje','ontem','anteontem','parcela','parcelas','todas','todos','pomar','fiz','fizemos',
+ 'andei','andava','estive','tratamento','tratamentos','tratei','apliquei','pulverizei','sulfatei','calda',
+ 'com','para','pela','pelo','nas','nos','numa','esta','este','essa','esse','aquela','dias','dia','horas',
+ 'hora','manha','tarde','noite','depois','antes','ainda','muito','muita','pouco','pouca','bem','mal','que',
+ 'porque','mas','tambem','entao','logo','agora','gradar','gradei','podar','podei','mondar','regar','reguei',
+ 'adubei','colhi','colheita','erva','arvores','arvore','folhas','frutos','fruta','litros','quilos','kilos']);
+// Um nome só conta como produto se bater certo com a primeira palavra de um produto da sua lista
+// ou do catálogo DGAV, deixando passar um plural ou uma letra a mais ("captana" -> "Captan").
+function bate(a,b){if(a===b)return true;
+ if(a.length<4||b.length<4)return false;
+ return (a.startsWith(b)||b.startsWith(a))&&Math.abs(a.length-b.length)<=2}
+function produtosDe(t){
+ const out=[],vistos=new Set();
+ const cands=[...new Set(pal(t).filter(w=>w.length>=4&&!STOP.has(w)&&!/^\d+$/.test(w)))];
+ if(!cands.length)return out;
+ const ver=(nome,subst,is)=>{const p1=fold(nome).split(' ')[0];if(!p1||p1.length<4)return false;
+  if(!cands.some(c=>bate(c,p1)))return false;
+  const k=fold(nome);if(vistos.has(k))return false;vistos.add(k);
+  out.push({nome,subst:subst||'',is:is??''});return true};
+ for(const l of prodLib())ver(l.nome,l.subst,l.is);
+ for(const c of cands){let r=[];try{r=prodSearch(c)||[]}catch(e){}
+  for(const x of r.slice(0,8))if(ver(x.nome,x.sub))break}
+ return out;
+}
+
+// ---- praga ou doença --------------------------------------------------------
+// Procura o nome corrente de cada inimigo da lista ALVOS (a parte antes do parêntesis),
+// e também alguns nomes do dia a dia.
+const APELIDO={'aranhico':'Aranhiço vermelho','aranhicos':'Aranhiço vermelho','acaro':'Aranhiço vermelho',
+ 'acaros':'Aranhiço vermelho','pulgao':'Afídeos','pulgoes':'Afídeos','afideos':'Afídeos',
+ 'cochonilha':'Cochonilha de S. José','mosca':'Mosca do Mediterrâneo','ceratitis':'Mosca do Mediterrâneo',
+ 'erwinia':'Fogo bacteriano (Erwinia amylovora)','fogo':'Fogo bacteriano (Erwinia amylovora)',
+ 'cancro':'Cancro / Nectria','nectria':'Cancro / Nectria','zeuzera':'Zeuzera','hoplocampa':'Hoplocampa'};
+function alvoDe(t){
+ const w=new Set(pal(t));
+ for(const a of ALVOS){const base=fold(a.split('(')[0]);if(!base||base==='outro')continue;
+  if(base.split(' ').every(x=>x.length>3&&w.has(x)))return a}
+ for(const [k,v] of Object.entries(APELIDO))if(w.has(k))return v;
+ return null;
+}
+
+// ---- quantidades ------------------------------------------------------------
+const qtd=(t,re)=>{const m=fold(t).match(re);return m?num(m[1].replace(',','.')):null};
+function numeros(t){return{
+ kg:qtd(t,/([\d.,]+)\s*(?:kg|quilos?|kilos?)\b/),
+ litros:qtd(t,/([\d.,]+)\s*(?:l|lt|litros?)\b(?!\s*\/\s*ha)/),
+ calda:qtd(t,/([\d.,]+)\s*(?:l|lt|litros?)\s*(?:\/|por )\s*ha\b/),
+ mm:qtd(t,/([\d.,]+)\s*mm\b/),
+ horas:qtd(t,/([\d.,]+)\s*(?:h|horas?)\b/),
+ ha:qtd(t,/([\d.,]+)\s*(?:ha|hectares?)\b/),
+ pessoas:qtd(t,/([\d.,]+)\s*(?:pessoas|homens|trabalhadores)\b/),
+ pc:qtd(t,/([\d.,]+)\s*%/)};
+}
+
+// ---- tipo de registo --------------------------------------------------------
+// Cada entrada: [expressão, módulo, campos extra]. A ordem manda: a primeira que bate ganha.
+const VERBOS=[
+ [/\bgrad(ei|ar|a|ando)|gradagem|fres(ei|ar|a)|escarific|mobiliz(ei|acao)|lavr(ei|ar)/,'trabalhos',{tipo:'Mobilização do solo (gradar, fresar)'}],
+ [/\bpod(ei|ar|a)\b|poda\b|podas\b/,'trabalhos',{tipo:'Poda'}],
+ [/\bmond(ei|ar|a)\b|monda\b/,'trabalhos',{tipo:'Monda de frutos'}],
+ [/\bcort(ei|ar|e)\b.{0,12}\berva|destrocad|rocei|rocar/,'trabalhos',{tipo:'Corte de erva / destroçador'}],
+ [/\bherbicid/,'trabalhos',{tipo:'Aplicação de herbicida'}],
+ [/\barmadilh/,'trabalhos',{tipo:'Montagem de armadilhas'}],
+ [/\benxert/,'trabalhos',{tipo:'Enxertia'}],
+ [/\bplant(ei|ar|acao)|retanch/,'trabalhos',{tipo:'Plantação / retancha'}],
+ [/\bat(ei|ar)\b|amarr|conduz/,'trabalhos',{tipo:'Atar / conduzir'}],
+ [/\brepar|arranj(ei|ar)|avari/,'trabalhos',{tipo:'Reparações'}],
+ [/\bfertirrega|fertirreg(ei|uei)/,'fertirrega',{}],
+ [/\badub(ei|ar|acao|o)\b/,'adubacoes',{}],
+ [/\breg(uei|ar|a)\b|\bregas?\b/,'regas',{}],
+ [/\bcolh(i|er|eita)|apanh(ei|ar)/,'colheita',{}],
+ [/\bcalibr/,'calibres',{}],
+ [/\b(vi|encontrei|apareceu|aparece|ha muit[ao]|detetei|sintomas?|ataque|lagartas?|pulg[ao]|manchas?)\b/,'registos',{}],
+ [/\btrat(ei|ar|amento)|pulveriz|sulfat|apliqu(ei|ar)|calda\b/,'tratamentos',{}],
+];
+
+// Frase -> registos prontos a guardar. Devolve sempre uma lista (pode ser vazia).
+function lerFrase(txt){
+ const t=String(txt||'').trim();if(!t)return[];
+ const data=dataDe(t),{ids,todas}=parcelasDe(t),prods=produtosDe(t),N=numeros(t),alvo=alvoDe(t);
+ let mid=null,extra={};
+ for(const [re,m,ex] of VERBOS)if(re.test(fold(t))){mid=m;extra={...ex};break}
+ if(prods.length)mid='tratamentos';                      // nomeou um produto: é tratamento
+ if(mid==='colheita')mid=N.kg?'producoes':'trabalhos',extra=N.kg?{}:{tipo:'Colheita'};
+ if(!mid)return[];
+ const falta=[],base={data,notas:t};
+ if(!ids.length)falta.push('parcela');
+ const campos={...base,...extra};
+ if(mid==='tratamentos'){
+  campos.estado='Realizado';
+  campos.produtos=prods.map(p=>({nome:p.nome,subst:p.subst,dose:'',un:'',is:p.is}));
+  if(prods.length){campos.produto=prods[0].nome;campos.substancia=prods[0].subst}
+  if(N.calda)campos.calda=N.calda;
+  if(N.ha)campos.area=N.ha;
+  if(alvo)campos.alvo=alvo;else falta.push('inimigo');
+  if(!prods.length)falta.push('produto');
+  falta.push('dose');
+ }
+ if(mid==='regas'){if(N.mm)campos.mm=N.mm;if(N.horas)campos.horas=N.horas;
+  if(N.mm==null&&N.horas==null)falta.push('quantidade')}
+ if(mid==='trabalhos'){campos.estado='Feito';
+  if(N.horas)campos.horas=N.horas;if(N.pessoas)campos.pessoas=N.pessoas}
+ if(mid==='adubacoes'){if(N.kg)campos.qtd=N.kg;falta.push('adubo')}
+ if(mid==='fertirrega')falta.push('adubo e quantidade');
+ if(mid==='producoes'){campos.kg=N.kg;}
+ if(mid==='registos'){if(N.pc!=null)campos.nivel=N.pc;
+  if(alvo)campos.alvo=alvo;else falta.push('praga ou doença')}
+ const multi=['regas','adubacoes','trabalhos','registos','producoes','fertirrega'].includes(mid);
+ const alvos=ids.length?ids:[''];
+ const lista=(multi?alvos:[null]).map(pid=>({mid,falta:[...falta],
+  campos:multi?{...campos,parcela:pid}:{...campos,parcelas:ids,parcela:ids[0]||''}}));
+ return lista.map(r=>({...r,todas}));
+}
+
+// ---- guardar ----------------------------------------------------------------
+async function guardar(lista){
+ let n=0;
+ for(const r of lista){
+  const o={...r.campos,id:uid(),frase:r.campos.notas};
+  if(r.falta.length)o.rev=1;          // só fica marcado se faltar mesmo alguma coisa
+  await put(r.mid,o);n++}
+ return n;
+}
+// Registos que entraram por frase e ainda não foram completados.
+function porCompletar(){
+ const out=[];
+ for(const mid of ['tratamentos','trabalhos','registos','regas','adubacoes','fertirrega','producoes'])
+  if(S[mid])for(const x of all(mid))if(x.rev)out.push([mid,x]);
+ return out.sort((a,b)=>(b[1].data||'').localeCompare(a[1].data||''));
+}
+
+// ---- interface --------------------------------------------------------------
+const EXEMPLOS=['Hoje andei a gradar nas parcelas todas','Ontem fiz tratamento com Score e Captana','Reguei 3 horas na Lameira','Vi bichado na parcela de cima'];
+function resumoDe(r){
+ const m=MOD[r.mid],q=r.campos;
+ const onde=q.parcela?pname(q.parcela):(q.parcelas?.length?q.parcelas.map(pname).join(', '):'sem parcela');
+ const det=[q.tipo,q.alvo,q.produtos?.map(p=>p.nome).join(' + '),q.mm!=null?fn(q.mm,1)+' mm':null,
+  q.horas!=null?fn(q.horas,1)+' h':null,q.kg!=null?fn(q.kg,0)+' kg':null].filter(Boolean).join(' · ');
+ return `<b>${esc(m?.t||r.mid)}</b>${det?' · '+esc(det):''} · ${esc(onde)} · ${fdate(q.data)}`;
+}
+function openFrase(){
+ $('#frm').innerHTML=`<div class="row" style="justify-content:space-between"><h2>Escreva o que fez</h2><button type="button" class="btn sm" id="fx">Fechar</button></div>
+ <p class="note">Numa frase, como lhe sair. A app percebe a data, as parcelas, os trabalhos e os produtos do catálogo, e guarda já o registo. O que faltar completa-se depois — fica marcado.</p>
+ <textarea id="fz" rows="3" placeholder="Hoje andei a gradar nas parcelas todas" style="width:100%"></textarea>
+ <div class="row" style="gap:6px;margin:8px 0">${EXEMPLOS.map((e,i)=>`<button type="button" class="btn sm" data-ex="${i}">${esc(e)}</button>`).join('')}</div>
+ <div id="fzp"></div>
+ <div class="row" style="margin-top:12px"><button type="button" class="btn p" id="fzg" disabled>Guardar</button><button type="button" class="btn" id="fzd" disabled>Guardar e completar</button></div>`;
+ const F=$('#frm'),ta=$('#fz'),prev=$('#fzp'),bg=$('#fzg'),bd=$('#fzd');
+ let lista=[];
+ const ver=()=>{lista=lerFrase(ta.value);
+  bg.disabled=bd.disabled=!lista.length;
+  if(!ta.value.trim()){prev.innerHTML='';return}
+  if(!lista.length){prev.innerHTML='<p class="note">Ainda não percebi o que foi feito. Diga o trabalho ("gradar", "podar", "reguei") ou o nome do produto.</p>';return}
+  const falta=[...new Set(lista.flatMap(r=>r.falta))];
+  prev.innerHTML=`<div class="tl">Vou guardar ${lista.length===1?'1 registo':lista.length+' registos'}</div>
+   <div class="steps">${lista.slice(0,6).map(r=>`<div class="step"><span>${resumoDe(r)}</span></div>`).join('')}
+   ${lista.length>6?`<div class="step"><span class="note" style="margin:0">… e mais ${lista.length-6}</span></div>`:''}</div>
+   ${falta.length?`<p class="note" style="margin-top:8px">Fica por completar: <b>${falta.map(esc).join(', ')}</b>.</p>`:''}`};
+ ta.oninput=ver;
+ F.onsubmit=e=>e.preventDefault();
+ $('#fx').onclick=()=>$('#dlg').close();
+ F.querySelectorAll('[data-ex]').forEach(b=>b.onclick=()=>{ta.value=EXEMPLOS[+b.dataset.ex];ver();ta.focus()});
+ const grava=async abrir=>{const L=lista;if(!L.length)return;bg.disabled=bd.disabled=true;
+  const n=await guardar(L);$('#dlg').close();
+  toast(n===1?'Registo guardado':n+' registos guardados');
+  if(abrir)location.hash='#'+L[0].mid;else render()};
+ bg.onclick=()=>grava(false);bd.onclick=()=>grava(true);
+ $('#dlg').showModal();setTimeout(()=>ta.focus(),60);
+}
+export {lerFrase,porCompletar,openFrase,resumoDe,fold,dataDe,parcelasDe,produtosDe,numeros,alvoDe};

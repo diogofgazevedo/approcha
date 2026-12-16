@@ -2,6 +2,7 @@ import {$,MOD,addD,esc,fdate,fn,novo,num,pd,sum,today,year} from './util.js';
 import {S,all,flt,put} from './dados.js';
 import {P,col,fen} from './modelos.js';
 import {openFert,openTrat} from './tratamentos.js';
+import {openFrase} from './frase.js';
 import {aOf,aReal,mapCard} from './parcelas.js';
 import {ename,pname,render,toast} from './main.js';
 let curMod=null;
@@ -179,12 +180,14 @@ function openQuick(NIC){
  const desc=(mid,x)=>mid==='tratamentos'?(x.produto||x.produtos?.map(p=>p.nome).join(' + ')||'Tratamento'):mid==='trabalhos'?x.tipo||'Trabalho':mid==='adubacoes'?x.adubo||'Adubação':mid==='registos'?(x.alvo&&x.alvo!=='—'?x.alvo.split(' (')[0]:x.estado||'Observação'):MOD[mid].sing[0].toUpperCase()+MOD[mid].sing.slice(1);
  const onde=x=>(x.parcelas?.length?x.parcelas:x.parcela?[x.parcela]:[]).map(pname).join(', ');
  $('#frm').innerHTML=`<div class="row" style="justify-content:space-between"><h2>O que fez hoje?</h2><button type="button" class="btn sm" id="fx" aria-label="Fechar">Fechar</button></div>
+ <button type="button" class="qbtn qfat" id="qfz" style="margin-bottom:12px"><svg viewBox="0 0 24 24"><path d="M4 5h16v11H9l-5 4z"/></svg><span>Escrever numa frase — "hoje andei a gradar nas parcelas todas"</span></button>
  <div class="qgrid">${QK.map(([mid,t,ic])=>`<button type="button" class="qbtn" data-q="${mid}"><svg viewBox="0 0 24 24">${mid==='tratamentos'?NIC.tratar:`<path d="${MOD[mid].ic}"/>`}</svg><span>${t}</span></button>`).join('')}
  <a class="qbtn qfat" href="#stock"><svg viewBox="0 0 24 24"><path d="M6 3h8l4 4v14H6zM14 3v4h4M9 13h6M9 17h6"/></svg><span>Chegou uma fatura? Dar entrada no stock</span></a></div>
  ${rec.length?`<div class="tl" style="margin-top:18px">Repetir para hoje <span class="note" style="margin:0">— abre já preenchido, é só confirmar</span></div><div class="qrep">${rec.slice(0,4).map(([mid,x])=>`<button type="button" class="qr" data-qr="${mid}" data-id="${esc(x.id)}"><b>${esc(desc(mid,x))}</b><span>${esc(MOD[mid].sing)} · ${fdate(x.data)}${onde(x)?' · '+esc(onde(x)):''}</span></button>`).join('')}</div>`:''}`;
  const F=$('#frm');$('#fx').onclick=()=>$('#dlg').close();
  F.onsubmit=e=>e.preventDefault();
  F.querySelector('.qfat').onclick=()=>$('#dlg').close();
+ $('#qfz').onclick=()=>{$('#dlg').close();setTimeout(openFrase,40)};
  F.querySelectorAll('[data-q]').forEach(b=>b.onclick=()=>{$('#dlg').close();setTimeout(()=>openForm(b.dataset.q),40)});
  F.querySelectorAll('[data-qr]').forEach(b=>b.onclick=()=>{const mid=b.dataset.qr,x=S[mid].get(b.dataset.id);$('#dlg').close();setTimeout(()=>mid==='tratamentos'?openTrat(x,'hoje'):openForm(mid,x,true),40)});
  $('#dlg').showModal();

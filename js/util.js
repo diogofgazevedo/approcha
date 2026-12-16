@@ -21,7 +21,7 @@ const ADJ_FIN=['Molhante / espalhante','Aderente','Penetrante','Corretor de pH /
 const ALVOS=['Pedrado (Venturia pirina)','Estenfiliose (Stemphylium vesicarium)','Fogo bacteriano (Erwinia amylovora)','Psila (Cacopsylla pyri)','Bichado (Cydia pomonella)','Aranhiço vermelho','Afídeos','Cochonilha de S. José','Zeuzera','Hoplocampa','Mosca do Mediterrâneo','Lepidópteros desfolhadores','Cancro / Nectria','Monda química','Regulador de crescimento','Herbicida','Outro'];
 const BBCH=['A – Repouso (00)','B – Gomo inchado (51)','C – Ponta verde (53)','C3 – Orelha de rato (54)','D – Botões visíveis (55)','E – Botões separados (57)','E2 – Balão (59)','F – Início floração (60)','F2 – Plena floração (65)','G – Queda de pétalas (67)','H – Vingamento (69)','I – Fruto jovem (71)','J – Crescimento do fruto (72-79)','Maturação (81-87)','Pós-colheita','Queda da folha (91-97)'];
 const EQT=['Trator','Pulverizador / atomizador','Pulverizador de barras (herbicida)','Destroçador / corta-mato','Fresa / grade / escarificador','Plataforma de poda / colheita','Reboque','Motoroçadora','Tesoura de poda elétrica','Equipamento de rega / fertirrega','Outro'];
-const TRAB=['Poda','Monda de frutos','Colheita','Corte de erva / destroçador','Aplicação de herbicida','Montagem de armadilhas','Manutenção da rega','Plantação / retancha','Enxertia','Atar / conduzir','Reparações','Outro'];
+const TRAB=['Poda','Monda de frutos','Colheita','Mobilização do solo (gradar, fresar)','Corte de erva / destroçador','Aplicação de herbicida','Montagem de armadilhas','Manutenção da rega','Plantação / retancha','Enxertia','Atar / conduzir','Reparações','Outro'];
 
 /* Módulos de registo: para acrescentar um novo módulo basta juntar um objeto a esta lista. */
 const MODS=[

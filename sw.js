@@ -3,7 +3,7 @@
 // Bibliotecas do jsdelivr e letras do Google: primeiro a cópia (os endereços têm versão fixa).
 const V='approcha-v1';
 const APP=['./','index.html','css/estilo.css','manifest.webmanifest','img/icon.png','img/icon512.png','img/logo.png','img/apple.png',
- ...['main','util','dados','bd','config','modelos','alertas','painel','meteo','registos','tratamentos','parcelas','concelho','graficos','comentarios','stock'].map(f=>'js/'+f+'.js')];
+ ...['main','util','dados','bd','config','modelos','alertas','painel','meteo','registos','tratamentos','parcelas','concelho','graficos','comentarios','stock','frase'].map(f=>'js/'+f+'.js')];
 const CDN=['https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.js','https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/+esm'];
 // o supabase-js do jsdelivr importa outros módulos (/npm/...): guardar também esses
 async function guardarCDN(c,url,vistos){

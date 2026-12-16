@@ -5,6 +5,7 @@ import {LV,P,alertsFor,col,dhDay,et0,models,riskCalCard,stemIdx} from './modelos
 import {alertCard} from './alertas.js';
 import {MPP,ORTO,aReal,geoOf,mCol,mParcs,mapBounds,o2px,polys} from './parcelas.js';
 import {PV,WTXT,fcTxt,frioData,necOf,prevAlerts,prevAnalysis,prevStrip,updTxt} from './meteo.js';
+import {openFrase,porCompletar} from './frase.js';
 import {emptyBox,pname,render} from './main.js';
 import {stockBaixo} from './stock.js';
 /* ---------- Painel ---------- */
@@ -58,6 +59,9 @@ function vPainel(){
  const prox=[...plan.slice(0,3).map(t=>[`<b>${esc(t.tipo)}</b> · ${esc(pname(t.parcela))}`,fdate(t.data),'trabalhos','t1']),
   ...isAt.slice(0,3).map(t=>[`<b>${esc(t.produto)}</b> · intervalo de segurança`,'até '+fdate(addD(t.data,+t.is)),'tratamentos','t2']),
   ...eqAvisos().slice(0,3).map(([x,l,d])=>[`<b>${esc(x.nome)}</b> · ${l} ${d<today()?'caducou':'caduca'}`,fdate(d),'equipamentos',d<today()?'t2':'t1']),
+  ...(()=>{const pc=porCompletar();if(!pc.length)return[];
+   const q=[...new Set(pc.map(([mid])=>MOD[mid]?.t||mid))].slice(0,3).join(', ');
+   return[[`<b>${pc.length} ${pc.length===1?'registo rápido':'registos rápidos'} por completar</b> · ${esc(q)}`,'completar',pc[0][0],'t1']]})(),
   ...stockBaixo().slice(0,3).map(r=>[`<b>${esc(r.nome)}</b> · stock ${r.estado===2?'acabou':'baixo'} (${fn(Math.max(0,r.q),1)} ${r.u})`,r.estado===2?'comprar':'pouco','stock',r.estado===2?'t2':'t1'])];
  return `${heroCard()}
  ${alertCard()}
