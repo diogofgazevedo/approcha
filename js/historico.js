@@ -162,7 +162,10 @@ async function openHist(){
  ${P.semP.size?`<p class="note" style="color:var(--warn)">Parcelas que não encontrei na app: ${esc([...P.semP.keys()].join(', '))}. Esses tratamentos ficam de fora.</p>`:''}
  ${P.cal.length?`<label class="row" style="gap:8px;align-items:center;margin:10px 0"><input type="checkbox" id="hcCal" checked style="min-height:0;width:auto"> Criar também as ${P.cal.length} medições de calibre anotadas nos tratamentos</label>`:''}
  ${P.antes.t?`<p class="note" style="margin-top:8px">Já lá estão <b>${P.antes.t} tratamentos${P.antes.c?' e '+P.antes.c+' calibres':''}</b> desta mesma origem: só se cria o que falta${P.sobram.length?` e apagam-se <b>${P.sobram.length}</b> que já não existem nesta leitura`:''}. Os registos escritos à mão não se tocam.</p>`:''}
- <div class="row qbt" style="margin-top:12px"><button type="button" class="btn" id="fc">Cancelar</button><button type="button" class="btn p" id="fs"${P.novos.length||P.sobram.length?'':' disabled'}>Importar</button></div>`;
+ ${P.antes.t?`<p class="note" style="margin-top:10px">A app não vê o que se perdeu pelo caminho: se um documento ficou por gravar no servidor, ela continua a mostrá-lo aqui. <b>Gravar outra vez</b> volta a enviar os ${P.antes.t} tratamentos${P.antes.c?' e '+P.antes.c+' calibres':''} do caderno — grava por cima dos mesmos, não duplica nada.</p>`:''}
+ <div class="row qbt" style="margin-top:12px"><button type="button" class="btn" id="fc">Cancelar</button>
+ ${P.antes.t?`<button type="button" class="btn" id="fr">Gravar outra vez</button>`:''}
+ <button type="button" class="btn p" id="fs"${P.novos.length||P.sobram.length?'':' disabled'}>Importar</button></div>`;
  const close=()=>$('#dlg').close();
  $('#fx').onclick=close;$('#fc').onclick=close;
  $('#fs').onclick=async()=>{
@@ -172,5 +175,16 @@ async function openHist(){
    location.hash='#tratamentos';
   }catch(e){console.error(e);toast('Erro ao importar: '+(e?.message||e?.code||'erro'))}
  };
+ // Reenviar tudo: a gravação é um upsert pelo id, por isso repeti-la é seguro e põe o servidor
+ // a par do que a app mostra, seja qual for o documento que se perdeu.
+ $('#fr')&&($('#fr').onclick=async()=>{
+  const bt=$('#fr');bt.disabled=true;bt.textContent='A gravar…';
+  const T=all('tratamentos').filter(x=>x.hist),C=all('calibres').filter(x=>x.hist);
+  try{await gravar('tratamentos',T,(i,n)=>toast('A gravar… '+i+' de '+n));
+   await gravar('calibres',C);
+   close();toast(T.length+' tratamentos e '+C.length+' calibres gravados outra vez');
+  }catch(e){console.error(e);bt.disabled=false;bt.textContent='Gravar outra vez';
+   toast('Erro ao gravar: '+(e?.message||e?.code||'erro'))}
+ });
 }
 export {openHist,carregar,plano};
