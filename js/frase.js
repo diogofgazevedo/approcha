@@ -198,17 +198,17 @@ function resumoDe(r){
 const VOZ=()=>window.SpeechRecognition||window.webkitSpeechRecognition||null;
 const temVoz=()=>!!VOZ();
 function ligarVoz(ta,ver){
- const B=$('#fzv'),E=$('#fzvs'),T=$('#fzvt');if(!B||!T||!VOZ())return()=>{};
+ const B=$('#fzv'),E=$('#fzvs');if(!B||!VOZ())return()=>{};
  let rec=null,base='',finais='',aOuvir=false;
  const estado=(t,cor)=>{if(E){E.textContent=t||'';E.style.color=cor||''}};
- const desligar=()=>{aOuvir=false;T.textContent='Ditar';B.classList.remove('p');
+ const desligar=()=>{aOuvir=false;B.setAttribute('aria-label','Ditar');B.title='Ditar';B.classList.remove('p');
   if(rec){try{rec.onend=null;rec.stop()}catch(e){}rec=null}};
  B.onclick=()=>{
   if(aOuvir){desligar();estado('');return}
   try{rec=new (VOZ())()}catch(e){estado('Este aparelho não deixa ditar aqui.');return}
   rec.lang='pt-PT';rec.continuous=true;rec.interimResults=true;
   base=ta.value.trim();finais='';
-  rec.onstart=()=>{aOuvir=true;T.textContent='A ouvir — tocar para parar';B.classList.add('p');estado('Fale como se estivesse a contar o que fez.')};
+  rec.onstart=()=>{aOuvir=true;B.setAttribute('aria-label','A ouvir — tocar para parar');B.title='A ouvir — tocar para parar';B.classList.add('p');estado('Fale como se estivesse a contar o que fez.')};
   rec.onresult=e=>{let prov='';
    for(let i=e.resultIndex;i<e.results.length;i++){const r=e.results[i];
     if(r.isFinal)finais+=r[0].transcript+' ';else prov+=r[0].transcript}
@@ -229,7 +229,7 @@ function openFrase(){
  <p class="note">Numa frase, como lhe sair — a escrever ou a ditar. A app percebe a data, as parcelas, os trabalhos e os produtos do catálogo, e guarda já o registo. O que faltar completa-se depois — fica marcado.</p>
  <textarea id="fz" rows="3" placeholder="Hoje andei a gradar nas parcelas todas" style="width:100%"></textarea>
  <div class="row" style="gap:6px;margin:8px 0;align-items:center">
-  ${temVoz()?'<button type="button" class="btn" id="fzv"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" style="display:inline-block;vertical-align:-4px;margin-right:6px"><path d="M12 3a3 3 0 0 1 3 3v6a3 3 0 0 1-6 0V6a3 3 0 0 1 3-3z"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg><span id="fzvt">Ditar</span></button>':''}
+  ${temVoz()?'<button type="button" class="btn" id="fzv" aria-label="Ditar" title="Ditar" style="padding:10px;line-height:0"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:block"><path d="M12 3a3 3 0 0 1 3 3v6a3 3 0 0 1-6 0V6a3 3 0 0 1 3-3z"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button>':''}
   <span id="fzvs" class="note" style="margin:0">${temVoz()?'':'Para ditar, use o microfone do teclado do telemóvel.'}</span></div>
  <div class="row" style="gap:6px;margin:8px 0">${EXEMPLOS.map((e,i)=>`<button type="button" class="btn sm" data-ex="${i}">${esc(e)}</button>`).join('')}</div>
  <div id="fzp"></div>
