@@ -1,4 +1,3 @@
-import {comentCard} from './comentarios.js';
 import {$,ADJ_FIN,ADU_FIN,ALVOS,BBCH,fenNorm,MOD,addD,esc,fdate,fn,insAdj,num,pad,sum,today,year} from './util.js';
 import {DB,S,all,cfg,flt,put,putMany,stationOf} from './dados.js';
 import {eqList,setCurMod} from './registos.js';
@@ -101,7 +100,6 @@ function vTrat(){
  return `<div class="top"><div><h1>Tratamentos</h1><p>Caderno de campo fitossanitário: misturas, calda, intervalos de segurança e limites de aplicação</p></div>
  </div>
  <button class="btn p bignew" data-new="tratamentos">+ Novo tratamento</button>
- ${comentCard('tratamentos','Comentário')}
  ${voltasCard}
  <div class="row" style="margin-bottom:16px"><a class="btn sm" href="#produtos">Fitofármacos (${all('produtos').length})</a><a class="btn sm" href="#insumos">Adubos e adjuvantes (${all('insumos').length})</a><button class="btn sm" id="bCad">Caderno para imprimir</button><button class="btn sm" id="bCsv">Exportar CSV</button></div>
  <div class="card" style="margin-bottom:16px">

@@ -1,4 +1,3 @@
-import {comentCard} from './comentarios.js';
 import {$,MOD,addD,det,esc,fdate,fn,pad,pd,sum,today,year} from './util.js';
 import {S,all,cfg,days,lastDay,stationOf,wet} from './dados.js';
 import {INCUB,LV,P,alertsFor,col,confObs,dhDay,et0,lembretes,models,riskCalCard,stemIdx} from './modelos.js';
@@ -66,7 +65,6 @@ function vPainel(){
  return `${heroCard()}
  ${alertCard()}
  ${lembCard()}
- ${comentCard('painel')}
  ${prevCard()}
  <div class="row" style="justify-content:space-between;align-items:center;margin:22px 0 10px"><h2 class="sec-h" style="margin:0">Riscos</h2><a class="btn sm" href="#modelos">Ver modelos e calendário</a></div>
  <div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(170px,1fr))">${rk.map(([h,l,v,s_,lv])=>`<a class="card tile kpi" href="#${h}"><div class="row" style="justify-content:space-between"><span class="l">${l}</span>${lv!=null?`<i class="dot" style="background:${col(lv)};margin:0"></i>`:''}</div><div class="v">${v}</div><div class="s">${s_}</div></a>`).join('')}</div>
