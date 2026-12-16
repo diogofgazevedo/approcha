@@ -191,23 +191,51 @@ function mesmoNome(a,b){const ca=canon(a),cb=canon(b);if(!ca||!cb)return false;
  if(ca===cb)return true;
  const sa=sig(a),sb=sig(b),int=sa.filter(w=>sb.includes(w));
  if(int.length>=2)return true;
+ // um nome contido no outro é a mesma marca com mais um pormenor ("Montana" / "Montana Supra")
+ const[cu,lo]=sa.length<=sb.length?[sa,sb]:[sb,sa];
+ if(cu.length&&cu.every(w=>lo.includes(w))&&Math.max(...cu.map(w=>w.length))>=5)return true;
  return sa.length===1&&sb.length===1&&dist(sa[0],sb[0])<=1}
+// Quando o catálogo não conhece o produto, o nome ainda diz de que se trata: um óleo é um
+// óleo, chame-se "Summer OIL", "Plantoil" ou "Óleo de verão". Estas famílias juntam o que faz
+// o mesmo serviço, que é o que interessa na hora de pedir preço.
+const FAM=[
+ [/oil\b|\boleo|parafin|vaselin/,'Óleo'],
+ [/\borgan|materia organica|humifuerza|humic|estrume|compost/,'Matéria orgânica'],
+ [/cobre|cupr|oxicloreto|curenox/,'Cobre'],
+ [/enxofre|sulfur(?!ato)/,'Enxofre'],
+ [/glifosat|glyph|roundup/,'Glifosato'],
+ [/patent?kali|sulfato de potassio/,'Patentkali'],
+ [/ureia|nitromagnesio|nitrato de amonio/,'Azoto']];
+const famDe=n=>{const c=canon(n);for(const[re,t]of FAM)if(re.test(c))return t;return ''};
+// O que o utilizador juntou (ou separou) à mão manda sobre tudo isto: config.ocJunta guarda
+// conjuntos de nomes já normalizados. Um nome que esteja num conjunto só se junta a esse.
+const juntas=()=>(cfg().ocJunta||[]).filter(j=>j&&j.t&&Array.isArray(j.n)&&j.n.length);
+const juntaDe=nome=>{const c=canon(nome);return juntas().find(j=>j.n.includes(c))||null};
 function agrupar(L){
  const pai=L.map((_,i)=>i),ach=i=>pai[i]===i?i:(pai[i]=ach(pai[i])),jun=(a,b)=>{a=ach(a);b=ach(b);if(a!==b)pai[b]=a};
+ const MAN=L.map(x=>juntaDe(x.nome));
  const ch=new Map();
- L.forEach((x,i)=>{for(const k of [canon(x.subst),canon(x.cat)]){if(!k)continue;
-  if(ch.has(k))jun(ch.get(k),i);else ch.set(k,i)}});
+ L.forEach((x,i)=>{
+  // quem está num conjunto à mão junta-se só a esse conjunto
+  const ks=MAN[i]?['mao:'+fold(MAN[i].t)]
+   :[canon(x.subst),canon(x.cat),canon(x.subst)?'':canon(famDe(x.nome))].filter(Boolean);
+  for(const k of ks){if(ch.has(k))jun(ch.get(k),i);else ch.set(k,i)}});
  for(let i=0;i<L.length;i++)for(let j=i+1;j<L.length;j++)
-  if(ach(i)!==ach(j)&&mesmoNome(L[i].nome,L[j].nome))jun(i,j);
+  if(!MAN[i]&&!MAN[j]&&ach(i)!==ach(j)&&mesmoNome(L[i].nome,L[j].nome))jun(i,j);
  const G=new Map();L.forEach((x,i)=>{const r=ach(i);if(!G.has(r))G.set(r,[]);G.get(r).push(x)});
  for(const g of G.values())g.sort((a,b)=>(a.total??(a.pu!=null?a.pu*1e6:9e9))-(b.total??(b.pu!=null?b.pu*1e6:9e9)));
  return [...G.values()].map(g=>[rotulo(g),g]).sort((a,b)=>b[1].length-a[1].length||a[0].localeCompare(b[0],'pt'))}
 // o nome do grupo: a substância ou a categoria que mais se repete, senão o nome mais curto
-function rotulo(G){const c={};
+function rotulo(G){
+ const m=juntaDe(G[0].nome);if(m)return m.t;
+ const c={};
  for(const x of G){const k=String(x.subst||x.cat||'').trim();if(!k)continue;
   const f=fold(k);(c[f]=c[f]||{n:0,t:k}).n++}
  const b=Object.values(c).sort((a,b)=>b.n-a.n||b.t.length-a.t.length)[0];
- return b&&(b.n>1||G.length===1)?b.t:[...G].map(x=>x.nome).sort((a,b)=>a.length-b.length)[0]||''}
+ if(b&&(b.n>1||G.length===1))return b.t;
+ const f=[...new Set(G.map(x=>famDe(x.nome)).filter(Boolean))];
+ if(f.length===1)return f[0];
+ return [...G].map(x=>x.nome).sort((a,b)=>a.length-b.length)[0]||''}
 // O que o utilizador precisa de comprar, dito por ele ("matéria orgânica, 6.000 kg").
 // Serve para dar o custo do fornecimento mesmo quando nenhum fornecedor repetiu a quantidade.
 const necs=()=>(cfg().nec||[]).filter(x=>x&&x.q&&+x.v>0);
@@ -335,7 +363,7 @@ function vOrc(){
   ${mistura(E.map(e=>e.sel.x))?`<p class="note" style="margin:6px 0 0;color:var(--amber)">Atenção: esta conta mistura preços com IVA e sem IVA.</p>`:'<p class="note" style="margin:6px 0 0">Preços sem IVA.</p>'}
  </div>`:''}
  <div class="card sec"><div class="row" style="justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px"><h2 style="margin:0">Comparar</h2>
-  <div class="row" style="gap:6px;align-items:center"><label class="row" style="gap:4px;align-items:center;margin:0"><input type="checkbox" id="ocSo"${F.so?' checked':''}> <span class="note" style="margin:0">só válidos</span></label></div></div>
+  <div class="row" style="gap:6px;align-items:center"><label class="row" style="gap:4px;align-items:center;margin:0"><input type="checkbox" id="ocSo"${F.so?' checked':''}> <span class="note" style="margin:0">só válidos</span></label><button type="button" class="btn sm" id="ocJun">Juntar produtos</button></div></div>
   ${!L.length?emptyBox('Ainda não há preços','Cole aí em cima a mensagem de um fornecedor e os preços aparecem aqui, prontos a comparar.'):''}
   ${L.length?`<p class="note" style="margin:10px 0 4px">O que é a mesma coisa aparece junto, do mais barato para o mais caro. De cada preço: a embalagem e quanto custa, e à direita o que decide — o <b>preço por kg ou por litro</b>.</p>
   ${muitos.map(([lb,g])=>`<p class="note" style="margin:14px 0 2px"><b>${esc(lb)}</b>${g[0].pedido?` · precisa de ${fn(g[0].pedido.v,0)} ${esc(g[0].pedido.u)}`:''}</p>
@@ -359,6 +387,7 @@ function afterOrc(){
  $('#ocMao').onclick=()=>openOrc({data:today(),itens:[]});
  $('#ocNec').onclick=openNec;
  $('#ocSo').onchange=e=>{F.so=e.target.checked;render()};
+ $('#ocJun').onclick=openJunta;
  document.querySelectorAll('[data-ock]').forEach(se=>se.onchange=async()=>{const c=cfg();
   await put('config',{...c,id:'geral',ocEsc:{...(c.ocEsc||{}),[se.dataset.ock]:se.value}})});
  document.querySelectorAll('[data-occopy]').forEach(b=>b.onclick=()=>copiar(textoEnc(b.dataset.occopy,escolha())));
@@ -366,6 +395,46 @@ function afterOrc(){
  document.querySelectorAll('[data-ocdel]').forEach(b=>b.onclick=()=>del('orcamentos',b.dataset.ocdel));
 }
 
+// Juntar à mão o que a app não percebeu ser a mesma coisa — e separar o que juntou a mais.
+// Há nomes que não dizem nada a ninguém ("Karda", "Plutinius"): só quem compra sabe o que são.
+function openJunta(){
+ const GS=agrupar(linhas());
+ const sel=new Set();
+ const bloco=([lb,g],i)=>{const m=juntaDe(g[0].nome),ns=[...new Set(g.map(x=>x.nome))];
+  return `<div class="step">
+   <span><label class="row" style="gap:8px;align-items:center;margin:0"><input type="checkbox" data-gsel="${i}"${sel.has(i)?' checked':''}> <b>${esc(lb)}</b></label>
+    <span class="note" style="margin:2px 0 0;display:block">${ns.map(n=>esc(n)+(ns.length>1?` <button type="button" class="lnk" data-gout="${esc(n)}">separar</button>`:'')).join(' · ')}</span></span>
+   ${m?`<span class="albt"><span class="tag t1">à mão</span><button type="button" class="btn sm x" data-gund="${esc(m.t)}" aria-label="Desfazer">✕</button></span>`:''}</div>`};
+ const grava=async J=>{await put('config',{...cfg(),id:'geral',ocJunta:J});$('#dlg').close();render();openJunta()};
+ const pintar=()=>{
+  $('#ocJunL').innerHTML=GS.map(bloco).join('');
+  $('#ocJunN').value=sel.size?GS[[...sel][0]][0]:'';
+  document.querySelectorAll('[data-gsel]').forEach(c=>c.onchange=()=>{const i=+c.dataset.gsel;
+   c.checked?sel.add(i):sel.delete(i);$('#ocJunN').value=sel.size?GS[[...sel][0]][0]:'';
+   $('#ocJunB').disabled=sel.size<2});
+  document.querySelectorAll('[data-gout]').forEach(b=>b.onclick=()=>{const n=b.dataset.gout,c=canon(n);
+   // tirar de onde está: fica sozinho, num conjunto só dele
+   const J=juntas().map(j=>({...j,n:j.n.filter(x=>x!==c)})).filter(j=>j.n.length);
+   grava([...J,{t:n,n:[c]}])});
+  document.querySelectorAll('[data-gund]').forEach(b=>b.onclick=()=>grava(juntas().filter(j=>j.t!==b.dataset.gund)));
+  $('#ocJunB').disabled=sel.size<2};
+ $('#frm').innerHTML=`<div class="row" style="justify-content:space-between"><h2>Juntar produtos</h2><button type="button" class="btn sm" id="fx">Fechar</button></div>
+ <p class="note">A app junta sozinha o que reconhece: o mesmo produto, a mesma substância, nomes parecidos e famílias (óleos, matéria orgânica, cobre). O que ficar de fora junta-se aqui: marque dois ou mais, dê-lhes um nome e passam a comparar-se lado a lado.</p>
+ <div class="steps" id="ocJunL"></div>
+ <div class="row" style="gap:6px;margin-top:10px;align-items:flex-end"><label class="f" style="flex:1 1 160px"><span>Nome do conjunto</span><input id="ocJunN" placeholder="Óleo"></label>
+  <button type="button" class="btn p" id="ocJunB">Juntar os marcados</button></div>
+ <div class="row qbt" style="margin-top:12px"><button type="button" class="btn" id="fc">Fechar</button></div>`;
+ const close=()=>{$('#dlg').close();render()};
+ $('#fx').onclick=close;$('#fc').onclick=close;
+ $('#frm').onsubmit=e=>e.preventDefault();
+ $('#ocJunB').onclick=()=>{const t=$('#ocJunN').value.trim()||GS[[...sel][0]][0];
+  const nomes=[...sel].flatMap(i=>GS[i][1].map(x=>canon(x.nome)));
+  const n=[...new Set(nomes)];
+  const J=juntas().map(j=>({...j,n:j.n.filter(x=>!n.includes(x))})).filter(j=>j.n.length&&j.t!==t);
+  grava([...J,{t,n}])};
+ pintar();
+ $('#dlg').showModal();
+}
 // O que é preciso comprar e quanto: serve para dar o custo do fornecimento a todos os preços.
 function openNec(){
  let L=necs().map(x=>({...x}));if(!L.length)L=[{q:'',v:'',u:'kg'}];
@@ -463,4 +532,4 @@ function openOrc(rec){
   toast(its.length===1?'Orçamento guardado':'Orçamento guardado com '+its.length+' artigos')};
  $('#dlg').showModal();
 }
-export {vOrc,afterOrc,openNec,openVarios,lerWhats,lerLinhaOrc,mensagens,linhas,openOrc,escolha,fornecer,umSo,textoEnc};
+export {vOrc,afterOrc,openNec,openJunta,openVarios,lerWhats,lerLinhaOrc,mensagens,linhas,openOrc,escolha,fornecer,umSo,textoEnc};

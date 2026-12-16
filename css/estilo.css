@@ -467,3 +467,4 @@ tr.best td:first-child{box-shadow:inset 3px 0 0 var(--ok)}
 .prc .pe{text-align:right;white-space:nowrap}
 .prc.best{background:color-mix(in srgb,var(--ok) 12%,transparent);border-color:color-mix(in srgb,var(--ok) 35%,var(--line))}
 @media(max-width:430px){.prc{gap:8px;font-size:13px}}
+.lnk{background:none;border:0;padding:0;font:inherit;color:var(--leaf);text-decoration:underline;cursor:pointer}
