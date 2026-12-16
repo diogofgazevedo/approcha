@@ -240,13 +240,37 @@ function porLigar(){
  return out;
 }
 
+// O que já foi usado no pomar: nome como foi escrito, quantas vezes, a última data e a dose mais
+// repetida. É daqui que saem as sugestões do formulário — os produtos do caderno de campo, não só
+// os do catálogo da DGAV.
+let HP=null,HPn=-1;
+function histProds(){
+ const T=tratAll();if(HP&&HPn===T.length)return HP;
+ const m=new Map();
+ for(const x of T)for(const p of (x.produtos||[])){
+  if(!p.nome)continue;const k=fold(p.nome);
+  const o=m.get(k)||{nome:p.nome,tp:p.tp||'',n:0,ult:'',sid:'',ini:'',is:'',ds:new Map()};
+  o.n++;if((x.data||'')>o.ult){o.ult=x.data||'';o.nome=p.nome;o.tp=p.tp||''}
+  if(p.sid&&!o.sid)o.sid=p.sid;if(p.ini&&!o.ini)o.ini=p.ini;if(p.is!=null&&p.is!==''&&o.is==='')o.is=p.is;
+  if(p.dose!=null&&p.dose!==''){const d=p.dose+'|'+(p.un||'');o.ds.set(d,(o.ds.get(d)||0)+1)}
+  m.set(k,o)}
+ HP=[...m.values()].map(o=>{const d=[...o.ds.entries()].sort((a,b)=>b[1]-a[1])[0];
+  const [dose,un]=d?d[0].split('|'):['',''];return {...o,dose,un}}).sort((a,b)=>b.n-a.n||String(a.nome).localeCompare(String(b.nome),'pt'));
+ HPn=T.length;return HP}
+const histDe=nm=>{const k=fold(nm||'');return k?histProds().find(h=>fold(h.nome)===k)||null:null};
+const histTxt=h=>`Já usado <b>${h.n}</b> ${h.n===1?'vez':'vezes'} no pomar${h.ult?' · última a '+fdate(h.ult):''}${h.dose?' · dose habitual '+esc(fdz(h.dose))+' '+esc(h.un||''):''}`;
+
 function pinfo(p){if(!p.nome)return '';
- if(p.tp){const l=libOf(p);return l?`<span class="note">${esc(l.cat||'')}${l.comp?' · '+esc(l.comp):''}${l.fab?' · '+esc(l.fab):''}${l.notas?' · '+esc(l.notas):''}</span>`:`<span class="note">Novo ${p.tp==='adj'?'adjuvante':'adubo'}: ao guardar fica na lista «Adubos e adjuvantes» para a próxima vez.</span>`}
+ if(p.tp){const l=libOf(p);if(l)return `<span class="note">${esc(l.cat||'')}${l.comp?' · '+esc(l.comp):''}${l.fab?' · '+esc(l.fab):''}${l.notas?' · '+esc(l.notas):''}</span>`;
+  const hi=histDe(p.nome);return `<span class="note">${hi?histTxt(hi):`Ainda não usou este ${p.tp==='adj'?'adjuvante':'adubo'}; ao guardar fica na lista para a próxima vez.`}</span>`}
  const c=catByName(p.nome,p.sid);
- if(!c)return CAT?'<span class="note">Produto fora do catálogo DGAV de pereira — preencha a dose e o IS do rótulo.</span>':'';
+ const h=histDe(p.nome);
+ if(!c)return CAT?`<span class="note">${h?histTxt(h)+'. ':''}Produto fora do catálogo DGAV de pereira — a dose e o IS são os do rótulo.</span>`:'';
  const u=c.usos.find(u=>u.i===p.ini);
- if(!u)return `<span class="note">${esc(c.subst)}${c.teor?' · '+esc(c.teor):''} · ${esc(c.apv)} — escolha a doença ou praga (${new Set(c.usos.map(u=>u.i)).size} autorizadas em pereira).</span>`;
- return `<div class="pi"><span class="tag t0">DGAV</span> <b>${esc(u.i)}</b>: ${[u.dose&&'dose '+esc(u.dose),u.conc&&'concentração '+esc(u.conc),u.vol&&'calda '+esc(u.vol),].filter(Boolean).join(' · ')}${nOfU(u)!=null?`<br><span class="tag t1">Máx. ${nTxt(nOfU(u))}</span>${intOfU(u)?' <span class="note" style="margin:0">intervalo entre aplicações: '+intOfU(u)+'</span>':''}`:''} · <b>IS ${isOfU(u)!=null?isOfU(u)+(isOfU(u)===1?' dia':' dias'):'—'}</b>${u.lu?' · <b>uso autorizado até '+fdate(u.lu)+'</b>':''}
+ if(!u)return `<span class="note">${fold(c.nome)!==fold(p.nome)?esc(c.nome)+' · ':''}${esc(c.subst)}${c.teor?' · '+esc(c.teor):''} · ${esc(c.apv)} — escolha a doença ou praga (${new Set(c.usos.map(u=>u.i)).size} autorizadas em pereira).</span>`;
+ return `<div class="pi"><span class="tag t0">DGAV</span>${fold(c.nome)!==fold(p.nome)?' <b>'+esc(c.nome)+'</b>':''} <b>${esc(u.i)}</b>: ${[u.dose&&'dose '+esc(u.dose),u.conc&&'concentração '+esc(u.conc),u.vol&&'calda '+esc(u.vol),].filter(Boolean).join(' · ')}${nOfU(u)!=null?`<br><span class="tag t1">Máx. ${nTxt(nOfU(u))}</span>${intOfU(u)?' <span class="note" style="margin:0">intervalo entre aplicações: '+intOfU(u)+'</span>':''}`:''} · <b>IS ${isOfU(u)!=null?isOfU(u)+(isOfU(u)===1?' dia':' dias'):'—'}</b>${u.lu?' · <b>uso autorizado até '+fdate(u.lu)+'</b>':''}
+  ${h?`<p class="note" style="margin:6px 0 0">${histTxt(h)}</p>`:''}
+  ${doseOfU(u)?'<p style="margin:6px 0 0"><button type="button" class="btn sm" data-usedose>Usar a dose da DGAV</button> <span class="note" style="margin:0">substitui a dose que está na linha</span></p>':''}
   ${u.ep||u.cond?`<details><summary>Época e condições de utilização</summary><p class="note" style="margin:4px 0 0">${esc(u.ep||'')}${u.cond?'<br>'+esc(u.cond):''}</p></details>`:''}</div>`}
 function openTrat(rec={},copy=false){
  rec=rec.id||rec.produto||rec.produtos?TN(rec):{estado:'Realizado',parcelas:[],produtos:[{}]};
@@ -262,20 +286,21 @@ function openTrat(rec={},copy=false){
  const saOpts=v=>`<option value="">— escolher substância ativa —</option>${subsList().map(x=>`<option value="${esc(x.s)}" ${x.s===v?'selected':''}>${esc(x.s)} (${x.n})</option>`).join('')}<option value="__outro" ${v==='__outro'?'selected':''}>Outra / produto fora do catálogo</option>`;
  const prodOptsSA=(sa,cur)=>{if(!sa){const L=CAT?[...CAT.list].sort((a,b)=>a.nome.localeCompare(b.nome,'pt')):[];return L.length?`<option value="">— escrever o nome comercial (${L.length}) —</option>`+L.map(c=>`<option value="${esc(c.id)}" ${c.id===cur?'selected':''}>${esc(c.nome)} — ${esc(c.subst)}</option>`).join(''):'<option value="">— a carregar o catálogo… —</option>'}if(sa==='__outro')return '<option value="__outro" selected>Escrever o nome…</option>';
   const ps=prodsOfSA(sa);return `<option value="">— escolher produto (${ps.length}) —</option>`+ps.map(c=>`<option value="${esc(c.id)}" ${c.id===cur?'selected':''}>${esc(c.nome)}${fold(c.subst)!==fold(sa)?' — '+esc(c.subst):''}</option>`).join('')};
- const insOpts=(tp,cur)=>{const L=insLib().filter(l=>tp==='adj'?insAdj(l.cat):!insAdj(l.cat));return `<option value="">— escolher ${tp==='adj'?'adjuvante':'adubo'} (${L.length}) —</option>`+L.map(l=>`<option value="${esc(l.id)}" ${l.id===cur?'selected':''}>${esc(l.nome)}${l.comp?' — '+esc(l.comp):''}</option>`).join('')+`<option value="__novo" ${cur==='__novo'?'selected':''}>+ Novo (escrever o nome)</option>`};
+ const insOpts=(tp,cur)=>{const L=insLib().filter(l=>tp==='adj'?insAdj(l.cat):!insAdj(l.cat));return `<option value="">— escolher ${tp==='adj'?'adjuvante':'adubo'} (${L.length}) —</option>`+L.map(l=>`<option value="${esc(l.id)}" ${l.id===cur?'selected':''}>${esc(l.nome)}${l.comp?' — '+esc(l.comp):''}</option>`).join('')};
  const unSel=u=>`<select data-k="un" aria-label="Unidade"><option value=""></option>${UNID.map(x=>`<option ${x===u?'selected':''}>${x}</option>`).join('')}</select>`;
  const rmB=i=>`<button type="button" class="btn sm x rmx" data-rm="${i}" aria-label="Remover produto ${i+1}" title="Remover" ${P_.length<2?'disabled':''}>✕</button>`;
- const irow=(p,i)=>{const l=libOf(p),cur=l?.id||(p.nome?'__novo':''),F_=p.tp==='adj'?ADJ_FIN:ADU_FIN;return `<div class="prow ins" data-i="${i}">
-  <label class="pl2"><span class="lt">${p.tp==='adj'?'Adjuvante':'Adubo'}</span><select data-k="lib">${insOpts(p.tp,cur)}</select><input data-k="nome" placeholder="Nome comercial" value="${esc(p.nome||'')}" ${cur==='__novo'?'':'hidden'} style="margin-top:6px"></label>
-  <label>Para quê<select data-k="ini"><option value="">—</option>${F_.map(a=>`<option ${a===p.ini?'selected':''}>${esc(a)}</option>`).join('')}</select></label>
+ const irow=(p,i)=>{const l=libOf(p),F_=p.tp==='adj'?ADJ_FIN:ADU_FIN,nm=p.tp==='adj'?'Adjuvante':'Adubo';return `<div class="prow ins" data-i="${i}">
+  <label class="pl2"><span class="lt">${nm}</span> Produto<input data-k="nome" list="thist" autocomplete="off" placeholder="Nome, como vem no saco" value="${esc(p.nome||'')}"></label>
+  <label class="pc1">Para quê<select data-k="ini"><option value="">—</option>${F_.map(a=>`<option ${a===p.ini?'selected':''}>${esc(a)}</option>`).join('')}</select></label>
+  <div class="pcat"><span>Ou escolher dos que já usou</span><select data-k="lib" aria-label="${nm}s já usados">${insOpts(p.tp,l?.id||'')}</select></div>
   <label>Dose<span class="du"><input data-k="dose" inputmode="decimal" value="${esc(p.dose??'')}">${unSel(p.un)}</span></label>
   <span></span>${rmB(i)}
   <input type="hidden" data-k="is" value=""><input type="hidden" data-k="pid" value="${esc(l?.id||'')}"><input type="hidden" data-k="comp" value="${esc(l?.comp||p.comp||'')}"><input type="hidden" data-k="tp" value="${p.tp}">
   <div class="pinfo" data-info="${i}">${pinfo(p)}</div></div>`};
  const prow=(p,i)=>{if(p.tp)return irow(p,i);const sa=saOf(p),c=catByName(p.nome,p.sid);return `<div class="prow" data-i="${i}">
-  <label><span class="lt">Fitofármaco</span> Substância ativa<select data-k="sa">${saOpts(sa)}</select></label>
-  <label>Produto<select data-k="prod">${prodOptsSA(sa,c?.id)}</select><input data-k="nome" placeholder="Nome do produto" value="${esc(p.nome||'')}" ${sa==='__outro'?'':'hidden'} style="margin-top:6px"></label>
-  <label>Contra<select data-k="ini">${sa==='__outro'?`<option value="">—</option>${ALVOS.map(a=>`<option ${a===p.ini?'selected':''}>${esc(a)}</option>`).join('')}`:iniOpts(p)}</select></label>
+  <label class="pl2"><span class="lt">Fitofármaco</span> Produto<input data-k="nome" list="thist" autocomplete="off" placeholder="Nome, como vem no rótulo" value="${esc(p.nome||'')}"></label>
+  <label class="pc1">Contra<select data-k="ini">${sa==='__outro'?`<option value="">—</option>${ALVOS.map(a=>`<option ${a===p.ini?'selected':''}>${esc(a)}</option>`).join('')}`:iniOpts(p)}</select></label>
+  <div class="pcat"><span>Ou procurar no catálogo da DGAV</span><select data-k="sa" aria-label="Substância ativa">${saOpts(sa)}</select><select data-k="prod" aria-label="Produto do catálogo">${prodOptsSA(sa,c?.id)}</select></div>
   <label>Dose<span class="du"><input data-k="dose" inputmode="decimal" value="${esc(p.dose??'')}">${unSel(p.un)}</span></label>
   <label>IS<span class="du"><input data-k="is" type="number" min="0" step="1" value="${esc(p.is??'')}" aria-label="Intervalo de segurança em dias"><i>dias</i></span></label>
   ${rmB(i)}
@@ -290,6 +315,7 @@ function openTrat(rec={},copy=false){
  <div class="tq1"><div class="tl">Onde? <span class="note" id="tarea" style="margin:0"></span></div>${parc.length?`<div class="chips">${parc.map(p=>`<label class="chip"><input type="checkbox" name="parc" value="${esc(p.id)}" ${rec.parcelas.includes(p.id)?'checked':''}>${esc(p.nome)}</label>`).join('')}${parc.length>1?'<button type="button" class="chip qall" id="tall">Todas</button>':''}</div>`:'<p class="note">Registe primeiro as parcelas.</p>'}</div>
  <input type="hidden" name="alvo" value="${esc(rec.alvo||'')}">
  <div class="tq1"><div class="tl">O que leva a calda? <span class="tag t9" id="pcount">${P_.length}</span></div><div id="prows">${P_.map(prow).join('')}</div>
+  <datalist id="thist">${histProds().map(h=>`<option value="${esc(h.nome)}">${esc([h.n+(h.n===1?' aplicação':' aplicações'),h.dose?fdz(h.dose)+' '+(h.un||''):'',h.ult?'última a '+fdate(h.ult):''].filter(Boolean).join(' · '))}</option>`).join('')}</datalist>
   <div class="row" style="margin-top:10px"><button type="button" class="btn sm" id="padd">+ Fitofármaco</button><button type="button" class="btn sm" data-addtp="adubo">+ Adubo</button><button type="button" class="btn sm" data-addtp="adj">+ Adjuvante</button></div></div>
  <div class="calc" id="tcalc"></div>
  <details class="tmore" id="tmore"><summary>Mais detalhes <span class="note" style="margin:0">— calda, aplicador, tempo, notas · já vêm preenchidos</span></summary>
@@ -338,33 +364,70 @@ function openTrat(rec={},copy=false){
  const sumArea=()=>{const a=sum(parcSel().map(id=>aReal(S.parcelas.get(id))));if(a)E.area.value=+a.toFixed(4);calc()};
  const setAlvo=()=>{const r0=F.querySelector('.prow:not(.ins)')||F.querySelector('.prow');if(!r0)return;if(r0.classList.contains('ins')){const v=r0.querySelector('[data-k=ini]').value;if(v)E.alvo.value=v;return}const ini=r0.querySelector('[data-k=ini]').value;const c=catByName('',r0.querySelector('[data-k=sid]').value);
   E.alvo.value=ini?(ALVOS.includes(ini)?ini:ALVOS.find(a=>a!=='Outro'&&alvoMatch(a,ini,c?.func))||ini):(E.alvo.value||'')};
- const applyUse=row=>{const g=k=>row.querySelector(`[data-k=${k}]`);const c=catByName('',g('sid').value);if(!c)return;const u=c.usos.find(u=>u.i===g('ini').value);if(!u)return;
-  const d=doseOfU(u);if(d){g('dose').value=d.dose;g('un').value=d.un}const is=isOfU(u);g('is').value=is??''};
- const onSA=row=>{const g=k=>row.querySelector(`[data-k=${k}]`);const sa=g('sa').value;g('prod').innerHTML=prodOptsSA(sa,'');
-  g('nome').hidden=sa!=='__outro';g('sid').value='';g('pid').value='';g('nome').value='';g('subst').value=sa==='__outro'?'':sa;
-  g('ini').innerHTML=sa==='__outro'?`<option value="">—</option>${ALVOS.map(a=>`<option>${esc(a)}</option>`).join('')}`:'<option value="">— escolha primeiro o produto —</option>';
-  g('dose').value='';g('is').value='';
-  const ps=sa&&sa!=='__outro'?prodsOfSA(sa):[];if(ps.length===1){g('prod').value=ps[0].id;onProd(row)}else calc()};
+ // A dose e o IS que estão na linha são o que foi aplicado: o catálogo só os preenche quando estão
+ // vazios. Para trocar pela dose de referência da DGAV há o botão «usar esta dose» (forcar).
+ const applyUse=(row,forcar)=>{const g=k=>row.querySelector(`[data-k=${k}]`);const c=catByName('',g('sid').value);if(!c)return;
+  const u=c.usos.find(u=>u.i===g('ini').value);if(!u)return;
+  const d=doseOfU(u),is=isOfU(u);
+  if(d&&(forcar||!String(g('dose').value).trim())){g('dose').value=d.dose;g('un').value=d.un}
+  if(is!=null&&(forcar||!String(g('is').value).trim()))g('is').value=is};
+ // o nome da linha veio do catálogo (e portanto pode ser substituído) ou foi escrito à mão?
+ const doCat=g=>{const c=g('sid').value&&CAT?.by.get(g('sid').value);return !!c&&fold(c.nome)===fold(g('nome').value||'')};
+ // A substância ativa é só um filtro da lista de produtos: mexer nela não mexe no que está
+ // registado na linha (nome, APV, dose, IS). Quem troca o produto é o campo «Produto».
+ const onSA=row=>{const g=k=>row.querySelector(`[data-k=${k}]`);const sa=g('sa').value,ini0=g('ini').value;
+  const vazia=!String(g('nome').value).trim();
+  g('prod').innerHTML=prodOptsSA(sa,g('sid').value||'');
+  if(sa==='__outro'&&vazia){g('sid').value='';g('pid').value=''}
+  if(vazia)g('subst').value=sa==='__outro'?'':sa;
+  if(sa==='__outro')g('ini').innerHTML=`<option value="">—</option>${ALVOS.map(a=>`<option ${a===ini0?'selected':''}>${esc(a)}</option>`).join('')}`;
+  else if(vazia)g('ini').innerHTML='<option value="">— escolha primeiro o produto —</option>';
+  const ps=sa&&sa!=='__outro'?prodsOfSA(sa):[];
+  if(ps.length===1&&vazia){g('prod').value=ps[0].id;onProd(row)}else calc()};
  const onProd=row=>{const g=k=>row.querySelector(`[data-k=${k}]`);const id=g('prod').value;const c=CAT?.by.get(id);
   if(c&&!g('sa').value){const sa=splitSA(c.subst).find(x=>subsList().some(y=>y.s===x))||'';if(sa){g('sa').value=sa;g('prod').innerHTML=prodOptsSA(sa,c.id);if(g('prod').value!==c.id)g('prod').innerHTML=prodOptsSA('',c.id);if(g('sa')._cb)g('sa')._cb.value=g('sa').selectedOptions[0].text}}
-  if(!c){g('sid').value='';g('nome').value='';calc();return}
+  if(!c){if(doCat(g)){g('sid').value='';g('nome').value=''}calc();return}
   const l=prodLib().find(x=>x.sid===c.id||fold(x.nome)===fold(c.nome));
-  g('sid').value=c.id;g('pid').value=l?.id||'';g('nome').value=c.nome;g('subst').value=c.subst+(c.teor?' ('+c.teor+')':'');
-  const U=[...new Set(c.usos.map(u=>u.i))];g('ini').innerHTML=iniOpts({nome:c.nome,sid:c.id});g('dose').value='';g('is').value='';
+  const subst=doCat(g)||!String(g('nome').value).trim();   // nome escrito à mão fica como está
+  g('pid').value=l?.id||'';if(subst)g('nome').value=c.nome;
+  g('sid').value=c.id;g('subst').value=c.subst+(c.teor?' ('+c.teor+')':'');
+  const U=[...new Set(c.usos.map(u=>u.i))],ini0=g('ini').value;
+  g('ini').innerHTML=iniOpts({nome:c.nome,sid:c.id,ini:U.includes(ini0)?ini0:''});
+  if(U.includes(ini0))g('ini').value=ini0;
   if(U.length===1){g('ini').value=U[0];applyUse(row)}
   setAlvo();calc();if(U.length>1)setTimeout(()=>(g('ini')._cb||g('ini')).focus(),0)};
+ // escrever (ou escolher na lista) um produto já usado no pomar: traz a dose habitual e o que se
+ // sabe dele, mas só para os campos vazios — o que está escrito é o que foi aplicado
+ const readRow=row=>{const o={};row.querySelectorAll('[data-k]').forEach(el=>o[el.dataset.k]=el.value);return o};
+ const onNome=row=>{const g=k=>row.querySelector(`[data-k=${k}]`);const nm=String(g('nome').value||'').trim();
+  const cc=nm?catByName(nm,''):null;                       // o nome bate certo com o catálogo?
+  if(cc&&!g('sid').value){g('sid').value=cc.id;g('subst').value=cc.subst+(cc.teor?' ('+cc.teor+')':'');
+   const ini0=g('ini').value;g('ini').innerHTML=iniOpts({nome:cc.nome,sid:cc.id,ini:ini0});
+   const U=[...new Set(cc.usos.map(u=>u.i))];if(U.includes(ini0))g('ini').value=ini0;else if(U.length===1)g('ini').value=U[0]}
+  const h=histDe(nm);
+  if(!h){const info=row.querySelector('.pinfo');if(info)info.innerHTML=pinfo(readRow(row));calc();return}
+  if(!String(g('dose').value).trim()&&h.dose!==''){g('dose').value=h.dose;if(h.un)g('un').value=h.un}
+  const is=g('is');if(is&&!String(is.value).trim()&&h.is!=='')is.value=h.is;
+  const sid=g('sid');if(sid&&!sid.value&&h.sid)sid.value=h.sid;
+  const ini=g('ini');if(ini&&!ini.value&&h.ini&&[...ini.options].some(o=>o.value===h.ini))ini.value=h.ini;
+  const info=row.querySelector('.pinfo');if(info)info.innerHTML=pinfo(readRow(row));
+  setAlvo();calc()};
  const onLib=row=>{const g=k=>row.querySelector(`[data-k=${k}]`);const v=g('lib').value,l=S.insumos.get(v);
-  g('nome').hidden=v!=='__novo';g('pid').value=l?.id||'';g('nome').value=l?.nome||'';g('comp').value=l?.comp||'';
-  if(l){if(l.dose!=null&&l.dose!==''){g('dose').value=l.dose;g('un').value=l.un||''}const F_=row.querySelector('[data-k=ini]'),fi=insAdj(l.cat)?({'Adjuvante — molhante / espalhante':'Molhante / espalhante','Adjuvante — aderente':'Aderente','Adjuvante — penetrante / óleo':'Penetrante','Adjuvante — corretor de pH / água':'Corretor de pH / água dura','Antiespuma':'Antiespuma'})[l.cat]:(/Bioestim/.test(l.cat)?'Bioestimulação / stress':'');if(fi&&!F_.value)F_.value=fi}
-  if(v==='__novo')g('nome').focus();setAlvo();calc()};
+  g('pid').value=l?.id||'';if(l){g('nome').value=l.nome||'';g('comp').value=l.comp||''}
+  if(l){if(l.dose!=null&&l.dose!==''&&!String(g('dose').value).trim()){g('dose').value=l.dose;g('un').value=l.un||''}const F_=row.querySelector('[data-k=ini]'),fi=insAdj(l.cat)?({'Adjuvante — molhante / espalhante':'Molhante / espalhante','Adjuvante — aderente':'Aderente','Adjuvante — penetrante / óleo':'Penetrante','Adjuvante — corretor de pH / água':'Corretor de pH / água dura','Antiespuma':'Antiespuma'})[l.cat]:(/Bioestim/.test(l.cat)?'Bioestimulação / stress':'');if(fi&&!F_.value)F_.value=fi}
+  const info=row.querySelector('.pinfo');if(info)info.innerHTML=pinfo(readRow(row));
+  setAlvo();calc()};
  let metAuto=!rec.meteo;const autoMet=()=>{if(!metAuto||E.plan.checked)return;const x=meteoAt(E.data.value,E.hora.value);if(!x)return;E.mt.value=x.t??'';E.mhr.value=x.hr??'';E.mv.value=x.v??'';$('#tmetn').textContent='Tempo de '+x.src+' às '+(E.hora.value||'10:00')};
  F.addEventListener('input',e=>{if(e.target.classList.contains('cbi'))return;if(e.target.name==='parc')sumArea();else{if(['mt','mhr','mv'].includes(e.target.name))metAuto=false;calc()}});
  F.addEventListener('change',e=>{if(e.target.name==='data'){E.plan.checked=E.data.value>today();autoMet();calc()}if(e.target.name==='hora')autoMet()});
  F.addEventListener('change',e=>{const k=e.target.dataset.k,row=e.target.closest('.prow');
   if(k==='tp'){readP();const i=+row.dataset.i;P_[i]={tp:e.target.value};redraw();F.querySelector(`.prow[data-i="${i}"] [data-k=${e.target.value?'lib':'sa'}]`)?.focus();return}
-  if(k==='lib')onLib(row);else if(k==='sa')onSA(row);else if(k==='prod')onProd(row);else if(k==='ini'){if(!row.classList.contains('ins'))applyUse(row);setAlvo();calc()}
+  if(k==='lib')onLib(row);else if(k==='sa')onSA(row);else if(k==='prod')onProd(row);else if(k==='nome')onNome(row);
+  else if(k==='ini'){if(!row.classList.contains('ins'))applyUse(row);setAlvo();calc()}
   if(e.target.name==='parc')sumArea()});
- F.addEventListener('click',e=>{const rt=e.target.closest('[data-rt]');if(rt){const x=tratAll().find(t=>t.id===rt.dataset.rt);if(x){$('#dlg').close();setTimeout(()=>openTrat(x,'hoje'),40)}return}
+ F.addEventListener('click',e=>{const ud=e.target.closest('[data-usedose]');
+  if(ud){const row=ud.closest('.prow');applyUse(row,true);calc();toast('Ficou a dose de referência da DGAV');return}
+const rt=e.target.closest('[data-rt]');if(rt){const x=tratAll().find(t=>t.id===rt.dataset.rt);if(x){$('#dlg').close();setTimeout(()=>openTrat(x,'hoje'),40)}return}
   if(e.target.id==='tall'){const cb=[...F.querySelectorAll('input[name=parc]')],t=!cb.every(x=>x.checked);cb.forEach(x=>x.checked=t);sumArea();return}
   const rm=e.target.closest('[data-rm]');if(rm){readP();P_.splice(+rm.dataset.rm,1);redraw()}
   const at=e.target.closest('[data-addtp]');if(at){readP();P_.push({tp:at.dataset.addtp});redraw();const last=F.querySelector('.prow:last-child [data-k=lib]');last.scrollIntoView({block:'center',behavior:'smooth'});last.focus({preventScroll:true})}});
