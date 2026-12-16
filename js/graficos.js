@@ -1,6 +1,6 @@
 import {$,addD,ds,pad,pd,sum,year} from './util.js';
 import {S,all,days,flt,lastDay,stationOf} from './dados.js';
-import {P,interp,models} from './modelos.js';
+import {P,F4C,interp,models} from './modelos.js';
 import {aReal} from './parcelas.js';
 import {CH,chuvaDados,chuvaAbrir,CHILL,CP,PV,chillSeason,compData,frEst,frMod,frioData,metDays,metEst,necOf,seasonStart} from './meteo.js';
 import {PN,last24,riscos} from './painel.js';
@@ -111,6 +111,13 @@ function drawModelos(){tema();
  const c=$('#chFog');if(c){const fc=[css('--ok'),css('--amber'),css('--alert')],FN=['0–1 condições','2 condições (risco moderado)','3 condições (infeção)'];
   charts.push(new Chart(c,{data:{labels:lab,datasets:[{type:'bar',label:'EIP',data:M.mb.map(z=>z?Math.round(z.eip):null),backgroundColor:M.mb.map(z=>fc[z?.lv||0]),hoverBackgroundColor:M.mb.map(z=>fc[z?.lv||0])},lim(M.mb.map(()=>100),'EIP 100',mu)]},
    options:o({suggestedMax:120},{label:c=>c.datasetIndex?'Inóculo suficiente a partir de 100':'Potencial epifítico (EIP): '+nf(c.raw,0),afterBody:it=>{const z=M.mb[it[0].dataIndex];return z?[FN[z.lv||0],'Molhagem: '+(z.W?'sim':'não')+' · T média: '+nf(z.tmed)+' °C']:'Sem flores abertas'}})}))}
+ const d_=$('#chF4c');if(d_&&M.f4c){const cor=z=>css(z&&z.n>=P.f4c.a?'--amber':'--ok');
+  charts.push(new Chart(d_,{data:{labels:lab,datasets:[
+    {type:'bar',label:'Regras positivas',data:M.f4c.map(z=>z?z.n:null),backgroundColor:M.f4c.map(cor),hoverBackgroundColor:M.f4c.map(cor),minBarLength:2},
+    lim(M.d30.map(()=>P.f4c.a),'Atenção',css('--amber'))]},
+   options:o({suggestedMax:8,ticks:{stepSize:1}},{label:c=>c.datasetIndex?'Atenção a partir de '+P.f4c.a+' regras':'Regras positivas: '+nf(c.raw,0)+' de '+F4C.length,
+    afterBody:it=>{const z=M.f4c[it[0].dataIndex];if(!z)return 'Sem dados dos 4 dias';
+     return z.n?z.pos.map(i=>'· '+F4C[i][0]+' + '+F4C[i][1]):'Nenhuma regra positiva'}})}))}
 }
 function drawHero(){tema();
  const est=stationOf(),M=models(est),el=$('#chHero');if(!M.ok||!el||!window.Chart)return;
