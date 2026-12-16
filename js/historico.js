@@ -15,6 +15,27 @@ import {catByName,loadCat} from './tratamentos.js';
 import {toast} from './main.js';
 
 const fold=s=>String(s||'').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/\s+/g,' ').trim();
+// O mesmo pomar tem mais do que um nome: o do caderno e o que está na app, que pode ter sido
+// mudado depois. Procura-se pelo nome, pelos nomes antigos e, em último caso, por um nome
+// parecido (uma ou duas letras de diferença, e só se não houver dúvida sobre qual é).
+const APELIDOS=[['barroncao','montes claros','barrancao'],['terra do poco','casal novo'],
+ ['casal','casal velho'],['pomar do americo','pomar americo','americo'],['agua tinta']];
+const dist=(a,b)=>{if(a===b)return 0;const m=a.length,n=b.length;if(Math.abs(m-n)>2)return 9;
+ let v=Array.from({length:n+1},(_,j)=>j);
+ for(let i=1;i<=m;i++){let p=v[0];v[0]=i;
+  for(let j=1;j<=n;j++){const t=v[j];v[j]=Math.min(v[j]+1,v[j-1]+1,p+(a[i-1]===b[j-1]?0:1));p=t}}
+ return v[n]};
+function acharParc(nome,PL,aprox){
+ const f=fold(nome);
+ let p=PL.find(x=>fold(x.nome)===f);
+ if(p)return p;
+ const g=APELIDOS.find(l=>l.includes(f));
+ if(g){p=PL.find(x=>g.includes(fold(x.nome)));
+  if(p){aprox&&aprox.set(nome,p.nome);return p}}
+ const c=PL.filter(x=>dist(fold(x.nome),f)<=2);
+ if(c.length===1){aprox&&aprox.set(nome,c[0].nome);return c[0]}
+ return null;
+}
 // A chave de um tratamento é a data, as parcelas e os produtos: o mesmo dia pode ter dois
 // tratamentos, em pomares diferentes e com misturas diferentes.
 const chave=(t,ids)=>t.data+'|'+[...(ids||t.parcelas||[])].sort().join(',')+'|'+
@@ -34,7 +55,8 @@ async function carregar(){
 // cria o que não está lá, apaga o que uma importação anterior criou e já não existe no ficheiro,
 // e deixa em paz tudo o que foi escrito à mão. Assim pode-se carregar as vezes que for preciso.
 function plano(H){
- const PM=new Map(all('parcelas').map(p=>[fold(p.nome),p]));
+ const PL=all('parcelas'),aprox=new Map();
+ const PM=new Map(PL.map(p=>[fold(p.nome),p]));
  const IM=new Map(all('insumos').map(p=>[fold(p.nome),p]));
  const TT=all('tratamentos'),CC=all('calibres');
  const jaT=new Map(TT.map(x=>[chave(x),x]));
@@ -42,7 +64,7 @@ function plano(H){
  const semP=new Map(),novos=[],repet=[],vivos=new Set(),vivosC=new Set();
  for(const t of H.tratamentos){
   const ids=[];
-  for(const n of t.parcelas){const p=PM.get(fold(n));if(p)ids.push(p.id);else semP.set(n,(semP.get(n)||0)+1)}
+  for(const n of t.parcelas){const p=acharParc(n,PL,aprox);if(p)ids.push(p.id);else semP.set(n,(semP.get(n)||0)+1)}
   if(!ids.length)continue;
   const k=chave(t,ids);vivos.add(k);
   if(jaT.has(k)){repet.push(t);continue}
@@ -51,7 +73,7 @@ function plano(H){
  const adu=H.adubos.filter(a=>!IM.has(fold(a.nome)));
  const cal=[];
  for(const c of H.calibres){
-  for(const n of c.parcelas){const p=PM.get(fold(n));if(!p)continue;
+  for(const n of c.parcelas){const p=acharParc(n,PL,aprox);if(!p)continue;
    const k=c.data+'|'+p.id;vivosC.add(k);
    if(!jaC.has(k))cal.push({...c,pid:p.id})}
  }
@@ -62,7 +84,7 @@ function plano(H){
  for(const t of novos)for(const p of t.produtos){
   if(p.tipo!=='fito')continue;(p.hist?hist:fito).add(p.nome)}
  const antes={t:TT.filter(x=>x.hist).length,c:CC.filter(x=>x.hist).length};
- return {novos,repet,adu,cal,sobram,semP,fito:[...fito],hist:[...hist],PM,IM,antes};
+ return {novos,repet,adu,cal,sobram,semP,aprox,fito:[...fito],hist:[...hist],PM,IM,antes};
 }
 
 function recTrat(t,PM,IM){
@@ -161,7 +183,8 @@ async function openHist(){
  ${linha('Medições de calibre a criar',P.cal.length)}
  </tbody></table>
  ${P.hist.length?`<p class="note" style="margin-top:8px">Sem ficha na DGAV de hoje, ficam com o nome como foi escrito: ${esc(P.hist.slice(0,14).join(', '))}${P.hist.length>14?'…':''}</p>`:''}
- ${P.semP.size?`<p class="note" style="color:var(--warn)">Parcelas que não encontrei na app: ${esc([...P.semP.keys()].join(', '))}. Esses tratamentos ficam de fora.</p>`:''}
+ ${P.aprox.size?`<p class="note" style="margin-top:8px">Nomes do caderno ligados à parcela da app: ${esc([...P.aprox].map(([a,b])=>a+' → '+b).join(' · '))}.</p>`:''}
+ ${P.semP.size?`<p class="note" style="color:var(--warn)">Parcelas que não encontrei na app: <b>${esc([...P.semP.keys()].join(', '))}</b> — ficam de fora ${[...P.semP.values()].reduce((x,y)=>x+y,0)} tratamentos, e os outros entram sem essa parcela. Na app estão: ${esc(all('parcelas').map(x=>x.nome).join(', '))}. Se for a mesma com outro nome, mude o nome na página das Parcelas e importe outra vez.</p>`:''}
  ${P.cal.length?`<label class="row" style="gap:8px;align-items:center;margin:10px 0"><input type="checkbox" id="hcCal" checked style="min-height:0;width:auto"> Criar também as ${P.cal.length} medições de calibre anotadas nos tratamentos</label>`:''}
  ${P.antes.t?`<p class="note" style="margin-top:8px">Já lá estão <b>${P.antes.t} tratamentos${P.antes.c?' e '+P.antes.c+' calibres':''}</b> desta mesma origem: só se cria o que falta${P.sobram.length?` e apagam-se <b>${P.sobram.length}</b> que já não existem nesta leitura`:''}. Os registos escritos à mão não se tocam.</p>`:''}
  ${P.antes.t?`<p class="note" style="margin-top:10px">A app não vê o que se perdeu pelo caminho: se um documento ficou por gravar no servidor, ela continua a mostrá-lo aqui. <b>Gravar outra vez</b> volta a enviar os ${P.antes.t} tratamentos${P.antes.c?' e '+P.antes.c+' calibres':''} do caderno — grava por cima dos mesmos, não duplica nada.</p>`:''}
