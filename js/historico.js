@@ -80,8 +80,10 @@ function recTrat(t,PM,IM){
 }
 
 async function importar(P,comCal){
- const ins=P.adu.map(a=>({id:uid(),nome:a.nome,cat:a.cat||'Outro',
-  notas:'Criado na importação do histórico do caderno de campo',_upd:Date.now()}));
+ const ins=P.adu.map(a=>{const o={id:uid(),nome:a.nome,cat:a.cat||'Outro',
+   notas:'Criado na importação do histórico do caderno de campo'+(a.comp?'':' — falta a composição do rótulo'),_upd:Date.now()};
+  for(const k of ['comp','n','p','k','ca','mg','b'])if(a[k]!==undefined)o[k]=a[k];
+  return o});
  if(ins.length){await putMany('insumos',ins);for(const i of ins)P.IM.set(fold(i.nome),i)}
  const T=P.novos.map(t=>recTrat(t,P.PM,P.IM));
  for(let i=0;i<T.length;i+=50){await putMany('tratamentos',T.slice(i,i+50));
