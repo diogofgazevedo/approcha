@@ -10,7 +10,8 @@ import {emptyBox} from './main.js';
 const P={
  // pedrado da pereira: horas mínimas de molhagem para infeção das folhas por ascósporos de Venturia pirina (Villalta et al., 2000)
  pirina:[[4,27],[8,15],[10,13],[12,11],[15,10],[20,9],[25,9]],
- stemph:{tmin:10,tmax:30,topt:[20,25],wmin:6,acum:3,alerta:0.6,grave:1.2},
+ // estenfiliose (BSPcast): ótimo >24 h de humectação contínua a 22,5 °C; risco diário R de 0 a 1 e risco acumulado CR de 3 dias; tratar com CR >= 0,4 (Llorente et al., 2012)
+ stemph:{tmin:10,tmax:30,topt:22.5,wmin:6,wopt:24,acum:3,alerta:0.4,grave:0.8,hrSeca:80,corte:3},
  fogo:{base:15.6,teto:31.1,dias:4,lim:[150,300,500,800]},
  // limiares 10 e 31,1 °C, corte horizontal; biofix = 1.ª captura continuada na armadilha (UC IPM; WSU). Fases: tabela da MSU em °F (base 50 °F) convertida para °C (×5/9)
  bichado:{base:10,teto:31.1,fases:[[139,'Início da eclosão – 1.ª geração'],[194,'20 % da eclosão – 1.ª geração'],[278,'Pico de eclosão – 1.ª geração (até ≈ 360 GD)'],[589,'Início do 2.º voo'],[694,'Início da eclosão – 2.ª geração'],[889,'Pico do 2.º voo']]},
@@ -30,11 +31,13 @@ function pedrado(d){
  const need=interp(P.pirina,T);const r=W/need;
  return{n:r>=2?3:r>=1.33?2:r>=1?1:0,W,T,need};
 }
-function stemIdx(d){
- const{W,T}=wetPeriod(d);const s=P.stemph;if(!W||T==null||T<s.tmin||T>s.tmax||W<s.wmin)return 0;
- const f=T<s.topt[0]?(T-s.tmin)/(s.topt[0]-s.tmin):T>s.topt[1]?(s.tmax-T)/(s.tmax-s.topt[1]):1;
- return Math.min(1,W/20)*f;
+// risco diário R (0 a 1) do BSPcast: duração da humectação contínua e temperatura média nesse período
+function stemR(W,T){const s=P.stemph;if(!W||T==null||T<=s.tmin||T>=s.tmax||W<s.wmin)return 0;
+ const f=T<=s.topt?(T-s.tmin)/(s.topt-s.tmin):(s.tmax-T)/(s.tmax-s.topt);
+ return Math.max(0,Math.min(1,W/s.wopt)*f);
 }
+// aproximação diária, só para dias sem leituras horárias
+function stemIdx(d){const{W,T}=wetPeriod(d);return stemR(W,T)}
 function dhDay(d){
  const f=P.fogo,h=(d.h||[]).filter(x=>x&&x.t!=null);
  if(h.length>=12)return sum(h.map(x=>Math.max(0,Math.min(x.t,f.teto)-f.base)));
@@ -60,8 +63,8 @@ function models(est){
  const last=lastDay(est.id);if(!last)return out;
  out.ok=true;out.last=last;const c=cfg();
  const d30=days(est.id,addD(last,-29),last);out.d30=d30;
- const PDh=pedHoras(horas(est,addD(last,-40),last));out.ped=d30.map(d=>{const z=PDh[d.data];return{d:d.data,n:z?.n||0,W:z?.W||0,T:z?.T??d.tmed,need:z?.need??null}});
- out.stem=d30.map(d=>({d:d.data,i:stemIdx(d)}));
+ const Hh=horas(est,addD(last,-40),last),PDh=pedHoras(Hh),SHh=stemHoras(Hh);out.ped=d30.map(d=>{const z=PDh[d.data];return{d:d.data,n:z?.n||0,W:z?.W||0,T:z?.T??d.tmed,need:z?.need??null}});
+ out.stem=d30.map(d=>{const z=SHh[d.data];return{d:d.data,i:z?z.R:stemIdx(d),W:z?.W,T:z?.T}});
  out.stemAc=out.stem.map((x,i)=>sum(out.stem.slice(Math.max(0,i-P.stemph.acum+1),i+1).map(y=>y.i)));
  out.dh=d30.map(d=>dhDay(d));{const mp=new Map(days(est.id,addD(last,-33),last).map(d=>[d.data,d]));out.mb=d30.map(d=>mbDay(x=>mp.get(x),d.data))}out.dh4=out.dh.map((x,i)=>sum(out.dh.slice(Math.max(0,i-P.fogo.dias+1),i+1)));
  const y=last.slice(0,4);
@@ -72,6 +75,7 @@ function models(est){
  const mo=+last.slice(5,7);out.psilaOn=mo>=3&&mo<=11;
  const d7=days(est.id,addD(last,-6),last);
  {let npm=0;out.et07=sum(d7.map(d=>{const v=et0pm(d.data);if(v!=null){npm++;return v}return et0(d,est.lat)||0}));out.et0pm=npm}out.chuva7=sum(d7.map(d=>d.chuva||0));
+ out.stemLim=stemLim(est);
  out.kc=P.kc[pd(last).getMonth()];out.etc7=out.et07*out.kc;
  return out;
 }
@@ -81,7 +85,8 @@ function alertsFor(M){
  const pl=M.ped.slice(-3).reduce((m,x)=>x.n>m.n?x:m,{n:0});
  a.push({n:pl.n>=2?2:pl.n?1:0,t:'Pedrado',s:pl.n?`Infeção ${LV[pl.n].toLowerCase()} a ${fdate(pl.d)} (${pl.W} h de humectação a ${fn(pl.T)} °C)`:'Sem períodos de infeção nos últimos 3 dias'});
  const sa=M.stemAc[M.stemAc.length-1]||0;
- a.push({n:sa>=P.stemph.grave?2:sa>=P.stemph.alerta?1:0,t:'Estenfiliose',s:`Índice acumulado ${P.stemph.acum} dias: ${fn(sa,2)} (alerta a partir de ${P.stemph.alerta})`});
+ const SLv=M.stemLim||stemLim(null);
+ a.push({n:sa>=SLv.g?2:sa>=SLv.a?1:0,t:'Estenfiliose',s:`Risco acumulado de ${P.stemph.acum} dias (BSPcast): ${fn(sa,2)} · atenção a partir de ${fn(SLv.a,2)}${SLv.local?' (limiar deste pomar)':''}`});
  const mz=M.mb[M.mb.length-1];
  a.push({n:mz?.lv||0,t:'Fogo bacteriano',s:mbTxt(mz)});
  for(const x of a){const k={Pedrado:'ped',Estenfiliose:'stem','Fogo bacteriano':'fogo'}[x.t];if(k&&!EPOCA[k][1](M.last)){x.n=9;x.s='Fora de época (conta-se '+EPOCA[k][0]+'). '+x.s}}
@@ -125,7 +130,8 @@ function fichasDoencas(est){let jc=null;try{jc=janelaCorte(est)}catch(_){}
    <li><b>Luta biológica:</b> o INIAV (2024) indica <i>Trichoderma</i> ou <i>Bacillus</i> homologados no solo, no início da maturação das pseudotecas (dezembro a fevereiro), para travar a produção de ascósporos. Mas no Oeste, em 6 pomares e 4 anos do GO ProtecEstenfilio, nem a remoção dos restos nem os agentes biológicos ou os biocidas aplicados ao solo deram redução clara da incidência (resultados muito variáveis entre anos e pomares). Ainda assim, todas as medidas que baixam o inóculo valem a pena.</li>
    <li><b>Não é só <i>Stemphylium</i>:</b> a doença parece ser um complexo com <i>Alternaria</i> sp. Em peras Rocha destacadas, os dois fungos deram manchas iguais. Com o aquecimento espera-se que a <i>Alternaria</i> ganhe peso, por isso convém escolher produtos com eficácia nos dois (Pereira, 2022).</li>
    <li>Os sintomas são muitas vezes de um complexo com <i>Alternaria</i>: a observação visual pode enganar.</li>
-   <li>O modelo BSPcast (Girona) foi testado no Oeste (Isidoro & Azevedo, 2003; ensaio do ISA em Alcobaça): poupa 30–40 % dos tratamentos. A app usa um índice simplificado com a mesma estrutura, à espera dos coeficientes.</li>
+   <li>O modelo BSPcast (Girona) poupa 30–40 % dos tratamentos com a mesma eficácia, em pomares de pressão baixa a moderada, e é usado em Espanha, Portugal, Itália, Bélgica e Holanda. Foi testado no Oeste (Isidoro &amp; Azevedo, 2003; ensaio do ISA em Alcobaça). A app segue a sua estrutura — risco diário, acumulado de 3 dias e tratamento a partir de 0,4 —, mas ainda sem os coeficientes exatos da equação.</li>
+   <li><b>Sensor de molhagem foliar:</b> o BSPcast foi feito com sensores de folha molhada. As estações do pomar não têm nenhum, por isso a app conta as horas com humidade ≥ 90 %, o que exagera a molhagem no litoral e obriga a calibrar os limiares ao pomar. Um sensor (por exemplo o Ecowitt WH35, que liga ao mesmo gateway) permitiria usar o limiar 0,4 do modelo.</li>
    <li><b>Resistências no Oeste:</b> em laboratório (10 mg/L, 18 isolados), nenhum foi travado por fluopirame, tebuconazol, tirame ou trifloxistrobina; o fluaziname travou 14 de 18. Alterne modos de ação.</li>
    <li>Juntar ácido salicílico ou fosfonato aos fungicidas, em maio e junho, deu 64–69 % de eficácia média (93 % com os fungicidas sozinhos).</li>
   </ul>
@@ -161,7 +167,7 @@ function vModelos(){
  <div class="card sec"><h2>Pedrado — períodos de infeção (V. pirina, Villalta et al. 2000)</h2><p class="note">Períodos húmidos contínuos, contados hora a hora e mesmo que atravessem a meia-noite (o período só acaba ao fim de ${P.ped.seco} h secas seguidas), comparados com as horas de molhagem que a <i>Venturia pirina</i> precisa à temperatura média do período (Villalta et al., 2000: 27 h a 4 °C, 15 h a 8 °C, 11 h a 12 °C, 10 h a 15 °C, 9 h entre 20 e 25 °C; abaixo de 4 °C não conta). Esta tabela é própria do pedrado da pereira; a de Mills foi feita para a macieira. Moderada = 1,33 × o mínimo; grave = 2 ×. Barra = horas húmidas do período; linha = mínimo para infeção leve. Conta-se ${EPOCA.ped[0]}.</p><div class="chart"><canvas id="chPed"></canvas></div>
   <div class="legend"><span><i style="background:var(--ok)"></i>Sem infeção</span><span><i style="background:var(--amber)"></i>Leve</span><span><i style="background:#ef8a24"></i>Moderada</span><span><i style="background:var(--alert)"></i>Grave</span><span><i class="tr"></i>Mínimo para infeção leve</span></div></div>
  <div class="grid c2e sec">
-  <div class="card"><h2>Estenfiliose — índice diário</h2><p class="note">Índice 0–1 por dia (duração da humectação × favorabilidade térmica, ótimo ${P.stemph.topt[0]}–${P.stemph.topt[1]} °C, pelo menos ${P.stemph.wmin} h de molhagem); linha = soma de ${P.stemph.acum} dias. Alerta ≥ ${P.stemph.alerta}. Índice simplificado com a estrutura do BSPcast (humectação e temperatura do dia), à espera dos coeficientes do artigo original. Conta-se ${EPOCA.stem[0]}.</p><div class="chart" style="height:220px"><canvas id="chSte"></canvas></div><div class="legend"><span><i style="background:#a8c824"></i>Índice diário</span><span><i style="background:var(--alert);height:3px;border-radius:2px"></i>Soma de ${P.stemph.acum} dias</span><span style="color:var(--amber)"><i class="tr"></i><span style="color:var(--mute)">Alerta (${String(P.stemph.alerta).replace('.',',')})</span></span></div></div>
+  <div class="card"><h2>Estenfiliose — índice diário</h2><p class="note">Estrutura do BSPcast: risco diário R de 0 a 1 (humectação contínua × favorabilidade térmica, ótimo ${fn(P.stemph.wopt,0)} h a ${fn(P.stemph.topt,1)} °C, mínimo ${P.stemph.wmin} h); a linha é o risco acumulado CR de ${P.stemph.acum} dias. ${M.stemLim?.local?`Atenção a partir de <b>${fn(M.stemLim.a,2)}</b> e risco elevado a partir de <b>${fn(M.stemLim.g,2)}</b>: são os percentis 75 e 90 deste pomar (${M.stemLim.n} dias), porque sem sensor de molhagem foliar a app conta como molhadas as horas com humidade ≥ 90 % e o limiar 0,4 do BSPcast seria ultrapassado quase sempre. <b>Um sensor de molhagem foliar na estação permitiria usar o limiar do modelo.</b>`:`Trata-se a partir de ${fn(P.stemph.alerta,1)}, o limiar do BSPcast.`} Um período de humectação só se corta com ${P.stemph.corte} h seguidas secas e humidade abaixo de ${P.stemph.hrSeca} %. Os coeficientes exatos da equação de Montesinos et al. (1995) ainda não estão aplicados.</p><div class="chart" style="height:220px"><canvas id="chSte"></canvas></div><div class="legend"><span><i style="background:#a8c824"></i>Índice diário</span><span><i style="background:var(--alert);height:3px;border-radius:2px"></i>Soma de ${P.stemph.acum} dias</span><span style="color:var(--amber)"><i class="tr"></i><span style="color:var(--mute)">Alerta (${String(P.stemph.alerta).replace('.',',')})</span></span></div></div>
   <div class="card"><h2>Fogo bacteriano — Maryblyt</h2><p class="note">O modelo usado pela DRAP Centro. Com flores abertas, junta três condições: potencial epifítico <b>EIP ≥ 100</b> (110 graus-hora acima de ${P.fogo.base} °C em ${P.fogo.dias} dias), <b>molhagem</b> (chuva ≥ 0,25 mm ou orvalho no dia, ou ≥ 2,5 mm na véspera) e <b>temperatura média ≥ ${fn(P.fogo.tmed,1)} °C</b>. As três = infeção (vermelho); duas = risco moderado. Barras = EIP de cada dia. Conta-se ${EPOCA.fogo[0]}.</p><div class="chart" style="height:220px"><canvas id="chFog"></canvas></div><div class="legend"><span><i style="background:var(--ok)"></i>0–1 condições</span><span><i style="background:var(--amber)"></i>2 condições</span><span><i style="background:var(--alert)"></i>3 condições (infeção)</span><span><i class="tr"></i>EIP 100: inóculo suficiente</span></div></div>
  </div>
  <div class="grid c2e sec">
@@ -180,14 +186,14 @@ function vModelos(){
  </div>
  ${fichasDoencas(est)}
  ${fontesCard()}
- <p class="note">Os modelos são ferramentas de apoio à decisão com parâmetros de referência (pedrado: Villalta et al. 2000; estenfiliose: índice simplificado tipo BSPcast; fogo bacteriano: Maryblyt, o modelo usado pela DRAP Centro; graus-dia de Cydia pomonella). Confirme sempre com as observações de campo e os Avisos Agrícolas da sua região antes de tratar.</p>`;
+ <p class="note">Os modelos são ferramentas de apoio à decisão com parâmetros de referência (pedrado: Villalta et al. 2000; estenfiliose: estrutura do BSPcast (CR de 3 dias ≥ 0,4); fogo bacteriano: Maryblyt, o modelo usado pela DRAP Centro; graus-dia de Cydia pomonella). Confirme sempre com as observações de campo e os Avisos Agrícolas da sua região antes de tratar.</p>`;
 }
 /* ---------- bases científicas (resumo de docs/BIBLIOGRAFIA.md) ---------- */
 // estado: 0 confirmado, 1 corrigido na revisão de 16-12-2026, 2 por validar
 const FONTES=[
  ['Pedrado',0,'Horas de molhagem para infeção por ascósporos (27 h a 4 °C … 9 h a 20–25 °C).','Villalta et al. (2000) Aust. J. Agric. Res. 51:97–106; Spotts & Cervantes (1991) Plant Dis. 75:1204'],
  ['Fogo bacteriano',0,'Maryblyt: EIP ≥ 100 (110 graus-hora > 18,3 °C em 4 dias), molhagem e T média ≥ 15,6 °C com flor aberta.','Steiner (1990); Lightner & Steiner (1992); MSU Enviro-weather; guia DGAV/COTHN/ANP/INIAV (2025)'],
- ['Estenfiliose',2,'Ótimo de 20–25 °C e mínimo de 6 h de molhagem: confirmado pelo INIAV (2024). O índice ainda é simplificado; falta usar as equações originais do BSPcast e o limiar de risco acumulado em 3 dias ≥ 0,4.','Montesinos et al. (1995) Phytopathology 85:586–592; Llorente &amp; Montesinos (2006); Llorente et al. (2000, 2011); Pereira (2022, ISA — GO ProtecEstenfilio); Boletim Técnico INIAV 03/2024'],
+ ['Estenfiliose',1,'Estrutura do BSPcast: risco diário R (humectação contínua e temperatura média, ótimo 24 h a 22,5 °C) e risco acumulado CR de 3 dias. Como as estações não têm sensor de molhagem foliar, os limiares são os percentis 75 e 90 do próprio pomar, e não o 0,4 do modelo. Faltam os coeficientes exatos de Montesinos et al. (1995).','Montesinos et al. (1995) Phytopathology 85:586–592; Llorente &amp; Montesinos (2006); Llorente et al. (2000, 2011); Pereira (2022, ISA — GO ProtecEstenfilio); Boletim Técnico INIAV 03/2024'],
  ['Bichado',1,'Graus-dia 10–31,1 °C desde o biofix. Fases da tabela MSU convertidas para °C: 2.º voo aos 589 GD (antes 556); retiradas as fases da 3.ª geração, que não tinham fonte.','UC IPM; WSU Decision Aid; MSU Extension (Enviro-weather)'],
  ['Psila',2,'Graus-dia desde 1 de janeiro com base 5,5 °C, sem fonte. A literatura dá 3,5–4,3 °C (campo) a 11–12 °C (laboratório). Use só para comparar anos, sempre com as observações.','Schaub, Graf & Butturini (2005) Entomol. Exp. Appl. 117:105–111; Reeves et al. (2025) J. Pest Sci.'],
  ['ET₀ e rega',1,'Penman-Monteith FAO-56 (Open-Meteo) no balanço de 7 dias; Hargreaves só quando falta. O Kc mensal da pereira ainda está por validar.','Allen et al. (1998) FAO-56; Andrade & Ventura (2024) Finisterra'],
@@ -235,18 +241,45 @@ function pedHoras(H){const dia={};let cur=null;
   const T=cur.sT/cur.W,o=dia[x.d]||(dia[x.d]={n:0,W:0});if(cur.W>=o.W){o.W=cur.W;o.T=T;o.ini=cur.ini;o.need=T>=P.ped.tmin?interp(P.pirina,T):null}
   if(T>=P.ped.tmin){const r=cur.W/interp(P.pirina,T),n=r>=2?3:r>=1.33?2:r>=1?1:0;if(n>cur.n){cur.n=n;if(n>o.n){o.n=n;o.fc=x.fc;o.Wi=cur.W;o.Ti=T;o.needI=interp(P.pirina,T)}}}}
  return dia}
+// estenfiliose (BSPcast): período de humectação contínua, que atravessa a meia-noite.
+// Só se considera interrompido por 3 h ou mais seguidas sem molhagem e com humidade baixa (Llorente & Montesinos, 2002).
+function stemHoras(H){const dia={},s=P.stemph;let cur=null,seco=0;
+ for(const x of H){const i=hIdx(x);
+  if(cur&&i-cur.ult>1){cur=null;seco=0}// falha nas leituras: recomeça
+  if(wet(x)){if(!cur)cur={W:0,sT:0,ini:x.d};cur.W++;cur.sT+=x.t;seco=0}
+  else if(cur){if((x.hr==null?100:x.hr)<s.hrSeca)seco++;else seco=0;if(seco>=s.corte){cur=null;seco=0}}
+  if(cur){cur.ult=i;const T=cur.sT/cur.W,R=stemR(cur.W,T),o=dia[x.d]||(dia[x.d]={R:0,W:0});
+   if(R>=o.R){o.R=R;o.W=cur.W;o.T=T;o.ini=cur.ini;o.fc=x.fc}}}
+ return dia}
 function diasDeHoras(H){const m=new Map();for(const x of H){let o=m.get(x.d);if(!o)m.set(x.d,o={data:x.d,h:[],fc:0,nObs:0});o.h.push(x);if(x.fc)o.fc=1;else o.nObs++}
  for(const o of m.values()){const T=o.h.map(x=>x.t);o.tmax=Math.max(...T);o.tmed=sum(T)/T.length;o.chuva=sum(o.h.map(x=>x.p||0));o.molh=o.h.filter(wet).length}
  return m}
 const molhado=o=>!!o&&(o.molh>=P.fogo.molha||o.chuva>=0.25);
+// Calibração local dos limiares da estenfiliose.
+// As estações não têm sensor de molhagem foliar, por isso a app usa humidade >= 90 % como substituto.
+// No litoral isso sobrestima as horas de folha molhada e o limiar 0,4 do BSPcast (medido com sensor)
+// seria ultrapassado em cerca de 3 dias em cada 4. Enquanto não houver sensor, usam-se os percentis 75 e 90
+// do próprio pomar (nunca abaixo dos valores do BSPcast). Com sensor, valem os limiares do modelo.
+let SL={};
+function stemLim(est){const d={a:P.stemph.alerta,g:P.stemph.grave,local:false,n:0,sensor:false};
+ if(!est)return d;const last=lastDay(est.id);if(!last)return d;const k=est.id+'|'+last;if(SL.k===k)return SL.v;
+ let v=d;
+ try{const H=horas(est,addD(last,-400),last).filter(x=>!x.fc);
+  if(H.some(x=>x.w!=null))v={...d,sensor:true};
+  else{const D=stemHoras(H),cr=[];
+   for(const dia of Object.keys(D)){const m=+dia.slice(5,7);if(m<4||m>8)continue;let a=0;for(let j=0;j<P.stemph.acum;j++)a+=D[addD(dia,-j)]?.R||0;cr.push(a)}
+   if(cr.length>=60){cr.sort((x,y)=>x-y);const q=f=>+cr[Math.min(cr.length-1,Math.floor(cr.length*f))].toFixed(2);
+    v={a:Math.max(d.a,q(.75)),g:Math.max(d.g,q(.9)),local:true,n:cr.length,sensor:false}}}
+ }catch(e){console.warn('stemLim',e)}
+ SL={k,v};return v}
 // calendário de risco: 14 dias para trás, hoje e 7 de previsão
 function riskCal(est){const t0=today(),from=addD(t0,-14),to=addD(t0,7);if(!est)return null;
- const H=horas(est,addD(from,-12),to);if(!H.length)return null;const PD=pedHoras(H),DM=diasDeHoras(H);
+ const H=horas(est,addD(from,-12),to);if(!H.length)return null;const PD=pedHoras(H),SH=stemHoras(H),DM=diasDeHoras(H);
  const ds=[];for(let d=from;d<=to;d=addD(d,1))ds.push(d);
  const get=d=>DM.get(d),okDay=o=>o&&o.h.length>=18;
- const accS=d=>{let s=0;for(let j=0;j<P.stemph.acum;j++){const o=get(addD(d,-j));if(o)s+=stemIdx(o)}return s};
+ const accS=d=>{let s=0;for(let j=0;j<P.stemph.acum;j++){const k=addD(d,-j),z=SH[k],o=get(k);s+=z?z.R:o?stemIdx(o):0}return s};
  const accF=d=>{let s=0;for(let j=0;j<P.fogo.dias;j++){const o=get(addD(d,-j));if(o)s+=dhDay(o)}return s};
- const lvS=v=>v>=P.stemph.grave?2:v>=P.stemph.alerta?1:0,L=P.fogo.lim,lvF=v=>v>=L[2]?2:v>=L[1]?1:0;
+ const SLv=stemLim(est),lvS=v=>v>=SLv.g?2:v>=SLv.a?1:0,L=P.fogo.lim,lvF=v=>v>=L[2]?2:v>=L[1]?1:0;
  // proteção dos tratamentos realizados: P.trat.prot dias ou até P.trat.lavagem mm de chuva
  const feitos=tratAll().filter(x=>x.estado==='Realizado');
  const txt=x=>[x.alvo,...x.produtos.map(q=>[q.nome,q.alvo,q.ini,q.subst].join(' '))].join(' ');
@@ -258,7 +291,7 @@ function riskCal(est){const t0=today(),from=addD(t0,-14),to=addD(t0,7);if(!est)r
    if(!o||(!okDay(o)&&d<t0))return{d,lv:9,on,fc,prot:pp,info:'Sem dados meteorológicos suficientes neste dia.'};
    if(k==='ped'){const z=PD[d];const lv=z&&z.n?(z.n>=2?2:1):0;
     return{d,lv,on,fc,prot:pp,v:z?.W||0,info:z&&z.n?`Infeção ${['','leve','moderada','grave'][z.n]}: ${z.Wi} h de humectação contínua a ${fn(z.Ti,1)} °C (a tabela da V. pirina pede ${fn(z.needI,0)} h para infeção leve)${z.ini<d?', período começado a '+fdate(z.ini).slice(0,5):''}. Um fungicida curativo ainda atua até ${fdate(addD(z.ini,P.ped.curativo)).slice(0,5)} (${P.ped.curativo} dias depois do início).`:z?`${z.W} h húmidas a ${fn(z.T,1)} °C: ${z.need?'precisa de '+fn(z.need,0)+' h para infeção':'temperatura baixa demais'}.`:'Sem humectação.'}}
-   if(k==='stem'){const v=accS(d);return{d,lv:lvS(v),on,fc,prot:pp,v,info:`Índice de ${P.stemph.acum} dias: ${fn(v,2)} (alerta a partir de ${fn(P.stemph.alerta,1)}, grave a partir de ${fn(P.stemph.grave,1)}); ${o.molh} h húmidas a ${fn(o.tmed,1)} °C de média.`}}
+   if(k==='stem'){const v=accS(d),z=SH[d];return{d,lv:lvS(v),on,fc,prot:pp,v,info:`Risco acumulado de ${P.stemph.acum} dias (CR): <b>${fn(v,2)}</b> — atenção a partir de ${fn(SLv.a,2)}${SLv.local?', o limiar deste pomar (o 0,4 do BSPcast pede sensor de molhagem foliar)':''}.${z?` Risco do dia R ${fn(z.R,2)}: ${z.W} h de humectação contínua a ${fn(z.T,1)} °C${z.ini<d?', desde '+fdate(z.ini).slice(0,5):''} (o máximo seria ${P.stemph.wopt} h a ${fn(P.stemph.topt,1)} °C).`:` ${o.molh} h húmidas a ${fn(o.tmed,1)} °C de média.`} Não há fungicidas curativos: trate antes da infeção.`}}
    const z=mbDay(get,d);return{d,lv:z.lv,on,fc,prot:pp,v:z.eip,info:mbTxt(z)+'.'}});
   return{k,nome,cells,prot:pr,epoca:em[0]}});
  return{t0,ds,rows}}
@@ -292,4 +325,4 @@ function rcBind(){const w=$('#rcw');if(!w||!RC)return;document.querySelectorAll(
 /* ---------- Alertas de tratamento (Painel, atalho Tratar e notificações no telemóvel) ---------- */
 P.fogo.vento=60;P.trat={epoca:['03-01','08-31'],prot:10,lavagem:20,janela:14};// dias de proteção de um tratamento; mm de chuva que o lavam; dias em que se vigia a lavagem
 const DOEN=[['ped','Pedrado',/pedrad|venturi/i],['stem','Estenfiliose',/estenf|stemph/i],['fogo','Fogo bacteriano',/fogo|erwin/i]];
-export {P,interp,wetPeriod,pedrado,stemIdx,dhDay,gd,et0,frutoWin,models,LV,alertsFor,col,fichasDoencas,vModelos,mbDay,mbTxt,janelaCorte,FEN,fen,EPOCA,horas,hIdx,pedHoras,diasDeHoras,molhado,riskCal,RC,RCsel,riskCalCard,rcShow,rcBind,DOEN};
+export {P,interp,wetPeriod,pedrado,stemR,stemIdx,stemHoras,stemLim,dhDay,gd,et0,frutoWin,models,LV,alertsFor,col,fichasDoencas,vModelos,mbDay,mbTxt,janelaCorte,FEN,fen,EPOCA,horas,hIdx,pedHoras,diasDeHoras,molhado,riskCal,RC,RCsel,riskCalCard,rcShow,rcBind,DOEN};

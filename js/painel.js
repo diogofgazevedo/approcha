@@ -25,8 +25,9 @@ function riscos(M){const pv=prevDays(),s=P.stemph,f=P.fogo;
  const roll=(arr,n,i)=>sum(arr.slice(Math.max(0,i-n+1),i+1));
  const allS=[...obsS,...fS],allF=[...obsF,...fF],o=obsS.length;
  const stemPrev=pv.map((d,j)=>({d:d.data,v:roll(allS,s.acum,o+j)})),fogoPrev=pv.map((d,j)=>({d:d.data,v:roll(allF,f.dias,o+j)}));
- const lvS=v=>v>=s.grave?2:v>=s.alerta?1:0,L=f.lim,lvF=v=>v>=L[2]?2:v>=L[1]?1:0;
- return{stem:{v:M.ok?M.stemAc[M.stemAc.length-1]||0:null,hist:M.ok?M.stem.slice(-14).map((x,i,a)=>({d:x.d,v:M.stemAc[M.stemAc.length-a.length+i]})):[],prev:stemPrev,lv:lvS},
+ const sl=M.stemLim||{a:s.alerta,g:s.grave};
+ const lvS=v=>v>=sl.g?2:v>=sl.a?1:0,L=f.lim,lvF=v=>v>=L[2]?2:v>=L[1]?1:0;
+ return{stem:{a:sl.a,g:sl.g,v:M.ok?M.stemAc[M.stemAc.length-1]||0:null,hist:M.ok?M.stem.slice(-14).map((x,i,a)=>({d:x.d,v:M.stemAc[M.stemAc.length-a.length+i]})):[],prev:stemPrev,lv:lvS},
   fogo:{v:M.ok?M.dh4[M.dh4.length-1]||0:null,hist:M.ok?M.dh.slice(-14).map((x,i,a)=>({d:M.d30[M.d30.length-a.length+i].data,v:M.dh4[M.dh4.length-a.length+i]})):[],prev:fogoPrev,lv:lvF}}}
 function last24(estId){const l=lastDay(estId);if(!l)return[];const out=[];for(const d of[addD(l,-1),l]){const x=S.meteo.get(estId+'_'+d);for(const h of (x?.h||[]))if(h&&h.t!=null)out.push({...h,data:d})}return out.slice(-24)}
 function perStats(estId,per){

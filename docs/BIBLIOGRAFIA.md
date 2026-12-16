@@ -57,7 +57,19 @@ O cartão «Bases científicas» na página Modelos de risco (`FONTES` em `js/mo
     - Na app: alargada a ficha da doença e criado o comentário de inverno `cInoculo` (comentarios.js).
     - Não traz as equações do BSPcast.
   - Azevedo (2024). *Estenfiliose – a estratégia de luta*. COTHN. https://www.cothn.pt/
-- **Para validar:** obter as equações de Montesinos et al. (1995) junto do INIAV ou do COTHN, e trocar o índice simplificado pelo BSPcast com CR ≥ 0,4. Hoje os limiares da app (0,6 e 1,2) estão noutra escala.
+- Llorente, I., Moragrega, C., Ruz, L., Montesinos, E. (2012). An update on control of brown spot of pear. *Trees* 26: 239–245. https://doi.org/10.1007/s00468-011-0607-1 — lido a 16-12-2026. Dá a **estrutura** do BSPcast, não os coeficientes:
+  - condições ótimas: **mais de 24 h de molhagem contínua a 22,5 °C**;
+  - a duração diária da molhagem e a temperatura média durante a molhagem dão uma severidade diária, convertida num **risco diário relativo R (0 a 1)**;
+  - **CR = soma de R dos últimos 3 dias**, calculado de 24 em 24 h, e é o CR que serve de limiar de tratamento;
+  - **CR = 0,4 ou 0,5** é o limiar usado em Espanha e Itália, em pomares de pressão moderada; dá 30–40 % menos tratamentos com a mesma eficácia, mas não chega sob pressão alta;
+  - um período de molhagem considera-se interrompido se a interrupção durar **3 h ou mais com humidade baixa** (Llorente & Montesinos, 2002);
+  - a versão revista (R diário em vez de CR) não melhorou o controlo (Llorente et al., 2011);
+  - não há fungicidas curativos: depois de os conídios germinarem, as SV-toxinas já foram libertadas;
+  - PAMcast: maturação das pseudotecas por graus-dia de base 0 °C com humidade alta; quase todas maduras aos **750 graus-dia**; a libertação liga-se à chuva ou orvalho forte. **Ainda não implementado** — falta saber a data de início da acumulação.
+- **Implementado na app a 16-12-2026:** `stemHoras` (molhagem contínua que atravessa a meia-noite, cortada por 3 h secas com HR < 80 %), `stemR` (R de 0 a 1, ótimo 24 h a 22,5 °C, mínimo 6 h) e CR de 3 dias.
+- **Limiares: calibrados ao pomar, não os do modelo.** As estações não têm sensor de molhagem foliar, por isso a app conta como molhadas as horas com HR ≥ 90 %. Nos dados reais de ILAMAS7 isso dá 11 a 14 h de molhagem por dia em média, e o CR fica acima de 0,4 em cerca de 3 dias em cada 4 (de abril a agosto): com o limiar do modelo o alerta estaria quase sempre ligado. `stemLim()` usa então os **percentis 75 e 90 dos últimos 400 dias do próprio pomar** (nunca abaixo de 0,4 e 0,8), o que marca cerca de 25 % e 10 % dos dias da época. Com um sensor de molhagem foliar (campo `w`), passam a valer os limiares do BSPcast.
+  - Nota: os limiares antigos (0,6 e 1,2) davam o mesmo problema — cerca de 124 dias em alerta em 149.
+- **Para validar:** obter as equações de Montesinos et al. (1995) junto do INIAV ou do COTHN e substituir a aproximação de R; instalar um sensor de molhagem foliar para poder usar o limiar 0,4.
 
 ## Pragas
 

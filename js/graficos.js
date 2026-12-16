@@ -45,7 +45,7 @@ function drawPainel(){tema();if(!window.Chart)return;const g=css('--line'),mu=cs
   charts.push(new Chart(el,{type:'bar',data:{labels:pts.map(x=>pd(x.d).toLocaleDateString('pt-PT',{day:'2-digit',month:'2-digit'})),datasets:[{label:lab,data:pts.map(x=>x.v),backgroundColor:pts.map(x=>{const c_=['#6aa524','#f0b20a','#e8642f'][R.lv(x.v)];return x.f?c_+'66':c_}),borderRadius:3},
    {type:'line',label:'Alerta',data:pts.map(()=>thr),borderColor:'#f0b20a',borderDash:[4,4],pointRadius:0,borderWidth:1.5}]},
    options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{display:false},tooltip:{callbacks:{title:i=>(pts[i[0].dataIndex].f?'Previsão · ':'')+i[0].label}}},scales:{x:{ticks:{color:mu,maxRotation:0,autoSkip:true,maxTicksLimit:7,font:{size:10}},grid:{display:false}},y:{ticks:{color:mu,font:{size:10},maxTicksLimit:4},grid:{color:g},beginAtZero:true}}}}))};
- sm($('#ch_stem'),RK.stem,P.stemph.alerta,'Índice');sm($('#ch_fogo'),RK.fogo,P.fogo.lim[1],'Graus-hora');
+ sm($('#ch_stem'),RK.stem,RK.stem.a??P.stemph.alerta,'Índice');sm($('#ch_fogo'),RK.fogo,P.fogo.lim[1],'Graus-hora');
  const se=S.estacoes.get(PN.est)||est,el=$('#chEst');if(!se||!el)return;
  const X={ticks:{color:mu,maxRotation:0,autoSkip:true,maxTicksLimit:12},grid:{display:false}};
  const opt=(tt)=>({responsive:true,maintainAspectRatio:false,interaction:{mode:'index',intersect:false},plugins:{legend:{labels:{color:mu}},tooltip:tt||{}},scales:{x:{...X,ticks:{...X.ticks,display:false}},y:{...eixoY(44),ticks:{color:mu,callback:v=>v+'°'},grid:{color:g}}}});
@@ -106,8 +106,8 @@ function drawModelos(){tema();
  const b=$('#chSte');if(b)charts.push(new Chart(b,{data:{labels:lab,datasets:[
    {type:'bar',label:'Índice diário',data:M.stem.map(x=>+x.i.toFixed(2)),backgroundColor:'rgba(168,200,36,.75)',hoverBackgroundColor:'#a8c824',order:2},
    {type:'line',label:`Soma de ${P.stemph.acum} dias`,data:M.stemAc.map(x=>+x.toFixed(2)),borderColor:css('--alert'),borderWidth:2,pointHoverBackgroundColor:css('--alert'),order:1},
-   lim(M.d30.map(()=>P.stemph.alerta),'Alerta',css('--amber'))]},
-  options:o({},{label:c=>c.datasetIndex===2?'Alerta: soma ≥ '+nf(c.raw,2):c.dataset.label+': '+nf(c.raw,2),afterBody:it=>{const v=M.stemAc[it[0].dataIndex];return v>=P.stemph.grave?'Risco elevado':v>=P.stemph.alerta?'Em alerta':''}})}));
+   lim(M.d30.map(()=>M.stemLim?.a??P.stemph.alerta),'Atenção',css('--amber'))]},
+  options:o({},{label:c=>c.datasetIndex===2?'Atenção: soma ≥ '+nf(c.raw,2):c.dataset.label+': '+nf(c.raw,2),afterBody:it=>{const v=M.stemAc[it[0].dataIndex];const L=M.stemLim||P.stemph;return v>=(L.g??L.grave)?'Risco elevado':v>=(L.a??L.alerta)?'Em alerta':''}})}));
  const c=$('#chFog');if(c){const fc=[css('--ok'),css('--amber'),css('--alert')],FN=['0–1 condições','2 condições (risco moderado)','3 condições (infeção)'];
   charts.push(new Chart(c,{data:{labels:lab,datasets:[{type:'bar',label:'EIP',data:M.mb.map(z=>z?Math.round(z.eip):null),backgroundColor:M.mb.map(z=>fc[z?.lv||0]),hoverBackgroundColor:M.mb.map(z=>fc[z?.lv||0])},lim(M.mb.map(()=>100),'EIP 100',mu)]},
    options:o({suggestedMax:120},{label:c=>c.datasetIndex?'Inóculo suficiente a partir de 100':'Potencial epifítico (EIP): '+nf(c.raw,0),afterBody:it=>{const z=M.mb[it[0].dataIndex];return z?[FN[z.lv||0],'Molhagem: '+(z.W?'sim':'não')+' · T média: '+nf(z.tmed)+' °C']:'Sem flores abertas'}})}))}
