@@ -264,6 +264,54 @@ function totais(){const T=new Map();
   for(const[oid,v]of best){const o=T.get(oid)||{t:0,n:0};o.t+=v;o.n++;T.set(oid,o)}}
  return T}
 // quanto fica o orçamento todo, para as quantidades que se pediram
+/* ---------- a escolha: o que comprar e a quem ----------------------------
+   Comparar preços é meio caminho; o que falta é a decisão. Para cada coisa de
+   que se precisa, a app escolhe a opção mais barata e arruma a compra por
+   fornecedor, com o texto da encomenda pronto a enviar. O que se paga são
+   embalagens inteiras (50 kg em sacos de 20 kg são 3 sacos), por isso a conta
+   da escolha é essa e não a regra de três. A escolha muda-se à mão
+   (`config.ocEsc`, por grupo): nem sempre se compra ao mais barato. */
+// quanto custa de facto a quantidade de que preciso, neste fornecedor
+function fornecer(x,ped){
+ if(x.pu==null||!ped||ped.u!==x.u||!(ped.v>0))return null;
+ const lin=ped.v*x.pu;
+ if(!(x.q>0)||x.preco==null)return {custo:lin,qtd:ped.v,n:null,lin};
+ const n=Math.max(1,Math.ceil(ped.v/x.q-1e-9));
+ return {custo:Math.round(n*x.preco*100)/100,qtd:Math.round(n*x.q*1000)/1000,n,lin};
+}
+const escKey=lb=>fold(lb).slice(0,40);
+// uma linha de decisão por necessidade: as opções (a melhor de cada fornecedor) e a escolhida
+function escolha(){
+ const pin=cfg().ocEsc||{};const out=[];
+ for(const[lb,G]of herda(agrupar(linhas('').filter(valido)))){
+  const ped=G.map(x=>x.pedido).find(Boolean);if(!ped)continue;
+  const ops=G.map(x=>({x,f:fornecer(x,ped)})).filter(o=>o.f).sort((a,b)=>a.f.custo-b.f.custo);
+  if(!ops.length)continue;
+  const vis=new Set(),porF=[];
+  for(const o of ops){const k=fold(o.x.fornecedor);if(vis.has(k))continue;vis.add(k);porF.push(o)}
+  const k=escKey(lb),sel=porF.find(o=>o.x.oid===pin[k])||porF[0];
+  out.push({lb,k,ped,ops:porF,sel,manual:sel!==porF[0],caro:porF[porF.length-1]})}
+ return out.sort((a,b)=>b.sel.f.custo-a.sel.f.custo);
+}
+// os fornecedores que cotaram tudo — às vezes compensa perder uns euros e fazer uma encomenda só
+function umSo(E){
+ if(!E.length)return [];
+ const M=new Map();
+ for(const e of E)for(const o of e.ops){const r=M.get(o.x.fornecedor)||{n:0,t:0};r.n++;r.t+=o.f.custo;M.set(o.x.fornecedor,r)}
+ return [...M].filter(([,r])=>r.n===E.length).map(([f,r])=>({f,t:r.t})).sort((a,b)=>a.t-b.t);
+}
+// a encomenda escrita, para colar no WhatsApp
+function textoEnc(forn,E){
+ const L=E.filter(e=>e.sel.x.fornecedor===forn);
+ return `Bom dia. Queria encomendar:\n`+L.map(e=>{const x=e.sel.x,f=e.sel.f;
+  return `- ${x.nome}: ${f.n?`${f.n} × ${fn(x.q,2)} ${x.u}`:`${fn(e.ped.v,0)} ${e.ped.u}`}`+
+   (x.preco!=null?` (a ${fn(x.preco,2)} €)`:'')}).join('\n')+
+  `\n\nTotal: ${fn(L.reduce((a,e)=>a+e.sel.f.custo,0),2)} €\nObrigado.`;
+}
+const copiar=async t=>{try{await navigator.clipboard.writeText(t)}
+ catch(e){const ta=document.createElement('textarea');ta.value=t;ta.style.position='fixed';ta.style.opacity='0';
+  document.body.appendChild(ta);ta.select();try{document.execCommand('copy')}catch(_){}ta.remove()}
+ toast('Encomenda copiada')};
 const mistura=L=>new Set(L.map(x=>x.iva||'')).size>1;
 // chave de agrupamento: mesma substância (ou, sem catálogo, o nome)
 const grpKey=x=>fold(x.subst||'')||'nome:'+fold(x.nome||'');
@@ -274,6 +322,9 @@ function vOrc(){
  loadCat();
  const O=all('orcamentos').sort((a,b)=>String(b.data||'').localeCompare(String(a.data||'')));
  let TT=new Map();try{TT=totais()}catch(e){console.error(e)}
+ let E=[];try{E=escolha()}catch(e){console.error(e)}
+ const EF=new Map();for(const e of E){const r=EF.get(e.sel.x.fornecedor)||[];r.push(e);EF.set(e.sel.x.fornecedor,r)}
+ const Etot=E.reduce((a,e)=>a+e.sel.f.custo,0),Ecaro=E.reduce((a,e)=>a+e.caro.f.custo,0),US=umSo(E);
  let L=linhas(F.alvo);
  if(F.so)L=L.filter(valido);
  if(F.alvo)L=L.filter(x=>x.ha||!x.ref);
@@ -291,6 +342,21 @@ function vOrc(){
  <div class="card sec"><div class="row" style="justify-content:space-between;align-items:center"><h2 style="margin:0">O que preciso comprar</h2><button type="button" class="btn sm" id="ocNec">${necs().length?'Alterar':'Dizer as quantidades'}</button></div>
   ${necs().length?`<div class="steps" style="margin-top:10px">${necs().map(n=>`<div class="step"><span><b>${esc(n.q)}</b></span><span class="tag t1">${fn(+n.v,0)} ${esc(n.u)}</span></div>`).join('')}</div>`
    :'<p class="note">Diga aqui de quanto precisa de cada coisa ("matéria orgânica, 6.000 kg") e os preços passam todos a mostrar quanto fica o fornecimento, mesmo quando o fornecedor não repetiu a quantidade na lista.</p>'}</div>
+ ${E.length?`<div class="card sec"><h2>A melhor compra</h2>
+  <p class="note" style="margin:0 0 10px">De cada coisa que precisa, a app fica com o preço mais baixo e conta as embalagens inteiras (50 kg em sacos de 20 kg são 3 sacos). Dá <b>${fn(Etot,0)} €</b> em ${EF.size} ${EF.size===1?'fornecedor':'fornecedores'}${Ecaro>Etot+1?`, menos <b>${fn(Ecaro-Etot,0)} €</b> do que comprar tudo ao mais caro`:''}.</p>
+  <div class="scroll"><table class="stack"><thead><tr><th>Preciso</th><th>A quem comprar</th><th>Quanto</th><th>Custo</th><th></th></tr></thead><tbody>
+  ${E.map(e=>`<tr><td><b>${esc(e.lb)}</b><br><span class="note" style="margin:0">${fn(e.ped.v,0)} ${esc(e.ped.u)}</span></td>
+   <td><select data-ock="${esc(e.k)}" aria-label="A quem comprar ${esc(e.lb)}">${e.ops.map((o,i)=>`<option value="${esc(o.x.oid)}"${o===e.sel?' selected':''}>${esc(o.x.fornecedor)} · ${fn(o.f.custo,0)} €${i===0?' ★':''}</option>`).join('')}</select>${e.manual?'<br><span class="note" style="margin:0">escolha sua</span>':''}</td>
+   <td>${e.sel.f.n?`${e.sel.f.n} × ${fn(e.sel.x.q,2)} ${esc(e.sel.x.u)}`:`${fn(e.ped.v,0)} ${esc(e.ped.u)}`}${e.sel.f.qtd>e.ped.v+1e-6?`<br><span class="note" style="margin:0">dá ${fn(e.sel.f.qtd,0)} ${esc(e.ped.u)}</span>`:''}</td>
+   <td><b>${fn(e.sel.f.custo,2)} €</b>${e.sel.x.pu!=null?`<br><span class="note" style="margin:0">${fn(e.sel.x.pu,e.sel.x.pu<1?3:2)} €/${esc(e.sel.x.u)}</span>`:''}</td>
+   <td>${ivaT(e.sel.x)}</td></tr>`).join('')}
+  </tbody></table></div>
+  <p class="note" style="margin:6px 0 0">★ é o mais barato. Troque o fornecedor na lista se quiser comprar a outro — a app refaz as contas e a encomenda.</p>
+  <div class="steps" style="margin-top:12px">${[...EF].map(([f,G])=>`<div class="step"><span><b>${esc(f)}</b><br><span class="note" style="margin:0">${esc(G.map(e=>e.sel.x.nome).join(', '))}</span></span>
+   <span class="albt"><b>${fn(G.reduce((a,e)=>a+e.sel.f.custo,0),0)} €</b><button type="button" class="btn sm" data-occopy="${esc(f)}">Copiar encomenda</button></span></div>`).join('')}</div>
+  ${US.length?`<p class="note" style="margin:10px 0 0">Tudo a um fornecedor só: <b>${esc(US[0].f)}</b> por ${fn(US[0].t,0)} €${US[0].t>Etot+1?` — mais ${fn(US[0].t-Etot,0)} € do que repartir, mas é uma encomenda em vez de ${EF.size}`:''}.</p>`:''}
+  ${mistura(E.map(e=>e.sel.x))?`<p class="note" style="margin:6px 0 0;color:var(--amber)">Atenção: esta conta mistura preços com IVA e sem IVA.</p>`:''}
+ </div>`:''}
  <div class="card sec"><div class="row" style="justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px"><h2 style="margin:0">Comparar</h2>
   <div class="row" style="gap:6px;align-items:center"><select id="ocAlvo" aria-label="Para que inimigo"><option value="">Todos os produtos</option>${ALVOS.map(a=>`<option value="${esc(a)}"${F.alvo===a?' selected':''}>${esc(a)}</option>`).join('')}</select>
   <label class="row" style="gap:4px;align-items:center;margin:0"><input type="checkbox" id="ocSo"${F.so?' checked':''}> <span class="note" style="margin:0">só válidos</span></label></div></div>
@@ -339,6 +405,9 @@ function afterOrc(){
  $('#ocNec').onclick=openNec;
  $('#ocAlvo').onchange=e=>{F.alvo=e.target.value;render()};
  $('#ocSo').onchange=e=>{F.so=e.target.checked;render()};
+ document.querySelectorAll('[data-ock]').forEach(se=>se.onchange=async()=>{const c=cfg();
+  await put('config',{...c,id:'geral',ocEsc:{...(c.ocEsc||{}),[se.dataset.ock]:se.value}})});
+ document.querySelectorAll('[data-occopy]').forEach(b=>b.onclick=()=>copiar(textoEnc(b.dataset.occopy,escolha())));
  document.querySelectorAll('[data-oced]').forEach(b=>b.onclick=()=>openOrc(S.orcamentos.get(b.dataset.oced)));
  document.querySelectorAll('[data-ocdel]').forEach(b=>b.onclick=()=>del('orcamentos',b.dataset.ocdel));
 }
@@ -440,4 +509,4 @@ function openOrc(rec){
   toast(its.length===1?'Orçamento guardado':'Orçamento guardado com '+its.length+' artigos')};
  $('#dlg').showModal();
 }
-export {vOrc,afterOrc,openNec,openVarios,lerWhats,lerLinhaOrc,mensagens,custoHa,custoNPK,linhas,openOrc};
+export {vOrc,afterOrc,openNec,openVarios,lerWhats,lerLinhaOrc,mensagens,custoHa,custoNPK,linhas,openOrc,escolha,fornecer,umSo,textoEnc};
