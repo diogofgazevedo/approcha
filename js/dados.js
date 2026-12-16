@@ -40,7 +40,10 @@ function summarize(d){
  }
  return d;
 }
-const wet=x=>x&&((x.w!=null&&x.w>0)||(x.p||0)>=0.2||(x.w==null&&(x.hr||0)>=90));
+// Hora com folha molhada. Com sensor de molhagem foliar (Ecowitt WN35, campo w em %), conta-se a partir de WMIN.
+// Sem sensor usa-se a humidade >= 90 % como substituto, que sobrestima as horas (ver stemLim em modelos.js).
+const WMIN=15;
+const wet=x=>x&&((x.w!=null&&x.w>=WMIN)||(x.p||0)>=0.2||(x.w==null&&(x.hr||0)>=90));
 function days(est,from,to){
  return all('meteo').filter(d=>d.est===est&&d.data>=from&&d.data<=to).sort((a,b)=>a.data<b.data?-1:1);
 }
@@ -59,4 +62,4 @@ function expandMeteo(docs){
 }
 const setMode=v=>(mode=v);
 const setDB=v=>(DB=v);
-export {S,DB,mode,canWrite,LK,loadLocal,saveLocal,all,cfg,put,del,putMany,summarize,wet,days,stationOf,lastDay,flt,expandMeteo,setMode,setDB};
+export {WMIN,S,DB,mode,canWrite,LK,loadLocal,saveLocal,all,cfg,put,del,putMany,summarize,wet,days,stationOf,lastDay,flt,expandMeteo,setMode,setDB};

@@ -124,6 +124,57 @@ def ec_day(st, d):
         h[hh] = x
     return resume(h, 'Ecowitt')
 
+FOLHA_DIAS = 12   # dias recentes em que se procura a molhagem foliar na Ecowitt
+FOLHA_MIN = 15    # % a partir da qual o sensor WN35 conta a folha como molhada
+
+def ec_leaf(st, d):
+    """Molhagem foliar (sensor Ecowitt WN35/WH35, canal 1) de um dia: {hora: % mais alta}.
+    Devolve {} se a estação não tiver o sensor, e aí o chamador deixa de pedir."""
+    q = dict(application_key=EC_APP, api_key=EC_KEY, mac=EC_MAC[st], start_date=f'{d} 00:00:00',
+             end_date=f'{d} 23:59:59', cycle_type='auto', call_back='leaf_ch1')
+    for i in range(3):
+        try:
+            with urllib.request.urlopen('https://api.ecowitt.net/api/v3/device/history?' + urllib.parse.urlencode(q), timeout=60) as r:
+                o = json.loads(r.read()); break
+        except Exception:
+            if i == 2: raise
+            time.sleep(3 * (i + 1))
+    if o.get('code') != 0: raise RuntimeError(f"Ecowitt {o.get('code')}: {o.get('msg')}")
+    g = ((o.get('data') or {}).get('leaf_ch1') or {})
+    lst = ((g.get('leaf_wetness') or next(iter(g.values()), {}) or {}).get('list') or {})
+    por_hora = {}
+    for t, v in lst.items():
+        v = num(v)
+        if v is None: continue
+        lt = dt.datetime.fromtimestamp(int(t), LX)
+        if lt.date() != d: continue
+        por_hora.setdefault(lt.hour, []).append(v)
+    return {h: round(max(v), 1) for h, v in por_hora.items()}
+
+def folha_fill(st):
+    """Junta a molhagem foliar às leituras horárias já descarregadas (que vêm da WU, sem este dado)."""
+    if not (EC_APP and EC_KEY): return 0
+    n = 0
+    for i in range(1, FOLHA_DIAS + 1):
+        d = today - dt.timedelta(days=i)
+        rec = (months.get(f'{st}_{str(d)[:7]}', {}).get('dias') or {}).get(str(d)) or have.get(f'{st}_{d}')
+        if not rec or not rec.get('h'): continue
+        if any(x and x.get('w') is not None for x in rec['h']): continue   # já tem
+        try:
+            W = ec_leaf(st, d)
+        except Exception as e:
+            errors.append(f'{st} {d} folha: {e}'); break
+        if not W: break   # sem sensor de molhagem foliar: não insistir nos outros dias
+        r = dict(rec)
+        r['h'] = [dict(x, w=W[x['h']]) if x and W.get(x['h']) is not None else x for x in r['h']]
+        hs = [x for x in r['h'] if x]
+        r['molh'] = sum(1 for x in hs if (x['w'] >= FOLHA_MIN if x.get('w') is not None
+                                          else (x['p'] >= 0.2 or (x.get('hr') or 0) >= 90)))
+        r['folha'] = 1
+        put(st, d, r); n += 1
+        time.sleep(1.0)
+    return n
+
 def resume(h, fonte):
     hs = [x for x in h if x]
     if not hs: return None
@@ -255,6 +306,12 @@ if not os.environ.get('SEM_ERA5'):
         try: era5_fill(st)
         except Exception as e: era5_info[st] = f'ERA5 indisponível ({str(e)[:60]})'
 
+# ---------- molhagem foliar (só funciona depois de instalar o sensor WN35 na estação) ----------
+folha_n = 0
+for st in STATIONS:
+    try: folha_n += folha_fill(st)
+    except Exception as e: errors.append(f'{st} folha: {str(e)[:80]}')
+
 # ---------- escrever documentos mensais e lotes ----------
 mo = os.path.join(B, 'months'); os.makedirs(mo, exist_ok=True)
 for f in glob.glob(os.path.join(mo, '*.json')): os.remove(f)
@@ -282,4 +339,4 @@ status = {st: {'last': now, 'fonte': src, 'pedidos': got, 'pedidosEcowitt': ecn,
                **({'era5': era5_info[st]} if st in era5_info else {}),
                **({'erro': stop or '; '.join(errors[:3])} if stop or errors else {})} for st in STATIONS}
 json.dump(status, open(os.path.join(B, 'status.json'), 'w'))
-print(f'era5={era5_info} ecowitt={ecn} pedidos={got} meses_alterados={len(changed)} lotes={len(batches)} dias_antigos_em_falta={rest}' + (f' AVISO={stop}' if stop else '') + (f' erros={len(errors)}' if errors else ''))
+print(f'era5={era5_info} folha={folha_n} ecowitt={ecn} pedidos={got} meses_alterados={len(changed)} lotes={len(batches)} dias_antigos_em_falta={rest}' + (f' AVISO={stop}' if stop else '') + (f' erros={len(errors)}' if errors else ''))

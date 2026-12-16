@@ -70,6 +70,12 @@ O cartão «Bases científicas» na página Modelos de risco (`FONTES` em `js/mo
 - **Limiares: calibrados ao pomar, não os do modelo.** As estações não têm sensor de molhagem foliar, por isso a app conta como molhadas as horas com HR ≥ 90 %. Nos dados reais de ILAMAS7 isso dá 11 a 14 h de molhagem por dia em média, e o CR fica acima de 0,4 em cerca de 3 dias em cada 4 (de abril a agosto): com o limiar do modelo o alerta estaria quase sempre ligado. `stemLim()` usa então os **percentis 75 e 90 dos últimos 400 dias do próprio pomar** (nunca abaixo de 0,4 e 0,8), o que marca cerca de 25 % e 10 % dos dias da época. Com um sensor de molhagem foliar (campo `w`), passam a valer os limiares do BSPcast.
   - Nota: os limiares antigos (0,6 e 1,2) davam o mesmo problema — cerca de 124 dias em alerta em 149.
 - **Para validar:** obter as equações de Montesinos et al. (1995) junto do INIAV ou do COTHN e substituir a aproximação de R; instalar um sensor de molhagem foliar para poder usar o limiar 0,4.
+- **Sensor de molhagem foliar — já preparado (16-12-2026).** Basta instalar um **Ecowitt WN35/WH35** (canal 1) no gateway que já existe:
+  - `sync/sync.py` tem `ec_leaf()` e `folha_fill()`, que a cada sincronização procuram a molhagem foliar dos últimos 12 dias na Ecowitt e a juntam às leituras horárias (que vêm da WU, sem este dado), como campo `w` em %, recalculando as horas de molhagem do dia;
+  - sem sensor, o primeiro pedido vem vazio e o processo para de imediato, sem erro (testado contra a API real a 16-12-2026);
+  - na app, `WMIN = 15 %` (dados.js) é o valor a partir do qual a folha conta como molhada;
+  - assim que houver leituras `w`, `stemLim()` passa sozinho aos limiares do BSPcast (0,4 e 0,8) em vez dos percentis locais, e o pedrado ganha a mesma precisão;
+  - colocação: dentro da copa, à altura dos frutos, virado a norte e inclinado 30–45°.
 
 ## Pragas
 
