@@ -8,10 +8,10 @@ dados, porque a conversão não é óbvia e um dia alguém vai querer conferir.
 
 | | |
 |---|---|
-| Tratamentos | 365, de 17-04-2016 a 20-07-2026 |
+| Tratamentos | 455, de 17-04-2016 a 20-07-2026 |
 | Linhas de produto | 2623 |
-| Medições de calibre | 49 (uma por parcela à importação) |
-| Adubos e adjuvantes criados | 95 |
+| Medições de calibre | 54 (uma por parcela à importação) |
+| Adubos e adjuvantes criados | 94 |
 
 Ficaram de fora, por decisão do produtor: as folhas `Vinha` (não é pereira) e, para já, as folhas
 `Fertirrega*` (só cobrem 2017–2021), `Adubação` (só 2020) e `Produção` (sem datas, só totais por parcela).
@@ -21,6 +21,12 @@ Ficaram de fora, por decisão do produtor: as folhas `Vinha` (não é pereira) e
 **Datas.** Além das datas normais, o caderno tem datas escritas à mão: `27-28/03/2018` (dois dias),
 `19/03/2019 (Terça-Feira)`, `24/04/2024 - 7/5/2024`, `20-01/01-03-2019`. Fica a primeira data e o
 intervalo vai para as notas. Sem isto perdiam-se 73 tratamentos — a campanha de 2018/19 ficava com 5.
+
+**Um tratamento por conjunto de parcelas.** No caderno, a data escreve-se uma vez e por baixo podem vir
+dois tratamentos do mesmo dia em pomares diferentes, com misturas e caldas diferentes — a 6-02-2025 o
+Casal Velho, o Tanoeiro, a Terra do Vale, o Pomar, o Américo e o Torneiro levaram óleo, cobre e TDZ, e a
+Água Tinta e os Montes Claros levaram só óleo e cobre. Cada um é um tratamento: 92 datas têm mais do que
+um. Sem isto ficavam fundidos num só, com os produtos repetidos e as voltas por parcela erradas.
 
 **Ficheiros repetidos.** Os cadernos antigos foram arrastados para os novos: 2024 está inteiro em dois
 ficheiros, 2022 em quatro. Fica a versão com mais informação; o resto é saltado (mesma data, mesmas

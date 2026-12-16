@@ -39,7 +39,21 @@ function campStart(y){y=+y;const h=all('producoes').filter(x=>year(x.data)===Str
 function campOf(d){if(!d)return null;const y=+year(d);return d>=campStart(y)?y:y-1}
 const campLbl=y=>y==null?'':`${y}/${String(y+1).slice(2)}`;
 const campNow=()=>campOf(today());
-function tratNums(){const by={},out={};for(const x of tratAll().sort((a,b)=>((a.data+(a.hora||''))+a.id<(b.data+(b.hora||''))+b.id?-1:1))){const c=campOf(x.data);by[c]=(by[c]||0)+1;out[x.id]=by[c]}return out}
+// O número do tratamento conta-se por parcela, porque o que interessa é quantas voltas levou cada
+// pomar. Quando um tratamento não apanha o pomar todo, pode ser a 3.ª volta numa parcela e a 2.ª
+// noutra: aí mostra-se o intervalo (2–3) e o detalhe fica no cartão "Voltas por parcela".
+function tratNums(pid){const by={},out={};
+ for(const x of tratAll().sort((a,b)=>((a.data+(a.hora||''))+a.id<(b.data+(b.hora||''))+b.id?-1:1))){
+  const c=campOf(x.data),ps=(x.parcelas||[]).length?x.parcelas:['—'];
+  const ns=ps.map(p=>{const k=c+'|'+p;return (by[k]=(by[k]||0)+1)});
+  if(pid){const i=ps.indexOf(pid);out[x.id]=i<0?'':String(ns[i]);continue}
+  const lo=Math.min(...ns),hi=Math.max(...ns);out[x.id]=lo===hi?String(lo):lo+'–'+hi}
+ return out}
+// quantas voltas levou cada parcela na campanha (só os realizados)
+function voltas(camp){const m=new Map();
+ for(const x of tratAll())if(campOf(x.data)===+camp&&x.estado==='Realizado')
+  for(const p of (x.parcelas||[]))m.set(p,(m.get(p)||0)+1);
+ return m}
 const tfCamp=()=>tf.camp==='all'?null:(tf.camp!=null&&tf.camp!==''?+tf.camp:campNow());
 function tratStats(camp){
  const R=tratAll().filter(x=>x.estado==='Realizado'&&campOf(x.data)===+camp).sort((a,b)=>a.data<b.data?-1:1);
@@ -68,7 +82,7 @@ function tratRows(){
  return r.sort((a,b)=>((a.data+(a.hora||''))+a.id<(b.data+(b.hora||''))+b.id?-1:1)*(tf.tdir||1));
 }
 function vTrat(){
- setCurMod(MOD.tratamentos);const ORD=prodOrd(),cN=tfCamp()??campNow(),ano=campLbl(cN),st=tratStats(cN),r=tratRows(),T=tratAll(),NUMS=tratNums();
+ setCurMod(MOD.tratamentos);const ORD=prodOrd(),cN=tfCamp()??campNow(),ano=campLbl(cN),st=tratStats(cN),r=tratRows(),T=tratAll(),NUMS=tratNums(tf.parcela||'');
  const camps=[...new Set([...T.map(x=>campOf(x.data)),campNow()])].filter(v=>v!=null).sort((a,b)=>b-a);
  const plan=T.filter(x=>x.estado==='Planeado').sort((a,b)=>a.data<b.data?-1:1);
  const pis=parcIS(),ativos=pis.filter(x=>x.fim&&x.fim>=today());
@@ -76,13 +90,22 @@ function vTrat(){
  const alertas=[...Object.values(st.prod).filter(p=>p.max&&p.n>=p.max).map(p=>[p.n>p.max?2:1,`${p.nome}: ${p.n} de ${p.max} aplicações permitidas na campanha ${ano}`+(p.n>p.max?' — limite ultrapassado':' — limite atingido')]),
   ...st.res.map(x=>[1,`${x.alvo.split(' (')[0]}: 3 tratamentos seguidos com o grupo ${x.g} — rode o modo de ação`])];
  const kp=[['Realizados na campanha '+ano,st.R.length],['Planeados',plan.length],['Custo em produtos',custo?fn(custo,0)+' €':'–'],['Parcelas em IS',ativos.length?ativos.length+' de '+pis.length:'Nenhuma']];
+ const VP=voltas(cN),vmax=Math.max(0,...VP.values());
+ const voltasCard=VP.size?`<div class="card" style="margin-bottom:16px"><h2 style="margin-bottom:4px">Voltas por parcela · ${ano}</h2>
+  <p class="note" style="margin:0 0 10px">Quantas vezes se passou em cada pomar nesta campanha. Um tratamento que não apanhe tudo conta só nas parcelas tratadas.</p>
+  <div class="scroll"><table><thead><tr><th>Parcela</th><th class="n">Voltas</th><th class="n">Área</th><th></th></tr></thead><tbody>
+  ${all('parcelas').filter(p=>VP.has(p.id)).sort((x,y)=>(VP.get(y.id)||0)-(VP.get(x.id)||0)).map(p=>`<tr>
+   <td>${esc(p.nome)}</td><td class="n"><b>${VP.get(p.id)}</b></td><td class="n">${p.area?fn(p.area,2)+' ha':''}</td>
+   <td style="min-width:90px"><span class="bar"><i style="width:${vmax?Math.round(VP.get(p.id)/vmax*100):0}%"></i></span></td></tr>`).join('')}
+  </tbody></table></div></div>`:'';
  return `<div class="top"><div><h1>Tratamentos</h1><p>Caderno de campo fitossanitário: misturas, calda, intervalos de segurança e limites de aplicação</p></div>
  </div>
  <button class="btn p bignew" data-new="tratamentos">+ Novo tratamento</button>
  ${comentCard('tratamentos','Comentário')}
+ ${voltasCard}
  <div class="row" style="margin-bottom:16px"><a class="btn sm" href="#produtos">Fitofármacos (${all('produtos').length})</a><a class="btn sm" href="#insumos">Adubos e adjuvantes (${all('insumos').length})</a><button class="btn sm" id="bCad">Caderno para imprimir</button><button class="btn sm" id="bCsv">Exportar CSV</button></div>
  <div class="card" style="margin-bottom:16px">
-  <h2 style="margin-bottom:4px">Tratamentos da campanha ${tfCamp()!=null?campLbl(tfCamp()):'(todas)'}</h2><p class="note" style="margin:0 0 10px">Numerados por campanha: o n.º 1 é o primeiro depois da colheita${tfCamp()!=null?' (campanha de '+fdate(campStart(tfCamp()))+' até à colheita de '+(tfCamp()+1)+')':''}. A data da colheita vem de Produções; sem registo conta a partir de 1 de setembro.</p>
+  <h2 style="margin-bottom:4px">Tratamentos da campanha ${tfCamp()!=null?campLbl(tfCamp()):'(todas)'}</h2><p class="note" style="margin:0 0 10px">Numerados por parcela: o n.º é a volta que esse pomar levou na campanha${tf.parcela?' em '+esc(pname(tf.parcela)):', e aparece como intervalo quando os pomares não vão a par — escolha uma parcela para ver a numeração dela'}${tfCamp()!=null?' (campanha de '+fdate(campStart(tfCamp()))+' até à colheita de '+(tfCamp()+1)+')':''}. A data da colheita vem de Produções; sem registo conta a partir de 1 de setembro.</p>
   <div class="row" style="margin-bottom:10px"><input id="fq" type="search" placeholder="Pesquisar produto, inimigo, parcela…" value="${esc(tf.q)}" style="flex:2 1 200px">
   <select id="fp" style="flex:1 1 150px"><option value="">Todas as parcelas</option>${all('parcelas').map(p=>`<option value="${esc(p.id)}" ${p.id===tf.parcela?'selected':''}>${esc(p.nome)}</option>`).join('')}</select>
   <select id="fcamp" style="flex:1 1 140px"><option value="all" ${tf.camp==='all'?'selected':''}>Todas as campanhas</option>${camps.map(a=>`<option value="${a}" ${a===tfCamp()?'selected':''}>Campanha ${campLbl(a)}</option>`).join('')}</select>
@@ -318,11 +341,11 @@ function csvTrat(){
  const q=v=>{v=v==null?'':typeof v==='number'?String(v).replace('.',','):String(v);return /[;"\n]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v};
  const H=['N.º','Campanha','Data','Hora','Estado','Parcelas','Área (ha)','Inimigo / finalidade','Estado fenológico','Justificação','Tipo','Produto','Substância ativa / composição','Finalidade do produto','Dose','Unidade','Quantidade total','IS (dias)','Fim do IS','Calda (L/ha)','Operador','Habilitação','Equipamento','Temp. (°C)','HR (%)','Vento (km/h)','Notas'];
  const L=[H.join(';')];
- const NU=tratNums();for(const x of tratRows())for(const p of (x.produtos.length?x.produtos:[{}]))L.push([NU[x.id],campLbl(campOf(x.data)),x.data,x.hora,x.estado,x.parcelas.map(pname).join(', '),aOfT(x),x.alvo,x.estadoFen,x.just,TPN[p.tp||''],p.nome,p.tp?p.comp:p.subst,p.ini,p.dose,p.un,fq_(qtyOf(p,aOfT(x)||0,+x.calda||0)),p.is,isEnd(x),x.calda,x.operador,x.habil,x.equip||x.condicoes,x.meteo?.t,x.meteo?.hr,x.meteo?.v,x.notas].map(q).join(';'));
+ const NU=tratNums(tf.parcela||'');for(const x of tratRows())for(const p of (x.produtos.length?x.produtos:[{}]))L.push([NU[x.id],campLbl(campOf(x.data)),x.data,x.hora,x.estado,x.parcelas.map(pname).join(', '),aOfT(x),x.alvo,x.estadoFen,x.just,TPN[p.tp||''],p.nome,p.tp?p.comp:p.subst,p.ini,p.dose,p.un,fq_(qtyOf(p,aOfT(x)||0,+x.calda||0)),p.is,isEnd(x),x.calda,x.operador,x.habil,x.equip||x.condicoes,x.meteo?.t,x.meteo?.hr,x.meteo?.v,x.notas].map(q).join(';'));
  return L.join('\n');
 }
 function cadernoHtml(){
- const c=cfg(),ano=tfCamp()!=null?'campanha '+campLbl(tfCamp()):'',r=tratRows().filter(x=>x.estado==='Realizado'),NU=tratNums();
+ const c=cfg(),ano=tfCamp()!=null?'campanha '+campLbl(tfCamp()):'',r=tratRows().filter(x=>x.estado==='Realizado'),NU=tratNums(tf.parcela||'');
  const e=v=>esc(v??'');
  return `<!DOCTYPE html><html lang="pt-PT"><head><meta charset="utf-8"><title>Caderno de campo — tratamentos fitossanitários</title>
  <style>body{font:12px/1.4 Arial,sans-serif;margin:18mm 12mm;color:#111}h1{font-size:18px;margin:0}p{margin:4px 0}table{border-collapse:collapse;width:100%;margin-top:10px}th,td{border:1px solid #888;padding:4px 5px;vertical-align:top;text-align:left}th{background:#eef2e4}@page{size:A4 landscape;margin:12mm}.s{color:#555}</style></head><body>
