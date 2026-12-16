@@ -40,7 +40,7 @@ jobs:
         with: { path: ~/.cache/ms-playwright, key: pw-1.49-chromium }
       - if: steps.epoca.outputs.sim
         id: pw
-        run: npm i --no-save --no-audit --no-fund playwright@1.49.1 && npx playwright install --with-deps chromium
+        run: npm i --no-save --no-audit --no-fund playwright@1.49.1 && (npx playwright install --with-deps chromium || npx playwright install chromium)
       - name: Descarregar dados do Supabase
         id: baixar
         run: python3 sync/supabase.py baixar config meteo estacoes parcelas tratamentos
