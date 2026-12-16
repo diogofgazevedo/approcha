@@ -2,8 +2,9 @@
 """Sincronização Ecowitt + Weather Underground -> base de dados da aplicação «Pomar de pera Rocha».
 
 Uso:  WU_KEY=... [EC_APP=... EC_KEY=...] python3 sync.py DUMP MAX_DIAS [DIR_LOCAL]
-  Fonte do histórico: só Weather Underground (1500 pedidos/dia); buracos sem dados preenchidos com ERA5.
-  A Ecowitt é usada apenas para o tempo atual (agora.py).
+  Fonte do histórico: hoje e os últimos EC_JAN dias vêm da Ecowitt (leituras de 30 min, instantâneas, da
+  própria estação); os dias mais antigos vêm do Weather Underground (1500 pedidos/dia) e, quando um dia
+  sai da janela da Ecowitt, é pedido à WU e retificado por ela. Buracos sem dados: ERA5.
   DUMP       ficheiro de db_list (coleção meteo, as_file) — uma linha JSON por documento {id,data,version}
              (pode não existir: base de dados vazia)
   MAX_DIAS   quantos dias em falta (antigos) descarregar nesta passagem, além dos 2 últimos dias
@@ -23,6 +24,7 @@ KEY = os.environ.get('WU_KEY')
 EC_APP, EC_KEY = os.environ.get('EC_APP'), os.environ.get('EC_KEY')
 EC_MAC = {'ILAMAS7': 'BC:FF:4D:0F:BA:92', 'ILAMAS22': '50:02:91:47:92:4F'}  # MeteoPóvoa, MeteoPóvoa II
 EC_DIAS = 360  # a Ecowitt guarda registos de 30 min durante cerca de um ano
+EC_JAN = 7     # hoje e os últimos 7 dias são da Ecowitt; a partir daí manda a WU
 LX = ZoneInfo('Europe/Lisbon')
 dump, maxd = sys.argv[1], int(sys.argv[2])
 local = sys.argv[3] if len(sys.argv) > 3 else None
@@ -41,15 +43,25 @@ if os.path.exists(dump):
 have = {f"{m['est']}_{k}": v for m in months.values() for k, v in m['dias'].items()}
 # dias em que a WU responde mas sem temperatura (ex.: ILAMAS22 só tinha pluviómetro até 2025): não voltar a pedir
 vazios = {f"{m['est']}_{k}" for m in months.values() for k in m.get('vazios', [])}
+# dias que a Ecowitt não tem (estação desligada, antes de a instalar): não voltar a pedir-lhos
+ec_vazios = {f"{m['est']}_{k}" for m in months.values() for k in m.get('ecvazios', [])}
 if local:
     for f in glob.glob(os.path.join(local, '*.json')):
         d = json.load(open(f)); k = f"{d['est']}_{d['data']}"
         if k not in have: have[k] = d; d['_novo'] = True
 
+LIM_EC = str(today - dt.timedelta(days=EC_JAN))   # dias a partir daqui (inclusive) são da Ecowitt
+
 def complete(k, d):
-    if 'Ecowitt' in str(d.get('fonte') or '') and not d.get('wu0'): return False  # o histórico vem sempre da WU
+    ds = k.rsplit('_', 1)[1]
     n = sum(1 for x in d.get('h', []) if x)
-    return n >= 22 or k.rsplit('_', 1)[1] < str(today - dt.timedelta(days=3)) and n > 0
+    if 'Ecowitt' in str(d.get('fonte') or ''):
+        # dentro da janela a Ecowitt é a fonte; depois pede-se o dia à WU, que o retifica
+        if ds >= LIM_EC: return n >= 22
+        return bool(d.get('wu0')) and n > 0
+    # dia da WU ainda dentro da janela: trocar pela Ecowitt, que é quem manda nestes dias
+    if ds >= LIM_EC and EC_APP and EC_KEY and k not in ec_vazios: return False
+    return n >= 22 or ds < str(today - dt.timedelta(days=3)) and n > 0
 
 # ---------- dias a descarregar ----------
 need = []
@@ -64,9 +76,11 @@ for st, start in STATIONS.items():
         if k not in vazios and (k not in have or not complete(k, have[k])): missing.append((d, st))
         d -= dt.timedelta(days=1)
 missing.sort(reverse=True)  # mais recentes primeiro
-ec_ok = lambda d: False  # histórico só da Weather Underground (a Ecowitt é usada apenas no tempo atual, agora.py)
-ec_miss = [(d, st) for d, st in missing if ec_ok(d)]
-wu_miss = [(d, st) for d, st in missing if not ec_ok(d)]
+# hoje e os últimos EC_JAN dias são da Ecowitt: são leituras instantâneas da estação, e é com elas
+# que se olha para o pomar nesta semana. Os dias mais antigos são da WU, que também os retifica.
+ec_ok = lambda d, st=None: bool(EC_APP and EC_KEY) and (today - d).days <= EC_JAN and f'{st}_{d}' not in ec_vazios
+ec_miss = [(d, st) for d, st in missing if ec_ok(d, st)]
+wu_miss = [(d, st) for d, st in missing if not ec_ok(d, st)]
 need += [(st, d) for d, st in ec_miss + wu_miss[:maxd]]
 
 def get(url):
@@ -187,6 +201,30 @@ def resume(h, fonte):
             'chuva': round(sum(x['p'] for x in hs), 2),
             'molh': sum(1 for x in hs if x['p'] >= 0.2 or (x.get('hr') or 0) >= 90), 'fonte': fonte}
 
+def retificar(velho, novo):
+    """A WU chegou a um dia que estava com dados da Ecowitt. Fica a série da WU, que é a de referência
+    para o histórico, mas as horas que a WU não tem aproveitam-se da Ecowitt e a molhagem foliar
+    também, que só a Ecowitt dá."""
+    h = list(novo['h']); add = 0
+    vh = velho.get('h') or []
+    for i in range(24):
+        x = vh[i] if i < len(vh) else None
+        if x and not h[i]: h[i] = x; add += 1
+    W = {x['h']: x['w'] for x in vh if x and x.get('w') is not None}
+    if W: h = [dict(x, w=W[x['h']]) if x and x.get('w') is None and x['h'] in W else x for x in h]
+    r = resume(h, 'Weather Underground' + (' + Ecowitt' if add else ''))
+    if W:
+        hs = [x for x in r['h'] if x]
+        r['molh'] = sum(1 for x in hs if (x['w'] >= FOLHA_MIN if x.get('w') is not None
+                                          else (x['p'] >= 0.2 or (x.get('hr') or 0) >= 90)))
+        r['folha'] = 1
+    # o que não bate certo entre as duas fontes fica apontado: por norma os valores têm de ser iguais
+    if velho.get('tmed') is not None and r.get('tmed') is not None:
+        dtm = abs(velho['tmed'] - r['tmed']); dch = abs((velho.get('chuva') or 0) - (r.get('chuva') or 0))
+        if dtm >= 1.0 or dch >= 2.0:
+            difs.append(f"{novo.get('_dia', '')} tmed {velho['tmed']:.1f}/{r['tmed']:.1f} °C, chuva {velho.get('chuva') or 0:.1f}/{r.get('chuva') or 0:.1f} mm".strip())
+    return r
+
 def day(st, d):
     if not KEY: raise RuntimeError('sem chave WU')
     url = f"https://api.weather.com/v2/pws/history/hourly?stationId={st}&format=json&units=e&date={d:%Y%m%d}&apiKey={KEY}"
@@ -205,7 +243,17 @@ def day(st, d):
         h[hh] = x
     return resume(h, 'Weather Underground')
 
-changed, got, stop, errors = set(), 0, None, []
+changed, got, stop, errors, difs = set(), 0, None, [], []
+
+def atual(st, d):
+    """o que a base de dados (ou esta passagem) já tem para este dia"""
+    return (months.get(f'{st}_{str(d)[:7]}', {}).get('dias') or {}).get(str(d)) or have.get(f'{st}_{d}')
+
+def ec_vazio(st, d):
+    """a Ecowitt não tem este dia: apontar no mês para não lho voltar a pedir"""
+    mid = f'{st}_{str(d)[:7]}'
+    m = months.setdefault(mid, {'id': mid, 'est': st, 'mes': str(d)[:7], 'fonte': 'Weather Underground', 'dias': {}})
+    m['ecvazios'] = sorted(set(m.get('ecvazios', [])) | {str(d)}); changed.add(mid)
 def put(st, d, rec):
     mid = f'{st}_{str(d)[:7]}'
     m = months.setdefault(mid, {'id': mid, 'est': st, 'mes': str(d)[:7], 'fonte': 'Weather Underground', 'dias': {}})
@@ -218,14 +266,16 @@ for k, d in have.items():  # dias descarregados localmente e ainda não enviados
 ecn = 0
 for st, d in need:
     rec = None
-    if ec_ok(d):
+    if ec_ok(d, st):
         try:
             rec = ec_day(st, d); ecn += 1; time.sleep(1.0)
         except Exception as e:
             errors.append(f'{st} {d} Ecowitt: {e}')
-        if rec or (today - d).days > 1:  # dias antigos sem dados na Ecowitt: não gastar pedidos WU
-            if rec: put(st, d, rec)
-            continue
+        if rec:
+            put(st, d, rec); continue
+        if (today - d).days > 1:
+            ec_vazio(st, d)                      # sem dados na Ecowitt: não lho voltar a pedir
+            if atual(st, d): continue            # e, se o dia já tem dados, não gastar pedidos da WU
     if stop: continue
     try:
         rec = day(st, d)
@@ -234,9 +284,13 @@ for st, d in need:
     except Exception as e:
         errors.append(f'{st} {d}: {e}'); continue
     got += 1
-    if rec: put(st, d, rec)
-    elif 'Ecowitt' in str((have.get(f'{st}_{d}') or {}).get('fonte') or ''):  # a WU não tem este dia: manter e não voltar a pedir
-        old = dict(have[f'{st}_{d}']); old['wu0'] = 1; put(st, d, old)
+    velho = atual(st, d)
+    if rec:
+        if velho and 'Ecowitt' in str(velho.get('fonte') or ''):
+            rec['_dia'] = f'{st} {d}'; rec = retificar(velho, rec); rec.pop('_dia', None)
+        put(st, d, rec)
+    elif velho and 'Ecowitt' in str(velho.get('fonte') or ''):  # a WU não tem este dia: manter o da Ecowitt e não voltar a pedir
+        old = dict(velho); old['wu0'] = 1; put(st, d, old)
     elif (today - d).days > 3 and f'{st}_{d}' not in have:  # resposta sem temperatura: marcar para não repetir
         mid = f'{st}_{str(d)[:7]}'
         m = months.setdefault(mid, {'id': mid, 'est': st, 'mes': str(d)[:7], 'fonte': 'Weather Underground', 'dias': {}})
@@ -337,10 +391,11 @@ json.dump(batches, open(os.path.join(B, 'batches.json'), 'w'), indent=0)
 total = {st: sum(1 for k in have if k.startswith(st + '_')) + sum(1 for s, d in need if s == st) for st in STATIONS}
 rest = max(0, len(wu_miss) - maxd)
 now = dt.datetime.now(dt.timezone.utc).isoformat(timespec='seconds')
-src = 'Weather Underground'
+src = f'Ecowitt ({EC_JAN} dias) + Weather Underground' if EC_APP and EC_KEY else 'Weather Underground'
 status = {st: {'last': now, 'fonte': src, 'pedidos': got, 'pedidosEcowitt': ecn,
                'emFalta': sum(1 for d, s in wu_miss[maxd:] if s == st),
                **({'era5': era5_info[st]} if st in era5_info else {}),
+               **({'dif': '; '.join(d for d in difs if d.startswith(st))[:200]} if any(d.startswith(st) for d in difs) else {}),
                **({'erro': stop or '; '.join(errors[:3])} if stop or errors else {})} for st in STATIONS}
 json.dump(status, open(os.path.join(B, 'status.json'), 'w'))
-print(f'era5={era5_info} folha={folha_n} ecowitt={ecn} pedidos={got} meses_alterados={len(changed)} lotes={len(batches)} dias_antigos_em_falta={rest}' + (f' AVISO={stop}' if stop else '') + (f' erros={len(errors)}' if errors else ''))
+print(f'difs={difs[:3]} era5={era5_info} folha={folha_n} ecowitt={ecn} pedidos={got} meses_alterados={len(changed)} lotes={len(batches)} dias_antigos_em_falta={rest}' + (f' AVISO={stop}' if stop else '') + (f' erros={len(errors)}' if errors else ''))
