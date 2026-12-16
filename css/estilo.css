@@ -453,3 +453,11 @@ button.chip{font-family:inherit;color:var(--ink)}button.chip.on{background:#e6ec
 .stkq{font:700 17px/1.2 Outfit,inherit;text-align:right}.stkm{color:var(--mute);font-size:13px}.stkr>div:last-child{text-align:right}
 .qfat{grid-column:1/-1;flex-direction:row!important;justify-content:center;text-decoration:none}.qfat svg{width:26px!important;height:26px!important}
 .stkm{grid-column:1/-1}.stkr>div:last-child{grid-column:1/-1;text-align:left}
+
+/* orçamentos: linhas a corrigir antes de guardar e melhor preço */
+.ocl{display:grid;grid-template-columns:minmax(0,2fr) 90px 70px 100px 80px 36px;gap:8px;align-items:end;padding:8px 0;border-bottom:1px solid var(--line)}
+.ocl .ocn{grid-column:1/-1;margin:2px 0 0;font-size:12.5px}
+@media(max-width:600px){.ocl{grid-template-columns:minmax(0,1fr) 1fr 1fr;}.ocl .f:first-child{grid-column:1/-1}.ocl .btn.x{grid-column:3;justify-self:end}}
+.row input[type=checkbox]{width:18px;min-width:18px;height:18px;min-height:0;padding:0;margin:0;accent-color:var(--pear)}
+tr.best td{background:color-mix(in srgb,var(--ok) 12%,transparent)}
+tr.best td:first-child{box-shadow:inset 3px 0 0 var(--ok)}

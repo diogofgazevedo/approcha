@@ -285,4 +285,4 @@ function openContagem(rec){
 }
 const ultDia=r=>r?.data||null;
 
-export {vStock,afterStock,stockTudo,stockBaixo,lerTexto,lerLinha,lerFicheiro,abrirColar,openEntrada};
+export {vStock,afterStock,stockTudo,stockBaixo,lerTexto,lerLinha,lerFicheiro,abrirColar,openEntrada,candidatos,procura,baseU,keyNome,nomeDe,ocr};

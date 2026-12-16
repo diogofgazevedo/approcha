@@ -69,5 +69,5 @@ const MODS=[
 ];
 const MOD=Object.fromEntries(MODS.map(m=>[m.id,m]));
 const novo=m=>(['trabalho','tratamento','produto','equipamento'].includes(m.sing)?'Novo ':'Nova ')+m.sing;
-const COLS=[...MODS.map(m=>m.id),'meteo','config'];
+const COLS=[...MODS.map(m=>m.id),'meteo','config','orcamentos'];
 export {$,esc,pad,ds,today,pd,addD,fdate,num,fn,uid,sum,year,INS_CAT,insAdj,ADU_FIN,ADJ_FIN,ALVOS,BBCH,EQT,TRAB,MODS,MOD,novo,COLS};
