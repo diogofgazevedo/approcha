@@ -1,9 +1,9 @@
 import {comentCard} from './comentarios.js';
-import {$,addD,ds,esc,fdate,fn,pad,pd,sum,today,year} from './util.js';
+import {$,ALVOS,addD,ds,esc,fdate,fn,pad,pd,sum,today,year} from './util.js';
 import {S,all,cfg,days,lastDay,stationOf,wet} from './dados.js';
 import {tratAll} from './tratamentos.js';
 import {PV} from './meteo.js';
-import {prevDays} from './painel.js';
+import {confCard,prevDays} from './painel.js';
 import {emptyBox} from './main.js';
 /* ================= modelos ================= */
 // Os parâmetros estão aqui reunidos para serem ajustados/validados com os Avisos Agrícolas (DGAV/DRAP) e técnicos.
@@ -162,7 +162,7 @@ function vModelos(){
  if(!M.ok)return head+emptyBox('Sem dados meteorológicos','Os modelos usam as leituras horárias da estação (temperatura, humidade, chuva e humectação foliar).','<a class="btn p" href="#meteo">Ir para Meteorologia</a>');
  const al=alertsFor(M),c=cfg();
  const bf=P.bichado.fases;const maxB=bf[bf.length-1][0];
- return head+comentCard('modelos','Comentário')+riskCalCard()+`
+ return head+comentCard('modelos','Comentário')+riskCalCard()+confCard()+`
  <div class="grid k4">${al.map(a=>`<div class="card"><div class="row" style="justify-content:space-between"><h3>${a.t}</h3><span class="tag t${a.n===9?9:Math.min(a.n,2)}">${a.n===9?'Inativo':a.n>=2?'Risco alto':a.n===1?'Atenção':'Baixo'}</span></div><p class="note" style="font-size:14px">${esc(a.s)}</p></div>`).join('')}</div>
  <div class="card sec"><h2>Pedrado — períodos de infeção (V. pirina, Villalta et al. 2000)</h2><p class="note">Períodos húmidos contínuos, contados hora a hora e mesmo que atravessem a meia-noite (o período só acaba ao fim de ${P.ped.seco} h secas seguidas), comparados com as horas de molhagem que a <i>Venturia pirina</i> precisa à temperatura média do período (Villalta et al., 2000: 27 h a 4 °C, 15 h a 8 °C, 11 h a 12 °C, 10 h a 15 °C, 9 h entre 20 e 25 °C; abaixo de 4 °C não conta). Esta tabela é própria do pedrado da pereira; a de Mills foi feita para a macieira. Moderada = 1,33 × o mínimo; grave = 2 ×. Barra = horas húmidas do período; linha = mínimo para infeção leve. Conta-se ${EPOCA.ped[0]}.</p><div class="chart"><canvas id="chPed"></canvas></div>
   <div class="legend"><span><i style="background:var(--ok)"></i>Sem infeção</span><span><i style="background:var(--amber)"></i>Leve</span><span><i style="background:#ef8a24"></i>Moderada</span><span><i style="background:var(--alert)"></i>Grave</span><span><i class="tr"></i>Mínimo para infeção leve</span></div></div>
@@ -451,7 +451,71 @@ function rcBind(){const w=$('#rcw');if(!w||!RC)return;document.querySelectorAll(
  // começa no dia de hoje com maior risco
  const i=RC.ds.indexOf(RC.t0);let best=0;RC.rows.forEach((r,ri)=>{const c=r.cells[i];if(c&&c.on&&c.lv<9&&c.lv>(RC.rows[best].cells[i].on?RC.rows[best].cells[i].lv%9:-1))best=ri});
  rcShow(...(RCsel&&RC.rows[RCsel[0]]?.cells[RCsel[1]]?RCsel:[best,i]))}
+/* ---------- Lembretes de observação: ir ver no pomar o que o modelo assinalou ---------- */
+// Incubação, do dia da infeção ao dia em que os sintomas se veem:
+// pedrado 8-15 dias conforme a temperatura (Villalta et al., 2000), estenfiliose 5-7 dias
+// (Llorente & Montesinos, 2002) e, no fogo bacteriano, a data que o próprio Maryblyt calcula
+// (57 graus-dia acima de 12,7 °C desde a infeção). As janelas levam folga para os dias frios.
+const INCUB={ped:[8,18],stem:[5,14],fogo:[4,21]};
+const LEMBF=7;// dias de folga: passados estes o lembrete desaparece sozinho
+// data prevista dos sintomas do fogo bacteriano (graus-dia desde a infeção)
+function dataSint(get,d0){let a=0;
+ for(let d=addD(d0,1),i=0;i<45;d=addD(d,1),i++){const o=get(d);if(!o)return null;
+  a+=Math.max(0,o.tmed-P.fogo.ddBase);if(a>=P.fogo.ddSint)return d}
+ return null}
+// Dias de infeção agrupados em episódios: uma chuvada dá vários dias seguidos e basta um lembrete.
+function episodios(est,dias){
+ if(!est)return{};
+ const H=horas(est,addD(dias[0],-12),dias[dias.length-1]).filter(x=>!x.fc);
+ if(!H.length)return{};
+ const PD=pedHoras(H),SH=stemHoras(H),DM=diasDeHoras(H),get=d=>DM.get(d);
+ const SLv=stemLim(est),FC=fogoCtx(est,dias,get);
+ const acc=d=>{let s=0;for(let j=0;j<P.stemph.acum;j++){const k=addD(d,-j),z=SH[k],o=get(k);s+=z?z.R:o?stemIdx(o):0}return s};
+ const out={};
+ for(const [k] of DOEN){const em=EPOCA[k],eps=[];
+  for(const d of dias){if(!em[1](d))continue;const o=get(d);if(!o||o.h.length<18)continue;
+   let lv=0;
+   if(k==='ped'){const z=PD[d];lv=z&&z.n?(z.n>=2?2:1):0}
+   else if(k==='stem'){const v=acc(d);lv=v>=SLv.g?2:v>=SLv.a?1:0}
+   else lv=mbDay(get,d,FC).lv===2?2:0;
+   if(lv<1)continue;
+   // junta dias seguidos (ou quase), mas um episódio não passa de 5 dias: senão uma série
+   // de chuvadas encadeava-se toda e a janela dos sintomas ficava enorme
+   const u=eps[eps.length-1];
+   if(u&&Date.parse(d)-Date.parse(u.fim)<=2*864e5&&Date.parse(d)-Date.parse(u.ini)<=5*864e5){u.fim=d;u.lv=Math.max(u.lv,lv)}
+   else eps.push({ini:d,fim:d,lv})}
+  for(const e of eps)e.sint=k==='fogo'?dataSint(get,e.ini):null;
+  out[k]=eps}
+ return out}
+// O que está à espera de confirmação no pomar, hoje.
+function lembretes(est){
+ if(!est)return[];
+ const t0=today(),ini=addD(t0,-(Math.max(...Object.values(INCUB).map(x=>x[1]))+LEMBF));
+ const dias=[];for(let d=ini;d<=t0;d=addD(d,1))dias.push(d);
+ let eps={};try{eps=episodios(est,dias)}catch(e){console.warn('lembretes',e);return[]}
+ const visto=new Set(cfg().lembVisto||[]),obs=all('registos').filter(r=>r.data&&r.alvo),out=[];
+ for(const [k,nome,re] of DOEN){const [i0,i1]=INCUB[k];
+  for(const e of eps[k]||[]){
+   const de=(k==='fogo'&&e.sint)||addD(e.ini,i0),ate=k==='fogo'&&e.sint?addD(e.sint,10):addD(e.fim,i1);
+   if(t0<de||t0>addD(ate,LEMBF))continue;
+   const key=k+':'+e.ini;if(visto.has(key))continue;
+   if(obs.some(r=>re.test(r.alvo)&&r.data>=addD(de,-2)))continue;// já foi ver
+   out.push({k,key,nome,alvo:ALVOS.find(a=>re.test(a))||nome,ini:e.ini,fim:e.fim,lv:e.lv,de,ate,sint:e.sint})}}
+ return out.sort((a,b)=>b.lv-a.lv||(a.de<b.de?-1:1)).slice(0,6)}
+// Acerto dos modelos: das infeções assinaladas com a janela já fechada, em quantas se viram sintomas.
+function confObs(est,y){
+ if(!est)return[];
+ const t0=today(),ini=y+'-01-01',fim=(y<t0.slice(0,4)?y+'-12-31':t0);
+ const dias=[];for(let d=ini;d<=fim;d=addD(d,1))dias.push(d);
+ let eps={};try{eps=episodios(est,dias)}catch(e){console.warn('confObs',e);return[]}
+ const obs=all('registos').filter(r=>r.data&&r.alvo);
+ return DOEN.map(([k,nome,re])=>{const [i0,i1]=INCUB[k];let sim=0,limpo=0,por=0,n=0;
+  for(const e of eps[k]||[]){const de=(k==='fogo'&&e.sint)||addD(e.ini,i0),ate=k==='fogo'&&e.sint?addD(e.sint,10):addD(e.fim,i1);
+   if(t0<=ate)continue;// janela ainda aberta: ainda não conta
+   n++;const dentro=obs.filter(r=>re.test(r.alvo)&&r.data>=addD(de,-2)&&r.data<=addD(ate,LEMBF));
+   if(!dentro.length)por++;else if(dentro.some(r=>(+r.nivel||0)>0||r.limiar==='Sim'))sim++;else limpo++}
+  return{k,nome,n,sim,limpo,por}})}
 /* ---------- Alertas de tratamento (Painel, atalho Tratar e notificações no telemóvel) ---------- */
-P.fogo.vento=60;P.trat={epoca:['03-01','08-31'],prot:10,lavagem:20,janela:14};// dias de proteção de um tratamento; mm de chuva que o lavam; dias em que se vigia a lavagem
+P.trat={epoca:['03-01','08-31'],prot:10,lavagem:20,janela:14};// dias de proteção de um tratamento; mm de chuva que o lavam; dias em que se vigia a lavagem
 const DOEN=[['ped','Pedrado',/pedrad|venturi/i],['stem','Estenfiliose',/estenf|stemph/i],['fogo','Fogo bacteriano',/fogo|erwin/i]];
-export {P,F4C,florAno,florCard,fenObs,faseFogo,FASET,fogoCtx,f4cDia,f4cTxt,interp,wetPeriod,pedrado,stemR,stemIdx,stemHoras,stemLim,dhDay,gd,et0,frutoWin,models,LV,alertsFor,col,fichasDoencas,vModelos,mbDay,mbTxt,janelaCorte,FEN,fen,EPOCA,horas,hIdx,pedHoras,diasDeHoras,molhado,riskCal,RC,RCsel,riskCalCard,rcShow,rcBind,DOEN};
+export {P,F4C,INCUB,lembretes,confObs,episodios,dataSint,florAno,florCard,fenObs,faseFogo,FASET,fogoCtx,f4cDia,f4cTxt,interp,wetPeriod,pedrado,stemR,stemIdx,stemHoras,stemLim,dhDay,gd,et0,frutoWin,models,LV,alertsFor,col,fichasDoencas,vModelos,mbDay,mbTxt,janelaCorte,FEN,fen,EPOCA,horas,hIdx,pedHoras,diasDeHoras,molhado,riskCal,RC,RCsel,riskCalCard,rcShow,rcBind,DOEN};

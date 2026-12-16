@@ -146,6 +146,9 @@ function csvOf(m){
 /* ---------- eventos ---------- */
 function after(r){
  if(r==='painel'){drawPainel();document.querySelectorAll('[data-pper]').forEach(b=>b.onclick=()=>{PN.per=b.dataset.pper;render()});document.querySelectorAll('[data-pest]').forEach(b=>b.onclick=()=>{PN.est=b.dataset.pest;render()});document.querySelectorAll('[data-agest]').forEach(b=>b.onclick=()=>{AG.est=b.dataset.agest;render()});heroBind();
+  document.querySelectorAll('[data-lbalvo]').forEach(b=>b.onclick=()=>openForm('registos',{data:today(),alvo:b.dataset.lbalvo,notas:b.dataset.lbnota||'',...(b.dataset.lbniv!=null?{nivel:+b.dataset.lbniv}:{})}));
+  document.querySelectorAll('[data-lbx]').forEach(b=>b.onclick=async()=>{const c=cfg();
+   await put('config',{...c,id:'geral',lembVisto:[...new Set([...(c.lembVisto||[]),b.dataset.lbx])].slice(-80)});toast('Lembrete dispensado')});
   rcBind();document.querySelectorAll('[data-alr]').forEach(b=>b.onclick=()=>{const id=b.dataset.alr,x=id&&all('tratamentos').find(t=>t.id===id);openTrat(x||{},!!(x&&b.dataset.cp))})}
  if(r==='painel'||r==='previsao')pdayBind();
  if(r==='meteo'){drawMeteo();drawChuva(render);

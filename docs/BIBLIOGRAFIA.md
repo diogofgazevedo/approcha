@@ -265,9 +265,37 @@ regras de temperatura, humidade e chuva.
 ### Calibre — por validar
 - A taxa de 0,053/dia (média de 12 pomares do Oeste) precisa da referência exata. Ganha precisão com as medições do próprio pomar.
 
+## Confirmação no pomar (lembretes de observação)
+
+O modelo diz onde houve condições de infeção; só a observação diz se a infeção aconteceu.
+A app passa a pedir essa confirmação no dia em que os sintomas deviam ver-se, e guarda a
+resposta — incluindo o "não vi nada", que é o que permite perceber se os limiares estão
+a dar alarmes a mais.
+
+| Doença | Janela usada (dias após a infeção) | Base |
+|---|---|---|
+| Pedrado | 8 a 18 | Incubação da *Venturia* depende muito da temperatura (na *V. inaequalis*, cerca de 9–17 dias aos 10 °C e 8–10 dias aos 20 °C). Usa-se um intervalo largo e o limite de cima leva folga. **A afinar com as observações deste pomar.** |
+| Estenfiliose | 5 a 14 | As lesões da *S. vesicarium* aparecem poucos dias depois da infeção, mais depressa do que no pedrado (literatura do BSPcast, Llorente & Montesinos). **A afinar.** |
+| Fogo bacteriano | data calculada | O próprio Maryblyt prevê os sintomas com 103 graus-dia acima de 55 °F (57 GD acima de 12,7 °C) desde a infeção — é a data que a app usa (`dataSint`), com 10 dias de margem. |
+
+Notas de implementação (`episodios`, `lembretes`, `confObs` em `js/modelos.js`):
+- Dias de infeção seguidos juntam-se num episódio (intervalo ≤ 2 dias, máximo 5 dias), para
+  não haver um lembrete por cada dia de chuvada.
+- O lembrete desaparece quando há uma observação dessa doença dentro da janela, quando é
+  dispensado (fica em `config.lembVisto`) ou passados 7 dias de folga.
+- `confObs` conta, por doença e por ano, as infeções com janela já fechada e o que se
+  observou: com sintomas, sem sintomas, ou por ver. É esse quadro (página Modelos) que
+  há de justificar mexer nos limiares — como já se fez com o `stemLim` e o Fire4CAST.
+
+As janelas de incubação do pedrado e da estenfiliose são, para já, intervalos práticos e
+largos: valem como lembrete, não como previsão. Devem ser estreitadas (ou corrigidas) com
+dois ou três anos de observações registadas, e a referência exata para a *V. pirina* e para
+a *S. vesicarium* fica por confirmar.
+
 ## O que falta e ideias úteis com base científica
 1. BSPcast com as equações originais (Montesinos et al., 1995) e o limiar CR ≥ 0,4.
 2. Modelo da psila de Schaub et al. (2005), com a distribuição dos estados das 1.ª e 2.ª gerações.
 3. Bichado sem biofix, desde 1 de janeiro (Jones et al., 2008), para quem não tem armadilha.
 4. Calibrar o Hargreaves com a Penman-Monteith dos dias com os dois valores, para os anos antigos do histórico.
 5. Comparar os alertas da app com as circulares da Estação de Avisos (DRAP LVT/Centro) de cada campanha.
+6. Referência exata da incubação do pedrado na *V. pirina* e da estenfiliose, para estreitar as janelas dos lembretes de observação.

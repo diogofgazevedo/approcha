@@ -1,7 +1,7 @@
 import {comentCard} from './comentarios.js';
 import {$,MOD,addD,esc,fdate,fn,pad,pd,sum,today,year} from './util.js';
 import {S,all,cfg,days,lastDay,stationOf,wet} from './dados.js';
-import {LV,P,alertsFor,col,dhDay,et0,models,riskCalCard,stemIdx} from './modelos.js';
+import {INCUB,LV,P,alertsFor,col,confObs,dhDay,et0,lembretes,models,riskCalCard,stemIdx} from './modelos.js';
 import {alertCard} from './alertas.js';
 import {MPP,ORTO,aReal,geoOf,mCol,mParcs,mapBounds,o2px,polys} from './parcelas.js';
 import {PV,WTXT,fcTxt,frioData,necOf,prevAlerts,prevAnalysis,prevStrip,updTxt} from './meteo.js';
@@ -65,6 +65,7 @@ function vPainel(){
   ...stockBaixo().slice(0,3).map(r=>[`<b>${esc(r.nome)}</b> · stock ${r.estado===2?'acabou':'baixo'} (${fn(Math.max(0,r.q),1)} ${r.u})`,r.estado===2?'comprar':'pouco','stock',r.estado===2?'t2':'t1'])];
  return `${heroCard()}
  ${alertCard()}
+ ${lembCard()}
  ${comentCard('painel')}
  ${prevCard()}
  <div class="row" style="justify-content:space-between;align-items:center;margin:22px 0 10px"><h2 class="sec-h" style="margin:0">Riscos</h2><a class="btn sm" href="#modelos">Ver modelos e calendário</a></div>
@@ -74,6 +75,35 @@ function vPainel(){
   <div class="row" style="margin-top:12px;gap:6px">${['tratamentos','trabalhos','registos','regas'].map(k=>`<button class="btn sm" data-new="${k}">+ ${MOD[k].sing}</button>`).join('')}<a class="btn sm" href="#stock">Ver stock</a></div></div>`;
 }
 
+/* ---------- Lembretes de observação ---------- */
+// Depois de uma infeção, o modelo só se confirma indo ver. Aqui fica o que está à espera de confirmação.
+function lembCard(){
+ const est=stationOf();let L=[];try{L=lembretes(est)}catch(e){console.error(e)}
+ if(!L.length)return '';
+ const dn=d=>d===today()?'hoje':d===addD(today(),-1)?'ontem':fdate(d).slice(0,5);
+ return `<div class="card alc"><div class="row" style="justify-content:space-between;align-items:center"><h2 style="margin:0">Ir ver no pomar <span class="alnum">${L.length}</span></h2><a class="btn sm" href="#registos">Observações</a></div>
+ <div class="all">${L.map(a=>{
+  const nota=`Confirmar a infeção de ${a.nome.toLowerCase()} de ${fdate(a.ini)}${a.fim!==a.ini?' a '+fdate(a.fim):''}.`;
+  const quando=a.k==='fogo'&&a.sint?`sintomas esperados desde ${dn(a.sint)}`:`sintomas esperados de ${dn(a.de)} a ${dn(a.ate)}`;
+  return `<div class="alr n${a.lv===2?1:0}"><span class="ali t${a.lv===2?1:0}"><svg viewBox="0 0 24 24"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7-10-7-10-7z M12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6z"/></svg></span>
+  <div class="alt"><b>${a.nome}: ver se apareceram sintomas</b><span>Infeção ${a.lv===2?'forte':'leve'} a ${fdate(a.ini)}${a.fim!==a.ini?' (até '+fdate(a.fim)+')':''} · ${quando}. Diga o que viu — mesmo que esteja limpo, que é isso que acerta o modelo.</span></div>
+  <div class="albt">
+   <button class="btn sm p" data-lbalvo="${esc(a.alvo)}" data-lbnota="${esc(nota)}">Registar</button>
+   <button class="btn sm" data-lbalvo="${esc(a.alvo)}" data-lbniv="0" data-lbnota="${esc(nota+' Sem sintomas.')}">Está limpo</button>
+   <button class="btn sm" data-lbx="${esc(a.key)}" aria-label="Dispensar este lembrete" title="Dispensar">×</button></div></div>`}).join('')}</div>
+ <p class="note" style="margin:8px 0 0">O lembrete aparece quando os sintomas deviam ver-se (pedrado ${INCUB.ped[0]}–${INCUB.ped[1]} dias depois da infeção, estenfiliose ${INCUB.stem[0]}–${INCUB.stem[1]}, fogo bacteriano na data que o Maryblyt calcula) e desaparece sozinho ao fim de ${7} dias de folga. Também chega ao telemóvel.</p></div>`}
+// Acerto dos modelos com o que se viu no pomar (página Modelos)
+function confCard(){
+ const est=stationOf(),y=String(new Date().getFullYear());let R=[];try{R=confObs(est,y)}catch(e){console.error(e)}
+ const tot=R.reduce((a,x)=>a+x.n,0);
+ if(!tot)return `<div class="card"><h2>Acerto dos modelos</h2><p class="note">Ainda não há infeções de ${y} com a janela de sintomas fechada. À medida que forem aparecendo, a app pede-lhe para ir ver e conta aqui quantas se confirmaram.</p></div>`;
+ return `<div class="card"><h2>Acerto dos modelos em ${y}</h2>
+ <p class="note">De cada infeção assinalada, o que se viu depois no pomar. É isto que diz se os limiares estão certos para a Póvoa — e o "estava limpo" conta tanto como o "vi".</p>
+ <div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(200px,1fr));margin-top:10px">
+ ${R.filter(x=>x.n).map(x=>`<div class="card tile kpi"><span class="l">${x.nome}</span>
+  <div class="v">${x.sim} <small style="font-size:16px;color:var(--mute)">de ${x.n}</small></div>
+  <span class="s" style="display:block">${x.sim+x.limpo?`com sintomas${x.limpo?` · ${x.limpo} sem nada`:''}`:'ainda sem resposta'}${x.por?` · ${x.por} por ver`:''}</span></div>`).join('')}</div>
+ <p class="note" style="margin:10px 0 0">Conta só as infeções cuja janela de sintomas já fechou. "Por ver" são as que ficaram sem resposta — essas não dizem nada ao modelo.</p></div>`}
 /* ---------- novo design: faixa do painel, mostradores, previsão por dia, animações ---------- */
 function heroBg(){
  const W2=ORTO.w/2,H2=ORTO.h/2;let[x0,y0,x1,y1]=mapBounds().map(v=>v/2);
@@ -250,4 +280,4 @@ function vPrev(){
  ${acertoCard((stationOf()||{}).id)}
  <p class="note">Fonte: ${esc(p.fonte)} · atualizada ${esc(updTxt(p))}. Pode passar a usar a Meteoblue com uma chave de API.</p>`;
 }
-export {acertoPrev,acertoCard,nowOf,PN,prevDays,riscos,last24,perStats,vPainel,heroBg,heroCard,frioBox,heroBind,gauge,PVD,pdayDet,pdayBind,countUp,animR,animIn,AG,CARD,cardOf,agoraOf,agoraCard,prevCard,vPrev};
+export {acertoPrev,acertoCard,lembCard,confCard,nowOf,PN,prevDays,riscos,last24,perStats,vPainel,heroBg,heroCard,frioBox,heroBind,gauge,PVD,pdayDet,pdayBind,countUp,animR,animIn,AG,CARD,cardOf,agoraOf,agoraCard,prevCard,vPrev};

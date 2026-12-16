@@ -1,12 +1,18 @@
 import {addD,esc,fdate,fn,pad,pd,sum,today} from './util.js';
 import {all,days,stationOf} from './dados.js';
-import {DOEN,P,fen,janelaCorte,models,riskCal} from './modelos.js';
+import {DOEN,P,fen,janelaCorte,lembretes,models,riskCal} from './modelos.js';
 import {tratAll} from './tratamentos.js';
 import {PV,prevAnalysis} from './meteo.js';
 import {pname} from './main.js';
 // alertas só na época ativa do pomar: da pré-floração (início de março) ao fim de agosto
 const alertOn=(d=today())=>d.slice(5)>=P.trat.epoca[0]&&d.slice(5)<=P.trat.epoca[1];
-function treatAlerts(){if(!alertOn())return [];
+// Lembretes de observação: entram na lista para chegarem ao telemóvel; no Painel quem os mostra
+// é o cartão "Ir ver no pomar" (lembCard), por isso o alertCard deixa-os de fora.
+function obsAlerts(){const est=stationOf();let L=[];try{L=lembretes(est)}catch(e){console.warn('obsAlerts',e)}
+ return L.map(a=>({id:`obs:${a.key}`,n:a.lv===2?1:0,tipo:'obs',t:`${a.nome}: ir ver no pomar`,
+  s:`Houve infeção a ${fdate(a.ini)}${a.fim!==a.ini?' (até '+fdate(a.fim)+')':''} e os sintomas já se deviam ver${a.k==='fogo'&&a.sint?' (desde '+fdate(a.sint)+', pelo Maryblyt)':' (de '+fdate(a.de)+' a '+fdate(a.ate)+')'}. Vá ver e registe o que encontrou — mesmo que esteja limpo.`,
+  dia:a.de,key:a.key}))}
+function treatAlerts(){const ob=obsAlerts();if(!alertOn())return ob;
  const out=[],t0=today(),est=stationOf(),M=est?models(est):{ok:false},p=PV(),A=p?prevAnalysis(p):[];
  const dnm=d=>d===t0?'hoje':d===addD(t0,1)?'amanhã':pd(d).toLocaleDateString('pt-PT',{weekday:'long',day:'numeric',month:'numeric'});
  const T=tratAll(),feitos=T.filter(x=>x.estado==='Realizado'&&x.data<=t0).sort((a,b)=>a.data<b.data?1:-1);
@@ -37,12 +43,12 @@ function treatAlerts(){if(!alertOn())return [];
  // 5) janela para cortes, quando houve fogo bacteriano observado nos últimos 6 meses
  if(all('registos').some(r=>/fogo|erwin/i.test(r.alvo||'')&&r.data>=addD(t0,-180))){const jc=janelaCorte(est);
   if(jc)out.push({id:`corte:${jc}`,n:0,tipo:'corte',t:'Janela para cortes do fogo bacteriano',s:`${dnm(jc).replace(/^./,x=>x.toUpperCase())}: 3 dias sem chuva e sem chuva prevista nos 2 seguintes. Corte 50 cm abaixo dos sintomas, desinfete as ferramentas e queime o material.`,dia:jc})}
- return out.sort((a,b)=>b.n-a.n||(a.dia<b.dia?-1:1))}
-function alertCard(){const L=treatAlerts();
+ return [...out,...ob].sort((a,b)=>b.n-a.n||(a.dia<b.dia?-1:1))}
+function alertCard(){const L=treatAlerts().filter(a=>a.tipo!=='obs');
  const ic={risco:'M12 3l9 16H3z M12 10v4 M12 17h.01',lavagem:'M12 3s6 7 6 11a6 6 0 0 1-12 0c0-4 6-11 6-11z',plano:'M4 6h16v14H4z M4 10h16 M8 3v5 M16 3v5',corte:'M6 6a3 3 0 1 0 0 .1 M6 18a3 3 0 1 0 0 .1 M8.5 7.5L20 18 M8.5 16.5L20 6'};
  if(!L.length)return `<div class="card alc ok"><div class="row" style="gap:12px;align-items:center"><span class="ali t0"><svg viewBox="0 0 24 24"><path d="M5 13l4 4L19 7"/></svg></span><div><h2 style="margin:0">${alertOn()?'Sem alertas de tratamento':'Alertas em pausa até março'}</h2><p class="note" style="margin:2px 0 0">${!alertOn()?'Os alertas estão desligados fora da época: voltam a 1 de março (pré-floração) e acompanham o pomar até ao fim de agosto.':'Nenhuma doença em risco sem proteção, nenhum tratamento lavado e nada planeado para hoje ou amanhã.'}</p></div></div></div>`;
  return `<div class="card alc"><div class="row" style="justify-content:space-between;align-items:center"><h2 style="margin:0">Alertas de tratamento <span class="alnum">${L.length}</span></h2><a class="btn sm" href="#tratamentos">Tratamentos</a></div>
  <div class="all">${L.map(a=>`<div class="alr n${a.n}"><span class="ali t${a.n}"><svg viewBox="0 0 24 24"><path d="${ic[a.tipo]}"/></svg></span><div class="alt"><b>${a.t}</b><span>${a.s}</span></div>
   ${a.tipo==='corte'?'<a class="btn sm" href="#modelos">Ver</a>':`<button class="btn sm${a.tipo==='plano'?'':' p'}" data-alr="${a.trat?esc(a.trat):''}" data-cp="${a.tipo==='lavagem'?1:''}">${a.tipo==='plano'?'Abrir':a.tipo==='lavagem'?'Repetir':'Registar'}</button>`}</div>`).join('')}</div>
  <p class="note" style="margin:8px 0 0">Também recebe estes alertas no telemóvel quando surgem (das 7h às 22h). Um tratamento protege ${P.trat.prot} dias, ou até ${P.trat.lavagem} mm de chuva.</p></div>`}
-export {alertOn,treatAlerts,alertCard};
+export {alertOn,treatAlerts,obsAlerts,alertCard};

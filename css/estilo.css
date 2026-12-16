@@ -269,11 +269,12 @@ nav .tabs a.on,nav .tabs button.on{background:rgba(201,214,64,.72)!important;bor
 .alr{display:grid;grid-template-columns:40px minmax(0,1fr) auto;gap:12px;align-items:center;padding:10px 12px;border-radius:14px;border:1px solid var(--line);background:var(--bg);animation:fadeUp .4s both}
 .alr.n2{border-color:color-mix(in srgb,var(--alert) 40%,var(--line));background:color-mix(in srgb,var(--alert) 7%,var(--card))}
 .alr.n1{border-color:color-mix(in srgb,var(--amber) 45%,var(--line));background:color-mix(in srgb,var(--amber) 8%,var(--card))}
+.albt{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
 .alt{display:flex;flex-direction:column;gap:2px;min-width:0}.alt span{font-size:14px;color:var(--mute)}
 .ali{width:40px;height:40px;border-radius:12px;display:grid;place-items:center}.ali svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 .ali.t2{background:color-mix(in srgb,var(--alert) 16%,transparent);color:var(--alert)}.ali.t1{background:color-mix(in srgb,var(--amber) 20%,transparent);color:var(--amber)}.ali.t0{background:color-mix(in srgb,var(--ok) 16%,transparent);color:var(--ok)}
 .alc.ok{padding-block:14px}
-@media(max-width:560px){.alr{grid-template-columns:36px minmax(0,1fr)}.alr .btn{grid-column:2;justify-self:start}}
+@media(max-width:560px){.alr{grid-template-columns:36px minmax(0,1fr)}.alr .btn,.alr .albt{grid-column:2;justify-self:start}}
 nav .tabs a{position:relative}.nbadge{margin-left:auto;min-width:20px;height:20px;padding:0 6px;border-radius:99px;background:var(--alert);color:#fff;font:700 12px/20px Inter,sans-serif;text-align:center}.tbadge{position:absolute;top:5px;right:calc(50% - 22px);min-width:18px;height:18px;padding:0 5px;border-radius:99px;background:var(--alert);color:#fff;font:700 11px/18px Inter,sans-serif}
 .rcal{margin-bottom:16px}
 .rcw{overflow-x:auto;margin:14px -4px 0;padding:0 4px 4px;scrollbar-width:thin}
