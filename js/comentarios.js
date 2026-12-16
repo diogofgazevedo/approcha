@@ -86,12 +86,18 @@ function cAlertas(){let L=[];try{L=treatAlerts()}catch(_){}
 
 const feitosOk=x=>!/Ainda não há/.test(x.t);
 /* ---------- conjuntos por ecrã ---------- */
+// estenfiliose: reduzir o inóculo no inverno (Boletim Técnico INIAV 03/2024; GO ProtecEstenfilio)
+function cInoculo(t0){const y=t0.slice(0,4),m=+t0.slice(5,7),col=fen('col',y);
+ const L=[];if(t0>=col&&m<=12)L.push('retirar ou triturar as folhas e os frutos caídos (e a lenha de poda)');
+ if(m===12||m<=2)L.push('aplicar no solo um produto homologado à base de <i>Trichoderma</i> ou <i>Bacillus</i>: reduz os ascósporos e resulta melhor agora, no início da maturação das pseudotecas (dezembro a fevereiro)');
+ if(!L.length)return null;
+ return {ic:'🍂',n:0,t:`<b>Estenfiliose:</b> o fungo passa o inverno nos restos do pomar e liberta ascósporos de fevereiro a junho. Agora é altura de ${L.join('; e de ')}.${t0>=col&&m<=12?' Estrumes, se forem precisos, só até ao fim de dezembro.':''}`}}
 function comentarios(onde){
  const t0=today(),est=S.estacoes.get(S.config.get('geral')?.estacao)||stationOf();const out=[];
  const add=x=>{if(Array.isArray(x))out.push(...x.filter(Boolean));else if(x)out.push(x)};
  const seguro=f=>{try{return f()}catch(e){console.warn('comentário',e);return null}};
- if(onde==='painel'){add(seguro(()=>cFase(t0)));add(seguro(cAlertas));if(est){add(seguro(()=>cTempoRecente(est,t0)));add(seguro(()=>cPrevisao(t0,false)));if(+t0.slice(5,7)>=10||+t0.slice(5,7)<=4)add(seguro(()=>cFrio(est)));add(seguro(()=>cAnoHid(est,t0)))}add(seguro(()=>{const L=cTratamentos(est,t0)||[];return L.filter((x,i)=>x.ic==='📅'?x.n>=1:feitosOk(x))}))}
- if(onde==='modelos'){add(seguro(()=>cFase(t0)));if(est){add(seguro(()=>cRiscos(est)));add(seguro(()=>cTempoRecente(est,t0)));add(seguro(()=>cPrevisao(t0,false)))}}
+ if(onde==='painel'){add(seguro(()=>cFase(t0)));add(seguro(cAlertas));if(est){add(seguro(()=>cTempoRecente(est,t0)));add(seguro(()=>cPrevisao(t0,false)));if(+t0.slice(5,7)>=10||+t0.slice(5,7)<=4)add(seguro(()=>cFrio(est)));add(seguro(()=>cInoculo(t0)));add(seguro(()=>cAnoHid(est,t0)))}add(seguro(()=>{const L=cTratamentos(est,t0)||[];return L.filter((x,i)=>x.ic==='📅'?x.n>=1:feitosOk(x))}))}
+ if(onde==='modelos'){add(seguro(()=>cFase(t0)));add(seguro(()=>cInoculo(t0)));if(est){add(seguro(()=>cRiscos(est)));add(seguro(()=>cTempoRecente(est,t0)));add(seguro(()=>cPrevisao(t0,false)))}}
  if(onde==='tratamentos'){add(seguro(cAlertas));add(seguro(()=>cTratamentos(est,t0)));add(seguro(()=>cPrevisao(t0,true)));if(est)add(seguro(()=>cRiscos(est)))}
  return out;
 }

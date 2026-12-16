@@ -41,7 +41,16 @@ O cartão «Bases científicas» na página Modelos de risco (`FONTES` em `js/mo
 - Oeste:
   - GO ProtecEstenfilio (Pereira, 2022, ISA): https://repositorio.ulisboa.pt/handle/10400.5/29554
   - Santos (2019, ISA): https://repositorio.ulisboa.pt/handle/10400.5/18392
-  - Boletim técnico INIAV 2024/03 «Estenfiliose»: o BSPcast permite menos aplicações sem perder eficácia, exceto em pomares com histórico de incidência alta.
+  - Diogo, E., Leão, M., Sánchez, C., Sousa, R. (2024). *Estenfiliose da pereira*. Boletim Técnico INIAV n.º 03/2024 (outubro). https://iniav.pt/images/Noticias/2024-BT-03-Estenfiliose.pdf
+    - Confirma os parâmetros da app: ótimo de 20–25 °C e **mínimo de 6 h de molhagem** (`P.stemph`). A Rocha é medianamente sensível.
+    - Ciclo: ascósporos de fevereiro a junho (infeções primárias); conídios de abril a setembro, sobretudo em julho–setembro, a principal fonte de inóculo.
+    - Perdas médias de 15 % da produção nacional, que no pomar podem passar dos 90 % (Azevedo, 2024).
+    - Não há fungicidas curativos: tratar preventivamente, quando o BSPcast indicar, e alternar modos de ação. O BSPcast reduz tratamentos sem perder eficácia, exceto em pomares com histórico de incidência alta.
+    - Medidas culturais: drenagem, poda em verde, adubação equilibrada, pH 6–7 e MO 2–3 %, estrumes só até ao fim de dezembro, corte da erva a 5–10 cm logo após os tratamentos, enrelvamento com leguminosas.
+    - Luta biológica: *Trichoderma* ou *Bacillus* no solo, de dezembro a fevereiro.
+    - Na app: alargada a ficha da doença e criado o comentário de inverno `cInoculo` (comentarios.js).
+    - Não traz as equações do BSPcast.
+  - Azevedo (2024). *Estenfiliose – a estratégia de luta*. COTHN. https://www.cothn.pt/
 - **Para validar:** obter as equações de Montesinos et al. (1995) junto do INIAV ou do COTHN, e trocar o índice simplificado pelo BSPcast com CR ≥ 0,4. Hoje os limiares da app (0,6 e 1,2) estão noutra escala.
 
 ## Pragas
