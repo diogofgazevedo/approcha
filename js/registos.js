@@ -1,5 +1,5 @@
-import {$,BBCH,MOD,addD,esc,fdate,fenNorm,fn,novo,num,pd,sum,today,year} from './util.js';
-import {S,all,flt,put} from './dados.js';
+import {$,BBCH,MOD,addD,det,esc,fdate,fenNorm,fn,novo,num,pd,sum,today,year} from './util.js';
+import {S,all,cfg,days,flt,put,stationOf} from './dados.js';
 import {P,col,fen} from './modelos.js';
 import {openFert,openTrat} from './tratamentos.js';
 import {openFrase} from './frase.js';
@@ -73,8 +73,75 @@ function vMod(m){
   :`<div class="empty"><h3>${all(m.id).length?'Nenhum resultado com estes filtros':'Ainda não há registos'}</h3><p>${all(m.id).length?'Altere a pesquisa ou os filtros.':'Clique em «+ '+novo(m)+'» para começar.'}</p></div>`}
  </div>
  ${m.id==='calibres'?calibreCard():''}
- ${m.id==='producoes'&&all('producoes').length?`<div class="card sec"><h2>Produtividade por parcela e ano (t/ha)</h2><div class="chart"><canvas id="chProd"></canvas></div></div>`:''}
+ ${m.id==='producoes'&&all('producoes').length?prodCards()+`<div class="card sec"><h2>Produtividade por parcela e ano (t/ha)</h2><div class="chart"><canvas id="chProd"></canvas></div></div>`:''}
  ${m.id==='adubacoes'&&all('adubacoes').length?`<div class="card sec"><h2>Unidades fertilizantes por parcela (${flt.ano||'todos os anos'})</h2><div class="chart"><canvas id="chAdu"></canvas></div></div>`:''}`;
+}
+
+/* ---------- Produções: o que cada ano deu, e o que havia à volta ---------- */
+// Área em produção de um ano: só as parcelas que deram fruta. Dividir sempre pela área toda
+// enganava os primeiros anos, em que metade do pomar ainda era de plantação nova.
+// Um registo pode ser uma entrega de fruta (uma guia, com palotes e recibo) ou o total de um ano
+// vindo do mapa de produção — os totais antigos chegaram assim, sem o detalhe das entregas.
+const ehTotal=x=>!!x.tot||/^Produção total/.test(x.notas||'');
+function prodAnos(){
+ const A=new Map();
+ for(const x of all('producoes')){const a=year(x.data);if(!a)continue;
+  let o=A.get(a);if(!o)A.set(a,o={ano:a,kg:0,n:0,ent:0,tot:0,parc:new Map()});
+  o.kg+=+x.kg||0;o.n++;if(ehTotal(x))o.tot++;else o.ent++;
+  o.parc.set(x.parcela,(o.parc.get(x.parcela)||0)+(+x.kg||0))}
+ const out=[...A.values()].sort((a,b)=>a.ano<b.ano?-1:1);
+ for(const o of out){
+  o.area=sum([...o.parc.keys()].map(id=>aReal(S.parcelas.get(id))||0));
+  o.tha=o.area?o.kg/1000/o.area:null}
+ for(let i=1;i<out.length;i++){const a=out[i-1].kg;if(a)out[i].var=(out[i].kg-a)/a}
+ return out}
+// O que acompanhou o ano: as voltas de tratamento, a chuva do ciclo (set–ago) e as horas abaixo
+// de 7,2 °C no repouso anterior. Não explica nada sozinho — é o que havia à volta, para comparar.
+function prodCtx(anos){
+ const est=stationOf()?.id;
+ const T=all('tratamentos').filter(x=>x.estado!=='Planeado');
+ const[fd,fm]=(cfg().frioIni||'15-10').split('-').map(Number);
+ return anos.map(o=>{
+  const y=+o.ano;
+  const volt=new Set(T.filter(x=>x.data&&+x.data.slice(0,4)===y&&+x.data.slice(5,7)<=8).map(x=>x.data)).size;
+  let chuva=null,frio=null;
+  if(est){
+   const D=days(est,(y-1)+'-09-01',y+'-08-31');
+   if(D.length>300)chuva=sum(D.map(d=>+d.chuva||0));
+   const F=days(est,(y-1)+'-'+pd(fm||10)+'-'+pd(fd||15),y+'-02-28');
+   if(F.length>100){let h=0,n=0;for(const d of F)for(const x of (d.h||[])){if(!x||x.t==null)continue;n++;if(x.t<7.2)h++}
+    if(n>1500)frio=h}
+  }
+  return {...o,volt,chuva,frio}})}
+function prodCards(){
+ const A=prodAnos();if(A.length<2)return '';
+ const C=prodCtx(A),ult=C[C.length-1];
+ const PL=all('parcelas').filter(p=>A.some(o=>o.parc.get(p.id)));
+ const anosT=A.map(o=>o.ano);
+ const tab=`<div class="scroll"><table class="stack"><thead><tr><th>Ano</th><th class="n">Produção</th><th class="n">Área em produção</th><th class="n">t/ha</th><th class="n">Variação</th><th class="n">Registos</th></tr></thead><tbody>
+  ${A.slice().reverse().map(o=>`<tr><td data-l="Ano"><b>${o.ano}</b></td><td class="n" data-l="Produção">${fn(o.kg/1000,1)} t</td>
+   <td class="n" data-l="Área">${o.area?fn(o.area,2)+' ha':'–'}</td><td class="n" data-l="t/ha">${o.tha!=null?fn(o.tha,1):'–'}</td>
+   <td class="n" data-l="Variação">${o.var!=null?`<span class="tag ${o.var>=0?'t0':'t2'}">${o.var>0?'+':''}${fn(o.var*100,Math.abs(o.var)<0.1?1:0)} %</span>`:''}</td>
+   <td class="n" data-l="Registos">${o.ent?o.ent+(o.ent>1?' entregas':' entrega')+(o.tot?' + total do ano':''):'total do ano'}</td></tr>`).join('')}
+  </tbody></table></div>`;
+ const mat=`<div class="scroll"><table><thead><tr><th>Parcela</th><th class="n">ha</th>${anosT.map(a=>`<th class="n">${a}</th>`).join('')}</tr></thead><tbody>
+  ${PL.map(p=>{const ar=aReal(p);return `<tr><td>${esc(p.nome)}</td><td class="n">${ar?fn(ar,2):''}</td>
+   ${A.map(o=>{const kg=o.parc.get(p.id);return `<td class="n">${kg?fn(kg/1000,1):'<span class="note">–</span>'}</td>`}).join('')}</tr>`}).join('')}
+  <tr><td><b>Total</b></td><td class="n"><b>${fn(sum(PL.map(aReal)),2)}</b></td>${A.map(o=>`<td class="n"><b>${fn(o.kg/1000,1)}</b></td>`).join('')}</tr>
+  </tbody></table></div><p class="note">Toneladas por parcela. O Montes Claros está dentro do Barroncão, como no resto da app.</p>`;
+ const temCtx=C.some(o=>o.chuva!=null||o.frio!=null);
+ const ctx=`<div class="scroll"><table class="stack"><thead><tr><th>Ano</th><th class="n">t/ha</th><th class="n">Voltas de tratamento</th><th class="n">Chuva do ciclo</th><th class="n">Horas &lt; 7,2 °C</th></tr></thead><tbody>
+  ${C.slice().reverse().map(o=>`<tr><td data-l="Ano"><b>${o.ano}</b></td><td class="n" data-l="t/ha">${o.tha!=null?fn(o.tha,1):'–'}</td>
+   <td class="n" data-l="Voltas">${o.volt||'–'}</td><td class="n" data-l="Chuva">${o.chuva!=null?fn(o.chuva,0)+' mm':'<span class="note">sem dados</span>'}</td>
+   <td class="n" data-l="Frio">${o.frio!=null?fn(o.frio,0)+' h':'<span class="note">sem dados</span>'}</td></tr>`).join('')}
+  </tbody></table></div><p class="note">As voltas são os dias com tratamento até agosto. A chuva é de 1 de setembro do ano anterior a 31 de agosto. As horas de frio contam-se da data de início do frio (Definições) a 28 de fevereiro, e só aparecem nos anos com estação a funcionar. Isto não explica a colheita sozinho — põe lado a lado o que havia à volta.</p>`;
+ return `<div class="card sec"><h2 style="margin-bottom:4px">Produção por ano</h2>
+  <p class="note" style="margin:0 0 10px">${A.length} anos de colheita, de ${A[0].ano} a ${ult.ano}. ${ult.tha!=null?'Em '+ult.ano+' foram <b>'+fn(ult.kg/1000,1)+' t</b> ('+fn(ult.tha,1)+' t/ha)'+(ult.var==null?'':Math.abs(ult.var)<0.005?', praticamente o mesmo que em '+A[A.length-2].ano:', '+(ult.var>=0?'mais':'menos')+' '+fn(Math.abs(ult.var)*100,Math.abs(ult.var)<0.1?1:0)+' % do que em '+A[A.length-2].ano)+'.':''}</p>
+  <div class="chart"><canvas id="chAno"></canvas></div>
+  ${det('prodAno','Os números por ano',tab)}
+  ${det('prodPar','Produção de cada parcela, ano a ano',mat)}
+  ${temCtx?det('prodCtx','O que havia à volta de cada ano',ctx):''}
+ </div>`;
 }
 
 /* ---------- Calibre dos frutos: peso pelo diâmetro e previsão à colheita ---------- */
@@ -193,4 +260,4 @@ function openQuick(NIC){
  $('#dlg').showModal();
 }
 const setCurMod=v=>(curMod=v);
-export {eqList,curMod,cellVal,cellHtml,rowsOf,summaryOf,vMod,CAL,pesoD,diamP,calStats,calPrev,calibreCard,field,AMOST,openForm,openQuick,setCurMod};
+export {eqList,curMod,cellVal,cellHtml,rowsOf,summaryOf,vMod,prodAnos,CAL,pesoD,diamP,calStats,calPrev,calibreCard,field,AMOST,openForm,openQuick,setCurMod};

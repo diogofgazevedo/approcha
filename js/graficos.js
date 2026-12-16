@@ -3,6 +3,7 @@ import {S,all,days,flt,lastDay,stationOf} from './dados.js';
 import {P,F4C,interp,models} from './modelos.js';
 import {aReal} from './parcelas.js';
 import {CH,chuvaDados,chuvaAbrir,CHILL,CP,PV,chillSeason,compData,diaDados,frEst,frMod,frioData,metDays,metEst,necOf,seasonStart} from './meteo.js';
+import {prodAnos} from './registos.js';
 import {PN,last24,riscos} from './painel.js';
 import {charts,css} from './main.js';
 
@@ -186,6 +187,14 @@ function drawMod(m){tema();
  if(!window.Chart)return;const g=css('--line'),mu=css('--mute');
  const o={responsive:true,maintainAspectRatio:false,plugins:{legend:{labels:{color:mu,boxWidth:12}}},scales:{x:{ticks:{color:mu},grid:{display:false}},y:{ticks:{color:mu},grid:{color:g},beginAtZero:true}}};
  const pal=[css('--leaf'),'#a8c824','#2b88b8','#e8642f','#8a6bbf','#f0b20a','#2fa39a'];
+ if(m.id==='producoes'&&$('#chAno')){
+  const A=prodAnos();
+  charts.push(new Chart($('#chAno'),{data:{labels:A.map(o=>o.ano),datasets:[
+   {type:'bar',label:'Produção (t)',data:A.map(o=>+(o.kg/1000).toFixed(1)),backgroundColor:pal[0],yAxisID:'y',order:2},
+   {type:'line',label:'t/ha',data:A.map(o=>o.tha!=null?+o.tha.toFixed(1):null),borderColor:pal[3],borderWidth:2,pointRadius:3,tension:.25,yAxisID:'y1',order:1}]},
+   options:{...o,scales:{...o.scales,y:{...o.scales?.y,position:'left',title:{display:true,text:'t'}},
+    y1:{position:'right',grid:{drawOnChartArea:false},title:{display:true,text:'t/ha'}}}}}));
+ }
  if(m.id==='producoes'&&$('#chProd')){
   const ps=all('parcelas'),anos=[...new Set(all('producoes').map(x=>year(x.data)))].sort();
   charts.push(new Chart($('#chProd'),{type:'bar',data:{labels:anos,datasets:ps.map((p,i)=>({label:p.nome,backgroundColor:pal[i%7],data:anos.map(a=>aReal(p)?sum(all('producoes').filter(x=>x.parcela===p.id&&year(x.data)===a).map(x=>x.kg))/1000/aReal(p):0)}))},options:o}));

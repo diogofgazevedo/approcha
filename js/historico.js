@@ -174,7 +174,7 @@ async function importar(P,comCal){
  let np=0;
  if(P.prod.length){
   const PR=P.prod.map(x=>({id:uid(),data:x.data,parcela:x.pid,kg:x.kg,
-   ...(x.palotes?{palotes:x.palotes}:{}),...(x.rec?{rec:x.rec}:{}),
+   ...(x.palotes?{palotes:x.palotes}:{}),...(x.rec?{rec:x.rec}:{}),...(x.tipo==='ano'?{tot:1}:{}),
    notas:x.tipo==='ano'?'Produção total de '+x.ano+' · mapa de produção':'Entrega de fruta'+(x.rec?' · recibo '+x.rec:''),
    hist:1,_upd:Date.now()}));
   np=await gravar('producoes',PR,(i,n)=>toast('A importar produções… '+i+' de '+n));
