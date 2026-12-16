@@ -1,11 +1,11 @@
 import {$,addD,esc,fdate,fn,num,pad,pd,sum,today} from './util.js';
-import {S,all,cfg,days,lastDay,put,putMany,stationOf,summarize} from './dados.js';
+import {S,all,cfg,days,lastDay,put,putMany,stationOf,summarize,wet} from './dados.js';
 import {et0,gd,horas,pedHoras} from './modelos.js';
 import {field} from './registos.js';
 import {PVD} from './painel.js';
 import {emptyBox,render,route,toast} from './main.js';
 /* ---------- Meteorologia ---------- */
-let metEst=null,metDays=30;
+let metEst=null,metDays=30,metDia=null;
 function vMeteo(){
  const ests=all('estacoes');
  if(!ests.length)return `<div class="top"><div><h1>Meteorologia</h1><p>Leituras das estações meteorológicas</p></div></div>`+emptyBox('Ainda não há estações','Registe a primeira estação meteorológica para importar leituras.','<button class="btn p" data-new="estacoes">+ Nova estação</button>');
@@ -23,10 +23,11 @@ function vMeteo(){
   <div class="card kpi"><div class="l">ET₀ acumulada</div><div class="v">${fn(sum(ds_.map(d=>et0(d,est.lat)||0)),0)} mm</div><div class="s">Hargreaves, lat. ${fn(est.lat??39.3,1)}°</div></div>
  </div>
  ${vChuva(est,last)}
+ ${vDia(est,last)}
  <div class="card sec"><h2>Temperatura</h2><p class="note" style="margin:0 0 6px">Faixa entre a mínima e a máxima de cada dia; a chuva está no cartão Precipitação.</p><div class="chart"><canvas id="chT"></canvas></div></div>
  <div class="card sec"><h2>Humidade relativa e humectação</h2><p class="note" style="margin:0 0 6px">Humidade relativa média do dia</p><div class="chart" style="height:170px"><canvas id="chH"></canvas></div><p class="note" style="margin:10px 0 6px">Horas de folha molhada por dia</p><div class="chart" style="height:130px"><canvas id="chM"></canvas></div></div>
  <div class="card sec"><h2>Registo diário</h2><div class="scroll"><table><thead><tr><th>Data</th><th class="n">T mín</th><th class="n">T méd</th><th class="n">T máx</th><th class="n">HR %</th><th class="n">Chuva mm</th><th class="n">Humect. h</th><th class="n">ET₀ mm</th><th class="n">Horas</th><th>Fonte</th><th></th></tr></thead>
- <tbody>${[...ds_].reverse().slice(0,366).map(d=>`<tr><td>${fdate(d.data)}</td><td class="n">${fn(d.tmin)}</td><td class="n">${fn(d.tmed)}</td><td class="n">${fn(d.tmax)}</td><td class="n">${fn(d.hr,0)}</td><td class="n">${fn(d.chuva)}</td><td class="n">${fn(d.molh,0)}</td><td class="n">${fn(et0(d,est.lat))}</td><td class="n">${hoursCell(d)}</td><td>${esc(d.fonte||'CSV / manual')}</td><td>${d._m?'':`<button class="btn sm x" data-delmet="${esc(d.id)}" aria-label="Apagar dia">Apagar</button>`}</td></tr>`).join('')}</tbody></table></div>
+ <tbody>${[...ds_].reverse().slice(0,366).map(d=>`<tr><td>${(d.h||[]).some(Boolean)?`<a href="#meteo" data-metdia="${esc(d.data)}" title="Ver o dia hora a hora">${fdate(d.data)}</a>`:fdate(d.data)}</td><td class="n">${fn(d.tmin)}</td><td class="n">${fn(d.tmed)}</td><td class="n">${fn(d.tmax)}</td><td class="n">${fn(d.hr,0)}</td><td class="n">${fn(d.chuva)}</td><td class="n">${fn(d.molh,0)}</td><td class="n">${fn(et0(d,est.lat))}</td><td class="n">${hoursCell(d)}</td><td>${esc(d.fonte||'CSV / manual')}</td><td>${d._m?'':`<button class="btn sm x" data-delmet="${esc(d.id)}" aria-label="Apagar dia">Apagar</button>`}</td></tr>`).join('')}</tbody></table></div>
  ${ds_.length>366?'<p class="note">A tabela mostra os últimos 366 dias; os gráficos mostram o período escolhido.</p>':''}${ds_.some(d=>d.demo)?'<p class="note">Inclui dados de exemplo gerados automaticamente — apague-os em Definições.</p>':''}</div>`
  :emptyBox('Sem leituras para esta estação','Importe o ficheiro CSV exportado da estação (dados horários) ou introduza leituras diárias.',`<div class="row" style="justify-content:center"><button class="btn p" id="bImp2">Importar CSV</button>${est.wu||est.ecowitt||est.wcloud?'':'<button class="btn" id="bDemo">Gerar 60 dias de exemplo</button>'}</div>`)}`;
 }
@@ -331,6 +332,43 @@ function vComp(){
  <p class="note">Os anos vão aparecendo à medida que o histórico das estações é descarregado. A média usa apenas meses com pelo menos 80 % dos dias registados e anos com pelo menos 330 dias.</p>`;
 }
 
+/* ---------- O dia, hora a hora ---------- */
+// O tempo instantâneo da estação, hora a hora. Nos últimos 7 dias as leituras são da Ecowitt
+// (registos de 30 min agregados por hora); nos dias mais antigos são do Weather Underground.
+function diaDados(estId,last){
+ const dia=metDia&&metDia<=last&&days(estId,metDia,metDia).length?metDia:last;   // mudar de estação volta ao último dia
+ const d=days(estId,dia,dia)[0]||null;
+ const H=[...Array(24)].map((_,i)=>(d?.h||[]).find(x=>x&&x.h===i)||null);
+ const sem=[...Array(7)].map((_,i)=>addD(last,-6+i));
+ const comDados=new Set(days(estId,sem[0],last).map(x=>x.data));
+ return {dia,d,H,sem,comDados,tem:k=>H.some(x=>x&&x[k]!=null),
+  prev:days(estId,addD(dia,-1),addD(dia,-1)).length>0,next:dia<last};
+}
+function vDia(est,last){
+ if(!last)return '';
+ const D=diaDados(est.id,last),hs=D.H.filter(Boolean);
+ const sem=`<div class="seg" role="tablist" aria-label="Últimos 7 dias">${D.sem.map(k=>{const on=k===D.dia;
+  return `<button class="${on?'on':''}" data-metdia="${esc(k)}" role="tab" aria-selected="${on}" ${D.comDados.has(k)?'':'disabled'}>${esc(pd(k).toLocaleDateString('pt-PT',{weekday:'short'}).replace('.',''))} ${+k.slice(8)}</button>`}).join('')}</div>`;
+ const nav=`<div class="row" style="gap:6px;align-items:center"><button class="btn sm" data-dianav="-1" ${D.prev?'':'disabled'} aria-label="Dia anterior">‹</button><b style="min-width:12ch;text-align:center">${esc(fdate(D.dia))}</b><button class="btn sm" data-dianav="1" ${D.next?'':'disabled'} aria-label="Dia seguinte">›</button></div>`;
+ const head=`<div class="card sec" id="cardDia"><div class="row" style="justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap"><h2 style="margin:0">O dia, hora a hora</h2><div class="scroll">${sem}</div></div>
+  <div class="row" style="justify-content:space-between;align-items:center;margin:12px 0 4px;flex-wrap:wrap;gap:8px">${nav}<span class="note" style="margin:0">${hs.length?esc(D.d.fonte||'CSV / manual')+' · '+hs.length+(hs.length===1?' hora':' horas'):'sem dados horários'}</span></div>`;
+ if(!hs.length)return head+`<p class="note">Este dia só tem o resumo diário, sem leituras hora a hora.${D.sem.includes(D.dia)?'':' Os últimos 7 dias estão sempre hora a hora.'}</p></div>`;
+ const t=hs.map(x=>x.t).filter(v=>v!=null),vv=hs.map(x=>x.v).filter(v=>v!=null),gg=hs.map(x=>x.g).filter(v=>v!=null);
+ const chuva=sum(hs.map(x=>x.p||0)),molh=hs.filter(wet).length;
+ const kpi=[[fn(sum(t)/t.length)+' °C',`mín ${fn(Math.min(...t))} · máx ${fn(Math.max(...t))}`,'Temperatura'],
+  [fn(chuva,1)+' mm',`${hs.filter(x=>(x.p||0)>=0.2).length} h com chuva`,'Chuva'],
+  [vv.length?fn(Math.max(...vv))+' km/h':'—',gg.length?'rajada '+fn(Math.max(...gg))+' km/h':'média horária mais alta','Vento'],
+  [molh+' h',D.tem('w')?'sensor de folha molhada':'estimada pela chuva e HR','Folha molhada']];
+ const col=[['h','Hora',x=>pad(x.h)+'h',''],['t','T °C',x=>fn(x.t),'n'],['hr','HR %',x=>fn(x.hr,0),'n'],['p','Chuva mm',x=>fn(x.p,1),'n'],
+  ['v','Vento km/h',x=>fn(x.v),'n'],['g','Rajada km/h',x=>fn(x.g),'n'],['rad','Rad. W/m²',x=>fn(x.rad,0),'n'],['w','Folha %',x=>fn(x.w,0),'n']]
+  .filter(([k])=>k==='h'||D.tem(k));
+ return head+`<div class="grid k4" style="margin:10px 0">${kpi.map(([v,l,t_])=>`<div class="kpi"><div class="l">${esc(t_)}</div><div class="v" style="font-size:22px">${v}</div><div class="s">${esc(l)}</div></div>`).join('')}</div>
+  <div class="chart" style="height:240px"><canvas id="chDia" aria-label="Temperatura e chuva hora a hora"></canvas></div>
+  <div class="scroll" style="margin-top:12px"><table><thead><tr>${col.map(([,l,,c])=>`<th class="${c}">${esc(l)}</th>`).join('')}</tr></thead>
+  <tbody>${hs.map(x=>`<tr${wet(x)?' style="background:color-mix(in srgb,var(--blue) 12%,transparent)"':''}>${col.map(([,,f,c])=>`<td class="${c}">${f(x)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>
+  <p class="note">As horas marcadas a azul são as de folha molhada, que é o que conta para o pedrado e para a estenfiliose.</p></div>`;
+}
+
 /* ---------- Leitura diária & importação ---------- */
 function openDay(){
  const est=S.estacoes.get(metEst);if(!est)return;
@@ -394,7 +432,9 @@ function demoData(estId){
  return out;
 }
 const setMetEst=v=>(metEst=v);
+const setMetDia=v=>(metDia=v);
+const diaNav=dir=>{const est=S.estacoes.get(metEst),l=est&&lastDay(est.id);if(l)metDia=addD(diaDados(est.id,l).dia,dir)};
 const setMetDays=v=>(metDays=v);
 const setFrMod=v=>(frMod=v);
 const setFrEst=v=>(frEst=v);
-export {metEst,metDays,vMeteo,CH,chuvaDados,chuvaNav,chuvaAbrir,hoursCell,syncBox,CHILL,frEst,frMod,necOf,utahW,gdhH,seasonStart,chillSeason,frioData,dg,fcTxt,vFrio,frioResumo,frioDetalhe,WTXT,wIcon,PV,prevAnalysis,prevAlerts,prevStrip,updTxt,CPV,CP,MES,compData,vComp,openDay,parseCSV,openImport,demoData,setMetEst,setMetDays,setFrMod,setFrEst};
+export {metEst,metDays,metDia,setMetDia,diaDados,diaNav,vDia,vMeteo,CH,chuvaDados,chuvaNav,chuvaAbrir,hoursCell,syncBox,CHILL,frEst,frMod,necOf,utahW,gdhH,seasonStart,chillSeason,frioData,dg,fcTxt,vFrio,frioResumo,frioDetalhe,WTXT,wIcon,PV,prevAnalysis,prevAlerts,prevStrip,updTxt,CPV,CP,MES,compData,vComp,openDay,parseCSV,openImport,demoData,setMetEst,setMetDays,setFrMod,setFrEst};

@@ -2,7 +2,7 @@ import {$,addD,ds,pad,pd,sum,year} from './util.js';
 import {S,all,days,flt,lastDay,stationOf} from './dados.js';
 import {P,F4C,interp,models} from './modelos.js';
 import {aReal} from './parcelas.js';
-import {CH,chuvaDados,chuvaAbrir,CHILL,CP,PV,chillSeason,compData,frEst,frMod,frioData,metDays,metEst,necOf,seasonStart} from './meteo.js';
+import {CH,chuvaDados,chuvaAbrir,CHILL,CP,PV,chillSeason,compData,diaDados,frEst,frMod,frioData,metDays,metEst,necOf,seasonStart} from './meteo.js';
 import {PN,last24,riscos} from './painel.js';
 import {charts,css} from './main.js';
 
@@ -89,6 +89,24 @@ function drawChuva(onOpen){tema();
   scales:{x:{ticks:{color:mu,maxRotation:0,autoSkip:true},grid:{display:false}},y:{beginAtZero:true,suggestedMax:CH.v==='dia'?2:CH.v==='mes'?10:50,ticks:{color:mu},grid:{color:g},title:{display:true,text:D.un,color:mu}}},
   onClick:(e,els,ch)=>{const p=ch.getElementsAtEventForMode(e,'index',{intersect:false},false);if(p.length&&D.keys){chuvaAbrir(p[0].index);onOpen&&setTimeout(onOpen,0)}},
   onHover:(e,els)=>{e.native&&(e.native.target.style.cursor=D.keys&&els.length?'pointer':'default')}}}));
+}
+// temperatura e chuva hora a hora de um dia (cartão «O dia, hora a hora» da Meteorologia)
+function drawDia(){tema();
+ const el=$('#chDia'),est=S.estacoes.get(metEst);if(!el||!est||!window.Chart)return;const last=lastDay(est.id);if(!last)return;
+ const D=diaDados(est.id,last),H=D.H;if(!H.some(Boolean))return;
+ const g=css('--line'),mu=css('--mute'),lab=[...Array(24)].map((_,i)=>pad(i)+'h');
+ charts.push(new Chart(el,{data:{labels:lab,datasets:[
+  {type:'line',label:'Temperatura',data:H.map(x=>x?x.t:null),borderColor:VERM,backgroundColor:'rgba(232,100,47,.10)',borderWidth:2.5,fill:'start',spanGaps:false,pointRadius:2,pointHoverBackgroundColor:VERM,yAxisID:'y'},
+  {type:'bar',label:'Chuva',data:H.map(x=>x?+(x.p||0).toFixed(1):null),backgroundColor:'rgba(43,136,184,.8)',hoverBackgroundColor:'#2b88b8',borderRadius:3,borderSkipped:'bottom',maxBarThickness:18,yAxisID:'y1'}]},
+  options:{responsive:true,maintainAspectRatio:false,locale:'pt-PT',interaction:{mode:'index',intersect:false},
+   plugins:{legend:{labels:{color:mu,boxWidth:12}},tooltip:{callbacks:{
+    label:c=>c.dataset.label+': '+nf(c.raw,c.datasetIndex?1:1)+(c.datasetIndex?' mm':' °C'),
+    afterBody:it=>{const x=H[it[0].dataIndex];if(!x)return '';
+     return [x.hr!=null?'Humidade: '+nf(x.hr,0)+' %':null,x.v!=null?'Vento: '+nf(x.v)+' km/h'+(x.g!=null?' (rajada '+nf(x.g)+')':''):null,
+      x.rad!=null?'Radiação: '+nf(x.rad,0)+' W/m²':null,x.w!=null?'Folha: '+nf(x.w,0)+' %':null].filter(Boolean)}}}},
+   scales:{x:{ticks:{color:mu,maxRotation:0,autoSkip:true,maxTicksLimit:12},grid:{display:false}},
+    y:{...eixoY(44),ticks:{color:mu,callback:v=>v+'°'},grid:{color:g}},
+    y1:{position:'right',beginAtZero:true,suggestedMax:2,ticks:{color:mu,maxTicksLimit:4,callback:v=>v+' mm'},grid:{display:false}}}}}));
 }
 function drawModelos(){tema();
  const est=stationOf(),M=models(est);if(!M.ok||!window.Chart)return;
@@ -177,4 +195,4 @@ function drawMod(m){tema();
   charts.push(new Chart($('#chAdu'),{type:'bar',data:{labels:ps.map(p=>p.nome),datasets:[['n','N'],['p','P₂O₅'],['k','K₂O'],['ca','CaO']].map(([k,l],i)=>({label:l,backgroundColor:pal[i],data:ps.map(p=>sum(r.filter(x=>x.parcela===p.id).map(x=>x[k])))}))},options:o}));
  }
 }
-export {drawPainel,drawMeteo,drawChuva,drawModelos,drawHero,drawFrioAll,drawFrio,drawPrev,drawComp,drawMod};
+export {drawPainel,drawMeteo,drawChuva,drawDia,drawModelos,drawHero,drawFrioAll,drawFrio,drawPrev,drawComp,drawMod};

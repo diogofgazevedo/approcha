@@ -8,9 +8,9 @@ import {vStock,afterStock} from './stock.js';
 import {vOrc,afterOrc} from './orcamentos.js';
 import {afterCat,afterFert,afterTrat,loadCat,openTrat,vCat,vFert,vTrat} from './tratamentos.js';
 import {afterMapa,openPU,vMapa} from './parcelas.js';
-import {CH,chuvaNav,CHILL,CP,demoData,metEst,openDay,openImport,setFrEst,setFrMod,setMetDays,setMetEst,vComp,vFrio,vMeteo} from './meteo.js';
+import {CH,chuvaNav,CHILL,CP,demoData,diaNav,metEst,openDay,openImport,setFrEst,setFrMod,setMetDays,setMetDia,setMetEst,vComp,vFrio,vMeteo} from './meteo.js';
 import {AG,PN,animIn,heroBind,pdayBind,vPainel,vPrev} from './painel.js';
-import {drawChuva,drawComp,drawFrio,drawFrioAll,drawMeteo,drawMod,drawModelos,drawPainel,drawPrev} from './graficos.js';
+import {drawChuva,drawComp,drawDia,drawFrio,drawFrioAll,drawMeteo,drawMod,drawModelos,drawPainel,drawPrev} from './graficos.js';
 // tabelas no telemóvel: cada célula guarda o título da sua coluna
 new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})
 /* ================= interface ================= */
@@ -153,7 +153,9 @@ function after(r){
    await put('config',{...c,id:'geral',lembVisto:[...new Set([...(c.lembVisto||[]),b.dataset.lbx])].slice(-80)});toast('Lembrete dispensado')});
   rcBind();document.querySelectorAll('[data-alr]').forEach(b=>b.onclick=()=>{const id=b.dataset.alr,x=id&&all('tratamentos').find(t=>t.id===id);openTrat(x||{},!!(x&&b.dataset.cp))})}
  if(r==='painel'||r==='previsao')pdayBind();
- if(r==='meteo'){drawMeteo();drawChuva(render);
+ if(r==='meteo'){drawMeteo();drawChuva(render);drawDia();
+  document.querySelectorAll('[data-metdia]').forEach(b=>b.onclick=e=>{e.preventDefault();setMetDia(b.dataset.metdia);render();setTimeout(()=>$('#cardDia')?.scrollIntoView({behavior:'smooth',block:'start'}),60)});
+  document.querySelectorAll('[data-dianav]').forEach(b=>b.onclick=()=>{diaNav(+b.dataset.dianav);render()});
   document.querySelectorAll('[data-chv]').forEach(b=>b.onclick=()=>{CH.v=b.dataset.chv;render()});
   document.querySelectorAll('[data-chnav]').forEach(b=>b.onclick=()=>{chuvaNav(+b.dataset.chnav);render()});
   $('#metEst')&&($('#metEst').onchange=e=>{setMetEst(e.target.value);render()});
