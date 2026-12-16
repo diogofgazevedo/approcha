@@ -1,5 +1,5 @@
 import {comentCard} from './comentarios.js';
-import {$,ADJ_FIN,ADU_FIN,ALVOS,BBCH,MOD,addD,esc,fdate,fn,insAdj,num,pad,sum,today,year} from './util.js';
+import {$,ADJ_FIN,ADU_FIN,ALVOS,BBCH,fenNorm,MOD,addD,esc,fdate,fn,insAdj,num,pad,sum,today,year} from './util.js';
 import {DB,S,all,cfg,flt,put,stationOf} from './dados.js';
 import {eqList,setCurMod} from './registos.js';
 import {aOfT,aReal} from './parcelas.js';
@@ -221,7 +221,7 @@ function openTrat(rec={},copy=false){
   <label>Área tratada (ha)<input name="area" inputmode="decimal" value="${esc(rec.area??'')}"></label>
   <label>Capacidade do pulverizador (L)<input name="cap" inputmode="decimal" value="${esc(rec.cap??c.pulvCap??'')}"></label>
   <label>Hora<input type="time" name="hora" value="${esc(rec.hora||'')}"></label>
-  <label>Estado fenológico${sel('estadoFen',BBCH,rec.estadoFen||rec.estado_fen||'')}</label>
+  <label>Estado fenológico${sel('estadoFen',BBCH,fenNorm(rec.estadoFen||rec.estado_fen||''))}</label>
   <label>Porquê${sel('just',JUST,rec.just||'')}</label>
   <label>Aplicador<input name="operador" value="${esc(rec.operador||c.operador||'')}"></label>
   <label>N.º de habilitação<input name="habil" value="${esc(rec.habil||c.habil||'')}"></label>

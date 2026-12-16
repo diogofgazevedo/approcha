@@ -19,7 +19,10 @@ const insAdj=c=>/^(Adjuv|Antiesp)/.test(c||'');
 const ADU_FIN=['Nutrição foliar','Cálcio (bitter pit / firmeza)','Boro (floração / vingamento)','Zinco','Ferro (clorose)','Magnésio','Manganês','Azoto','Potássio (calibre / cor)','Bioestimulação / stress','Outro'];
 const ADJ_FIN=['Molhante / espalhante','Aderente','Penetrante','Corretor de pH / água dura','Antiespuma','Antideriva','Outro'];
 const ALVOS=['Pedrado (Venturia pirina)','Estenfiliose (Stemphylium vesicarium)','Fogo bacteriano (Erwinia amylovora)','Psila (Cacopsylla pyri)','Bichado (Cydia pomonella)','Aranhiço vermelho','Afídeos','Cochonilha de S. José','Zeuzera','Hoplocampa','Mosca do Mediterrâneo','Lepidópteros desfolhadores','Cancro / Nectria','Monda química','Regulador de crescimento','Herbicida','Outro'];
-const BBCH=['A – Repouso (00)','B – Gomo inchado (51)','C – Ponta verde (53)','C3 – Orelha de rato (54)','D – Botões visíveis (55)','E – Botões separados (57)','E2 – Balão (59)','F – Início floração (60)','F2 – Plena floração (65)','G – Queda de pétalas (67)','H – Vingamento (69)','I – Fruto jovem (71)','J – Crescimento do fruto (72-79)','Maturação (81-87)','Pós-colheita','Queda da folha (91-97)'];
+const BBCH=['A – Repouso vegetativo (00)','B – Pré-abrolhamento (51)','C – Abrolhamento (53)','C3 – Escarchamento do gomo (54)','D – Ponta verde (55)','D3 – Botão verde (56)','E – Botão branco (57)','F1 – Desabrochamento, 1.ª flor (60)','F2 – Plena floração (65)','G – Queda das pétalas (67)','H – Queda total das pétalas (69)','I – Vingamento (71)','J – Frutos em desenvolvimento (72-79)','K – Maturação (81-87)','Pós-colheita','Queda da folha (91-97)'];// escala da APAS (MOD208) para pereiras
+// A lista antiga tinha as letras trocadas (o D era "botões visíveis", o H era "vingamento"). fenNorm converte o que ficou gravado.
+const FEN_ANT={'A – Repouso (00)':0,'B – Gomo inchado (51)':1,'C – Ponta verde (53)':2,'C3 – Orelha de rato (54)':3,'D – Botões visíveis (55)':4,'E – Botões separados (57)':6,'E2 – Balão (59)':6,'F – Início floração (60)':7,'G – Queda de pétalas (67)':9,'H – Vingamento (69)':10,'I – Fruto jovem (71)':11,'J – Crescimento do fruto (72-79)':12,'Maturação (81-87)':13};
+const fenNorm=v=>{const s=String(v||'').trim();if(!s||BBCH.includes(s))return s;if(FEN_ANT[s]!==undefined)return BBCH[FEN_ANT[s]];const l=(s.match(/^([A-K]\d?)\s*[–-]/)||[])[1];return l?(BBCH.find(x=>x.startsWith(l+' '))||s):s};
 const EQT=['Trator','Pulverizador / atomizador','Pulverizador de barras (herbicida)','Destroçador / corta-mato','Fresa / grade / escarificador','Plataforma de poda / colheita','Reboque','Motoroçadora','Tesoura de poda elétrica','Equipamento de rega / fertirrega','Outro'];
 const TRAB=['Poda','Monda de frutos','Colheita','Mobilização do solo (gradar, fresar)','Corte de erva / destroçador','Aplicação de herbicida','Montagem de armadilhas','Manutenção da rega','Plantação / retancha','Enxertia','Atar / conduzir','Reparações','Outro'];
 
@@ -70,4 +73,4 @@ const MODS=[
 const MOD=Object.fromEntries(MODS.map(m=>[m.id,m]));
 const novo=m=>(['trabalho','tratamento','produto','equipamento'].includes(m.sing)?'Novo ':'Nova ')+m.sing;
 const COLS=[...MODS.map(m=>m.id),'meteo','config','orcamentos'];
-export {$,esc,pad,ds,today,pd,addD,fdate,num,fn,uid,sum,year,INS_CAT,insAdj,ADU_FIN,ADJ_FIN,ALVOS,BBCH,EQT,TRAB,MODS,MOD,novo,COLS};
+export {$,esc,pad,ds,today,pd,addD,fdate,num,fn,uid,sum,year,INS_CAT,insAdj,ADU_FIN,ADJ_FIN,ALVOS,BBCH,fenNorm,EQT,TRAB,MODS,MOD,novo,COLS};

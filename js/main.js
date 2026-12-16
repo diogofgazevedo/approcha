@@ -8,6 +8,7 @@ import {vStock,afterStock} from './stock.js';
 import {vOrc,afterOrc} from './orcamentos.js';
 import {afterCat,afterFert,afterTrat,loadCat,openTrat,vCat,vFert,vTrat} from './tratamentos.js';
 import {afterMapa,openPU,vMapa} from './parcelas.js';
+import {openHist} from './historico.js';
 import {CH,chuvaNav,CHILL,CP,demoData,metEst,openDay,openImport,setFrEst,setFrMod,setMetDays,setMetEst,vComp,vFrio,vMeteo} from './meteo.js';
 import {AG,PN,animIn,heroBind,pdayBind,vPainel,vPrev} from './painel.js';
 import {drawChuva,drawComp,drawFrio,drawFrioAll,drawMeteo,drawMod,drawModelos,drawPainel,drawPrev} from './graficos.js';
@@ -127,7 +128,7 @@ function vDef(){
  </div><button class="btn p">Guardar definições</button></form>
  <div class="card sec"><h2>Dados guardados</h2><p class="note" style="margin-bottom:10px">${SUPA?'Guardados no Supabase: ficam disponíveis em qualquer dispositivo onde entre com a sua conta.':DB?'Guardados na base de dados da aplicação: ficam disponíveis em qualquer dispositivo e para quem partilhar a aplicação com permissão de edição.':'A base de dados partilhada não está disponível nesta vista: os dados ficam apenas neste navegador.'}</p>
   <div class="grid k4">${counts.map(([k,n])=>`<div class="kpi"><div class="l">${MOD[k]?.t||'Dias meteorológicos'}</div><div class="v" style="font-size:24px">${n}</div></div>`).join('')}</div>
-  <div class="row" style="margin-top:14px"><button class="btn" id="bBk">Exportar cópia de segurança (JSON)</button><button class="btn" id="bRs">Restaurar cópia</button>${SUPA?'<button class="btn" id="bSair">Terminar sessão</button>':''}${all('meteo').some(d=>d.demo)?'<button class="btn x" id="bDemoX">Apagar dados meteorológicos de exemplo</button>':''}</div>
+  <div class="row" style="margin-top:14px"><button class="btn" id="bBk">Exportar cópia de segurança (JSON)</button><button class="btn" id="bRs">Restaurar cópia</button><button class="btn" id="bHist">Importar histórico do caderno</button>${SUPA?'<button class="btn" id="bSair">Terminar sessão</button>':''}${all('meteo').some(d=>d.demo)?'<button class="btn x" id="bDemoX">Apagar dados meteorológicos de exemplo</button>':''}</div>
   <input type="file" id="rsF" accept=".json" hidden>
  </div>
  `;
@@ -186,6 +187,7 @@ function after(r){
   $('#cfgF').onsubmit=async e=>{e.preventDefault();const o={...cfg(),id:'geral'};for(const el of e.target.elements)if(el.name)o[el.name]=el.value;await put('config',o);toast('Definições guardadas')};
   $('#bBk').onclick=()=>saveFile('pomar-backup-'+today()+'.json',JSON.stringify(Object.fromEntries(COLS.map(c=>[c,all(c)]))),'application/json');
   $('#bRs').onclick=()=>$('#rsF').click();
+  $('#bHist').onclick=openHist;
   $('#bSair')&&($('#bSair').onclick=()=>sair());
   $('#rsF').onchange=async e=>{const f=e.target.files[0];if(!f)return;try{const o=JSON.parse(await f.text());
    if(o&&o._formato==='approcha-docs'&&Array.isArray(o.docs)){// documentos tal como estão na base de dados (exportados do artifact)

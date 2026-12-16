@@ -1,4 +1,4 @@
-import {$,MOD,addD,esc,fdate,fn,novo,num,pd,sum,today,year} from './util.js';
+import {$,BBCH,MOD,addD,esc,fdate,fenNorm,fn,novo,num,pd,sum,today,year} from './util.js';
 import {S,all,flt,put} from './dados.js';
 import {P,col,fen} from './modelos.js';
 import {openFert,openTrat} from './tratamentos.js';
@@ -113,7 +113,7 @@ function field(f,rec){
  const[k,l,ty,req,opt]=f;const v=rec[k]??(ty==='date'&&req?today():typeof opt==='string'||typeof opt==='number'?opt:'');
  const id='f_'+k,rq=req?'required':'';
  if(ty==='textarea')return `<label class="w" for="${id}">${l}<textarea id="${id}" name="${k}">${esc(v)}</textarea></label>`;
- if(ty==='select'){const o=Array.isArray(opt)?opt:[];return `<label for="${id}">${l}<select id="${id}" name="${k}" ${rq}>${req?'':'<option value=""></option>'}${o.map(x=>`<option ${x===v?'selected':''}>${esc(x)}</option>`).join('')}</select></label>`}
+ if(ty==='select'){const o=Array.isArray(opt)?opt:[];if(o===BBCH)v=fenNorm(v);return `<label for="${id}">${l}<select id="${id}" name="${k}" ${rq}>${req?'':'<option value=""></option>'}${o.map(x=>`<option ${x===v?'selected':''}>${esc(x)}</option>`).join('')}</select></label>`}
  if(ty==='parcela'||ty==='estacao'){const src=all(ty==='parcela'?'parcelas':'estacoes');return `<label for="${id}">${l}<select id="${id}" name="${k}" ${rq}><option value="">${src.length?'— escolher —':'— registe primeiro em '+(ty==='parcela'?'Parcelas':'Estações')+' —'}</option>${src.map(x=>`<option value="${esc(x.id)}" ${x.id===v?'selected':''}>${esc(x.nome)}</option>`).join('')}</select></label>`}
  if(ty==='equip')return `<label for="${id}">${l}<input id="${id}" name="${k}" list="eqlist" autocomplete="off" value="${esc(v)}"></label>${eqList()}`;
  return `<label for="${id}">${l}<input id="${id}" name="${k}" type="${ty==='number'?'number':ty}" ${ty==='number'?'step="any" inputmode="decimal"':''} value="${esc(v)}" ${rq}></label>`;

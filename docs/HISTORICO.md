@@ -1,64 +1,68 @@
-# O que vale a pena passar dos anos anteriores
+# Histórico do caderno de campo (2016–2026)
 
-Lista do que é mais útil para a app e para afinar os modelos, por ordem de importância.
-Não é preciso ter tudo nem vir bonito: fotografias do caderno de campo, um ficheiro,
-uma folha de Excel ou uma mensagem escrita servem igualmente.
+O `dados/historico.json` vem dos 12 ficheiros Excel do caderno de campo — `Tratamentos2016.xlsx`
+a `Tratamentos2026.xlsx`, mais `Tratamentos2024.2.xlsx`. Este documento diz o que foi feito a esses
+dados, porque a conversão não é óbvia e um dia alguém vai querer conferir.
 
-## 1. Fenologia de cada ano — é o que falta primeiro
+## O que entrou
 
-Foi a duração da floração que explicou a diferença entre 2025 e 2026 (ver
-`BIBLIOGRAFIA.md`, «Validação no pomar»). Sem estas datas os modelos correm com as
-médias do INIAV em Alcobaça, que podem estar a semanas de distância do que aconteceu cá.
+| | |
+|---|---|
+| Tratamentos | 365, de 17-04-2016 a 20-07-2026 |
+| Linhas de produto | 2623 |
+| Medições de calibre | 49 (uma por parcela à importação) |
+| Adubos e adjuvantes criados | 95 |
 
-Por ano, as cinco datas: **ponta verde**, **início da floração**, **plena floração**,
-**fim da floração** e **colheita**.
-Se não tiver a data certa, uma semana aproximada já ajuda muito — diga que é aproximada.
+Ficaram de fora, por decisão do produtor: as folhas `Vinha` (não é pereira) e, para já, as folhas
+`Fertirrega*` (só cobrem 2017–2021), `Adubação` (só 2020) e `Produção` (sem datas, só totais por parcela).
 
-→ Entram em **Definições → Fenologia observada**.
+## Regras da conversão
 
-## 2. Doença e pragas: o que se viu e quando
+**Datas.** Além das datas normais, o caderno tem datas escritas à mão: `27-28/03/2018` (dois dias),
+`19/03/2019 (Terça-Feira)`, `24/04/2024 - 7/5/2024`, `20-01/01-03-2019`. Fica a primeira data e o
+intervalo vai para as notas. Sem isto perdiam-se 73 tratamentos — a campanha de 2018/19 ficava com 5.
 
-Para cada ano, por doença (fogo bacteriano, pedrado, estenfiliose, bichado, psila):
+**Ficheiros repetidos.** Os cadernos antigos foram arrastados para os novos: 2024 está inteiro em dois
+ficheiros, 2022 em quatro. Fica a versão com mais informação; o resto é saltado (mesma data, mesmas
+parcelas e mesmos produtos).
 
-- quando apareceram os primeiros sintomas;
-- que gravidade teve (uma frase chega: «pouco», «o pior de sempre», «só na parcela de baixo»);
-- em que parcelas, se houve diferenças entre elas.
+**Parcelas.** Os nomes do caderno não são os da app:
 
-É com isto que se consegue dizer se um modelo está a acertar ou a dar alarmes a mais —
-como já se fez com o fogo bacteriano de 2025 e 2026.
+| No caderno | Na app |
+|---|---|
+| Montes Claros | Barroncão |
+| Casal Novo | Terra do Poço |
+| Casal Velho | Casal |
+| Água Tinta | Agua Tinta |
+| Américo, Pomar Américo | Pomar do Américo |
 
-→ Entram no **Caderno de campo → Observações** (data, parcela, praga/doença, nível, notas).
+«Todos» são as parcelas que já existiam naquela data: a Terra do Poço entra a 07-03-2022 e o Pomar do
+Américo a 18-01-2022, que é quando aparecem pela primeira vez. «Todos excepto o Casal Velho» tira o Casal.
 
-## 3. Tratamentos feitos
+**Doses.** Quase tudo vem por 100 L. Onde o caderno escreve o volume do depósito (`450 mL/350 L`) a dose
+é convertida para hectolitro e a forma original fica na nota da linha. As doses por hectare ficam por hectare.
 
-Datas, produto, dose e parcela. Permite ver se um tratamento caiu antes ou depois de um
-período de infeção, e é o que a lei pede no caderno de campo.
+**Volume de calda.** 1000 L/ha quando o caderno nada diz, que é o que se pratica no pomar; onde está
+escrito outro valor fica esse. Nos herbicidas, 300 L/ha.
 
-→ **Caderno de campo → Tratamentos**.
+**Estados fenológicos.** A escala do caderno é a da APAS (MOD208) para pereiras, a mesma que a app passou
+a usar. Letras compostas («D3-E-F1», «F2/G/H») ficam pela primeira, com o texto todo nas notas. Nos
+cadernos de 2016 a 2018 o estado vinha nas observações («Abrolhamento (C3)») e é lido de lá.
 
-## 4. Produções
+**Calibres.** Os milímetros que aparecem na coluna do estado fenológico («20-25mm», «40-45mm») são o
+calibre do fruto à data do tratamento, e vão para «Calibre dos frutos».
 
-Kg por parcela, calibre dominante, categoria e, se quiser, preço. Liga o ano meteorológico
-ao resultado e dá base ao modelo de calibre.
+**Produtos.** 265 nomes escritos passam a 186 depois de juntar maiúsculas, acentos e gralhas do mesmo
+produto (`Paclote`/`Paclot`/`PACLOTE`, `RAAN`/`RA AN`/`RaaN`, `Microquel Cuaje`/`Cuage`, os quatro modos
+de escrever «óleo parafínico»). Nomes diferentes ficam diferentes — a tabela está em
+`scratchpad/canon.py` do trabalho de conversão e as regras são as mesmas dos orçamentos: só se junta o
+que é claramente o mesmo.
 
-→ **Resultados → Produções**.
+Dos 186, 51 são reconhecidos no catálogo da DGAV e ficam ligados ao APV. 40 são fitofármacos que já não
+constam do catálogo de hoje (Polyram, Fox, Insegar, Siroco, Fastac, Dimilin, Bravo, Alliete, Calypso,
+Tirame, Delegate, Mancozebe, TOCSIN, Alsystin Max…) ou substâncias escritas como nome (Captana,
+Abamectina, Glifosato, Pirimetanil): ficam registados com o nome como foi escrito e marcados `hist`,
+para o caderno continuar verdadeiro sem os sugerir num tratamento novo. Os restantes 95 são adubos
+foliares, bioestimulantes, correctores e adjuvantes, criados em «Adubos e adjuvantes».
 
-## 5. Capturas das armadilhas
-
-Datas e número de capturas, sobretudo a primeira captura contínua do bichado (o *biofix*),
-que é o ponto de partida dos graus-dia. Sem ele, o modelo do bichado anda às cegas.
-
-→ **Observações** (campo «Capturas na armadilha») e **Definições** (biofix do ano).
-
-## 6. Equipamentos e parcelas
-
-Áreas, número de árvores, variedade, porta-enxerto, ano de plantação, compasso. E, dos
-equipamentos, a capacidade do depósito e as datas de inspeção e seguro.
-
-→ **Exploração → Parcelas** e **Exploração → Equipamentos**.
-
-## Notas
-
-- Dados meteorológicos antigos não são precisos: a app já está a carregar o histórico da
-  Weather Underground sozinha, e completa com o ERA5 o que faltar.
-- Se tiver registos em papel, uma fotografia legível de cada página chega.
+**Inimigo.** O caderno não o escreve. Fica em branco de propósito, para não inventar o que não está lá.
