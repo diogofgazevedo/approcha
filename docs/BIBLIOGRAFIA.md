@@ -67,12 +67,60 @@ Limiares do vento: o Maryblyt conta como trauma o granizo e o vento acima de ~30
 máximo horário foi 4,8 km/h, o percentil 99 foi 20,9 km/h e o máximo absoluto 32,2 km/h — com o limiar de
 50 km/h nunca haveria trauma nos dados antigos.
 
-#### Fire4CAST — por consultar
-McGuire, H. *et al.* (2024). *Fire4CAST: a decision support system for fire blight in Portugal*.
-*Journal of Plant Pathology* 106: 953–966. https://link.springer.com/article/10.1007/s42161-024-01622-2
-Modelo epidemiológico português, validado em Alcobaça, que deteta alarmes de latência de inverno.
-Está atrás de paywall e não se consegue abrir desta sessão (a Springer responde com um pedido de
-autenticação). Vale a pena obtê-lo: pode substituir ou calibrar a fase de repouso.
+#### Fire4CAST — implementado, com limiar calibrado ao pomar
+McGuire, D., Pinto, F., Costa, T., Cruz, J., Sousa, R., Leão de Sousa, M., Martins, C.,
+Gama-Carvalho, M., Tenreiro, A., Tenreiro, R., Cruz, L. (2024). *Fire4CAST – a new integrative
+epidemiological forecasting model for the accurate prediction of infection risk and effective control
+of fire blight in* Pyrus *orchards*. *Journal of Plant Pathology* 106: 953–966.
+https://doi.org/10.1007/s42161-024-01622-2 · Código: https://github.com/GamaPintoLab/fire4cast
+
+Modelo português do INIAV/BioISI/COTHN, treinado em dois pomares de 'Rocha' em Alcobaça (Quinta Nova e
+Vieira Natividade) entre 2019 e 2022, com 440 amostras de 11 árvores por pomar, de fevereiro a junho.
+As amostras foram analisadas por isolamento, PCR, qPCR e citometria de fluxo imuno-marcada (IFCM), que
+distingue células vivas, viáveis não cultiváveis e mortas. Pontos que interessam à app:
+
+- A bactéria está **ativa no inverno**: as populações viáveis foram detetadas de fevereiro em diante e
+  tiveram o máximo em **abril**, à saída da dormência, muito antes do período de floração.
+- O **estado fenológico não foi selecionado** como variável preditiva: dos 40 agregados, só 2 e 4
+  caíram no início e no fim da floração, e o modelo funciona sem ele. É o argumento mais forte para o
+  modelo da app correr o ano todo.
+- Desempenho nos mesmos pomares: Fire4CAST precisão 0,70 e sensibilidade 0,78; **Cougarblight 0,40 e
+  0,67; BIS98 0,43 e 0,33**. Os modelos convencionais, que o COTHN corre desde 2013, têm pouca
+  exatidão para a realidade portuguesa.
+- Com 2 ou mais regras positivas a precisão sobe para 0,82 mas a sensibilidade cai para 0,50; os
+  autores preferiram 1 regra, porque o modelo é de prevenção.
+- O alarme é de **transmissão da bactéria** (mais árvores positivas do que na colheita anterior), não
+  de sintomas.
+
+Regras (`rulemat4.csv`), com as variáveis somadas em 4 dias (o próprio e os 3 anteriores); temperaturas
+em °C, humidade em %, vento em m/s, chuva em mm e radiação em W/m², todas médias diárias exceto a chuva:
+
+| Regra | Limiares | Precisão |
+|---|---|---|
+| tmed + hr | 48,19 e 335,13 | 0,75 |
+| tmed + chuva | 68,33 e 0,2 | 0,83 |
+| hr + chuva | 292,31 e 25,9 | 0,75 |
+| hr + vento | 331,25 e 3,2 | 0,80 |
+| hr + rad | 321,38 e 570,84 | 0,75 |
+| vento + chuva | 5,56 e 4,0 | 0,75 |
+| chuva + rad | 3,0 e 550,84 | 0,75 |
+| tmin + tmax | 38,31 e 78,05 | 0,83 |
+
+As três regras que ficaram com precisão 0 no treino (tmed+vento, tmed+rad, vento+rad) são descartadas,
+como no código dos autores.
+
+**Porque é que o limiar dos autores não serve aqui.** Com 1 regra positiva o alarme dispararia em
+**97 % dos dias de fevereiro a junho em 2025 e 91 % em 2026** — o mesmo problema da estenfiliose. Duas
+razões: este sítio é mais húmido do que Alcobaça (as regras com `hr` são as que mais disparam), e a
+radiação que as estações guardam é o **máximo de cada hora** (WU `solarRadiationHigh`) e não a média do
+dia, o que inflaciona as duas regras com `rad`. Por isso a app usa o **número de regras positivas como
+índice de 0 a 8**. Em 709 dias deste pomar: p50 = 2, p75 = 3, p90 = 4, p95 = 5, máximo 7. Os limiares
+são **4 (atenção)** e 5, e no repouso o nível fica sempre em atenção, nunca em risco alto — não há
+tratamento a fazer no inverno, há vigilância e poda sanitária. Em dezembro o índice é tipicamente 0 ou 1
+e em março-junho 3, com picos de 5 a 6, o que acompanha bem o ciclo descrito pelo INIAV.
+
+Limitação conhecida: nos dias de previsão não há vento nem radiação, por isso só podem disparar as
+regras de temperatura, humidade e chuva.
 
 ### Estenfiliose (*Stemphylium vesicarium*) — por validar
 - A app usa um índice simplificado com a estrutura do BSPcast:
