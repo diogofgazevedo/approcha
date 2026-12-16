@@ -46,6 +46,10 @@ function acharParc(nome,PL,aprox){
 const chave=(t,ids)=>t.data+'|'+[...(ids||t.parcelas||[])].sort().join(',')+'|'+
  (t.produtos||[]).map(p=>fold(p.nome)).sort().join('+');
 
+// A chave de uma produção: uma entrega é a data, a parcela e o n.º do recibo (no mesmo dia
+// pode haver duas entregas da mesma parcela); um total de ano é o ano e a parcela.
+const chaveP=x=>x.data+'|'+x.parcela+'|'+(x.rec||'ano');
+
 let H=null;
 async function carregar(){
  if(H)return H;
@@ -63,9 +67,10 @@ function plano(H){
  const PL=all('parcelas'),aprox=new Map();
  const PM=new Map(PL.map(p=>[fold(p.nome),p]));
  const IM=new Map(all('insumos').map(p=>[fold(p.nome),p]));
- const TT=all('tratamentos'),CC=all('calibres');
+ const TT=all('tratamentos'),CC=all('calibres'),PP=all('producoes');
  const jaT=new Map(TT.map(x=>[chave(x),x]));
  const jaC=new Map(CC.map(c=>[c.data+'|'+c.parcela,c]));
+ const jaP=new Map(PP.map(x=>[chaveP(x),x]));
  const semP=new Map(),novos=[],repet=[],vivos=new Set(),vivosC=new Set();
  for(const t of H.tratamentos){
   const ids=[];
@@ -82,14 +87,22 @@ function plano(H){
    const k=c.data+'|'+p.id;vivosC.add(k);
    if(!jaC.has(k))cal.push({...c,pid:p.id})}
  }
+ // produções: as entregas de fruta de 2026 e os totais por ano dos mapas de produção
+ const prod=[],vivosP=new Set();
+ for(const x of (H.producoes||[])){
+  const p=acharParc(x.parcela,PL,aprox);if(!p){semP.set(x.parcela,(semP.get(x.parcela)||0)+1);continue}
+  const k=chaveP({...x,parcela:p.id});vivosP.add(k);
+  if(!jaP.has(k))prod.push({...x,pid:p.id});
+ }
  // o que uma importação anterior criou e já não corresponde a nada no ficheiro
  const sobram=TT.filter(x=>x.hist&&!vivos.has(chave(x)))
-  .concat(CC.filter(c=>c.hist&&!vivosC.has(c.data+'|'+c.parcela)));
+  .concat(CC.filter(c=>c.hist&&!vivosC.has(c.data+'|'+c.parcela)))
+  .concat(PP.filter(x=>x.hist&&!vivosP.has(chaveP(x))));
  const fito=new Set(),hist=new Set();
  for(const t of novos)for(const p of t.produtos){
   if(p.tipo!=='fito')continue;(p.hist?hist:fito).add(p.nome)}
- const antes={t:TT.filter(x=>x.hist).length,c:CC.filter(x=>x.hist).length};
- return {novos,repet,adu,cal,sobram,semP,aprox,fito:[...fito],hist:[...hist],PM,IM,antes};
+ const antes={t:TT.filter(x=>x.hist).length,c:CC.filter(x=>x.hist).length,p:PP.filter(x=>x.hist).length};
+ return {novos,repet,adu,cal,prod,sobram,semP,aprox,fito:[...fito],hist:[...hist],PM,IM,antes};
 }
 
 function recTrat(t,PM,IM){
@@ -140,7 +153,7 @@ async function gravar(c,recs,prog){
 // Um registo escrito à mão nunca é apagado, mesmo que o ficheiro não o tenha.
 async function apagar(L){
  let i=0;
- for(const x of L){await del(x.diam!==undefined?'calibres':'tratamentos',x.id);
+ for(const x of L){await del(x.diam!==undefined?'calibres':x.kg!==undefined?'producoes':'tratamentos',x.id);
   if(++i%20===0)toast('A limpar o que já não existe… '+i+' de '+L.length)}
  return L.length;
 }
@@ -158,8 +171,16 @@ async function importar(P,comCal){
   const C=P.cal.map(c=>({id:uid(),data:c.data,parcela:c.pid,diam:c.diam,notas:c.notas,hist:1,_upd:Date.now()}));
   nc=await gravar('calibres',C);
  }
+ let np=0;
+ if(P.prod.length){
+  const PR=P.prod.map(x=>({id:uid(),data:x.data,parcela:x.pid,kg:x.kg,
+   ...(x.palotes?{palotes:x.palotes}:{}),...(x.rec?{rec:x.rec}:{}),
+   notas:x.tipo==='ano'?'Produção total de '+x.ano+' · mapa de produção':'Entrega de fruta'+(x.rec?' · recibo '+x.rec:''),
+   hist:1,_upd:Date.now()}));
+  np=await gravar('producoes',PR,(i,n)=>toast('A importar produções… '+i+' de '+n));
+ }
  const nf=P.sobram.length?await apagar(P.sobram):0;
- return {t:nt,i:ins.length,c:nc,f:nf};
+ return {t:nt,i:ins.length,c:nc,p:np,f:nf};
 }
 
 async function openHist(){
@@ -186,22 +207,23 @@ async function openHist(){
  ${linha('Adubos e adjuvantes a criar',P.adu.length)}
  ${P.repet.length?linha('Já existiam na app (saltados)',P.repet.length):''}
  ${linha('Medições de calibre a criar',P.cal.length)}
+ ${linha('Produções a criar','<b>'+P.prod.length+'</b>'+(P.prod.length?' <span class="note">('+P.prod.filter(x=>x.tipo==='entrega').length+' entregas de fruta e '+P.prod.filter(x=>x.tipo==='ano').length+' totais por ano)</span>':''))}
  </tbody></table>
  ${P.hist.length?`<p class="note" style="margin-top:8px">Sem ficha na DGAV de hoje, ficam com o nome como foi escrito: ${esc(P.hist.slice(0,14).join(', '))}${P.hist.length>14?'…':''}</p>`:''}
  ${P.aprox.size?`<p class="note" style="margin-top:8px">Nomes do caderno ligados à parcela da app: ${esc([...P.aprox].map(([a,b])=>a+' → '+b).join(' · '))}.</p>`:''}
  ${P.semP.size?`<p class="note" style="color:var(--warn)">Parcelas que não encontrei na app: <b>${esc([...P.semP.keys()].join(', '))}</b> — ficam de fora ${[...P.semP.values()].reduce((x,y)=>x+y,0)} tratamentos, e os outros entram sem essa parcela. Na app estão: ${esc(all('parcelas').map(x=>x.nome).join(', '))}. Se for a mesma com outro nome, mude o nome na página das Parcelas e importe outra vez.</p>`:''}
  ${P.cal.length?`<label class="row" style="gap:8px;align-items:center;margin:10px 0"><input type="checkbox" id="hcCal" checked style="min-height:0;width:auto"> Criar também as ${P.cal.length} medições de calibre anotadas nos tratamentos</label>`:''}
- ${P.antes.t?`<p class="note" style="margin-top:8px">Já lá estão <b>${P.antes.t} tratamentos${P.antes.c?' e '+P.antes.c+' calibres':''}</b> desta mesma origem: só se cria o que falta${P.sobram.length?` e apagam-se <b>${P.sobram.length}</b> que já não existem nesta leitura`:''}. Os registos escritos à mão não se tocam.</p>`:''}
+ ${P.antes.t?`<p class="note" style="margin-top:8px">Já lá estão <b>${P.antes.t} tratamentos${P.antes.c?', '+P.antes.c+' calibres':''}${P.antes.p?' e '+P.antes.p+' produções':''}</b> desta mesma origem: só se cria o que falta${P.sobram.length?` e apagam-se <b>${P.sobram.length}</b> que já não existem nesta leitura`:''}. Os registos escritos à mão não se tocam.</p>`:''}
  ${P.antes.t?`<p class="note" style="margin-top:10px">A app não vê o que se perdeu pelo caminho: se um documento ficou por gravar no servidor, ela continua a mostrá-lo aqui. <b>Gravar outra vez</b> volta a enviar os ${P.antes.t} tratamentos${P.antes.c?' e '+P.antes.c+' calibres':''} do caderno — grava por cima dos mesmos, não duplica nada.</p>`:''}
  <div class="row qbt" style="margin-top:12px"><button type="button" class="btn" id="fc">Cancelar</button>
  ${P.antes.t?`<button type="button" class="btn" id="fr">Gravar outra vez</button>`:''}
- <button type="button" class="btn p" id="fs"${P.novos.length||P.sobram.length||P.cal.length||P.adu.length?'':' disabled'}>Importar</button></div>`;
+ <button type="button" class="btn p" id="fs"${P.novos.length||P.sobram.length||P.cal.length||P.adu.length||P.prod.length?'':' disabled'}>Importar</button></div>`;
  const close=()=>$('#dlg').close();
  $('#fx').onclick=close;$('#fc').onclick=close;
  $('#fs').onclick=async()=>{
   $('#fs').disabled=true;$('#fs').textContent='A importar…';
   try{const r=await importar(P,$('#hcCal')?.checked);
-   close();toast(r.t+' tratamentos, '+r.i+' adubos e '+r.c+' calibres importados'+(r.f?', '+r.f+' apagados':''));
+   close();toast(r.t+' tratamentos, '+r.i+' adubos, '+r.c+' calibres e '+r.p+' produções importados'+(r.f?', '+r.f+' apagados':''));
    location.hash='#tratamentos';
   }catch(e){console.error(e);toast('Erro ao importar: '+(e?.message||e?.code||'erro'))}
  };
@@ -209,10 +231,10 @@ async function openHist(){
  // a par do que a app mostra, seja qual for o documento que se perdeu.
  $('#fr')&&($('#fr').onclick=async()=>{
   const bt=$('#fr');bt.disabled=true;bt.textContent='A gravar…';
-  const T=all('tratamentos').filter(x=>x.hist),C=all('calibres').filter(x=>x.hist);
+  const T=all('tratamentos').filter(x=>x.hist),C=all('calibres').filter(x=>x.hist),PR=all('producoes').filter(x=>x.hist);
   try{await gravar('tratamentos',T,(i,n)=>toast('A gravar… '+i+' de '+n));
-   await gravar('calibres',C);
-   close();toast(T.length+' tratamentos e '+C.length+' calibres gravados outra vez');
+   await gravar('calibres',C);await gravar('producoes',PR);
+   close();toast(T.length+' tratamentos, '+C.length+' calibres e '+PR.length+' produções gravados outra vez');
   }catch(e){console.error(e);bt.disabled=false;bt.textContent='Gravar outra vez';
    toast('Erro ao gravar: '+(e?.message||e?.code||'erro'))}
  });

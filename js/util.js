@@ -66,8 +66,8 @@ const MODS=[
  f:[['data','Data','date',1],['parcela','Parcela','parcela',1],['diam','Diâmetros dos frutos (mm), separados por espaços','textarea'],['notas','Notas','textarea']],
  cols:['data','parcela','_n','_dmed','_pmed']},
 {id:'producoes',t:'Produções',sing:'colheita',grp:'Resultados',ic:'M12 7c-3 0-5 3-5 7s2 7 5 7 5-3 5-7-2-7-5-7zM12 7c0-2 1-4 3-4',date:'data',
- f:[['data','Data de colheita','date',1],['parcela','Parcela','parcela',1],['kg','Quantidade (kg)','number',1],['calibre','Calibre dominante','select',0,['55-60','60-65','65-70','70-75','75+','Misto']],['categoria','Categoria','select',0,['Extra','I','II','Indústria']],['destino','Destino / cliente','text'],['preco','Preço (€/kg)','number'],['notas','Notas','textarea']],
- cols:['data','parcela','kg','calibre','categoria','destino','preco','_receita']},
+ f:[['data','Data de colheita','date',1],['parcela','Parcela','parcela',1],['kg','Quantidade (kg)','number',1],['calibre','Calibre dominante','select',0,['55-60','60-65','65-70','70-75','75+','Misto']],['categoria','Categoria','select',0,['Extra','I','II','Indústria']],['destino','Destino / cliente','text'],['preco','Preço (€/kg)','number'],['palotes','Palotes','number'],['rec','N.º do recibo de fruta','text'],['notas','Notas','textarea']],
+ cols:['data','parcela','kg','palotes','calibre','categoria','destino','preco','_receita']},
 
 ];
 const MOD=Object.fromEntries(MODS.map(m=>[m.id,m]));
