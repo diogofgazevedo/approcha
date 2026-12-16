@@ -50,6 +50,9 @@ nav .tabs button:focus-visible{outline:3px solid var(--pear);outline-offset:-3px
 .prow label{font-size:13px}.du{display:flex;gap:4px;align-items:center}.du input{min-width:0;flex:1 1 60px}.du select{flex:0 1 92px;min-width:0;padding-left:6px;padding-right:4px}.du i{font-style:normal;color:var(--mute);font-size:13px}
 .rmx{min-width:44px;padding:0 10px}
 .tsum{display:flex;flex-wrap:wrap;gap:6px 18px;font-size:15px}.calc details summary{cursor:pointer;color:var(--mute);font-size:13px;margin-top:6px}
+.vt{margin-top:10px}.vt>summary{cursor:pointer;list-style:none;display:flex;align-items:center;gap:6px;color:var(--mute);font-weight:600;font-size:14px;padding:6px 0;min-height:38px}
+.vt>summary::-webkit-details-marker{display:none}.vt>summary::before{content:'›';font-size:19px;line-height:1;transition:transform .15s}
+.vt[open]>summary::before{transform:rotate(90deg)}.vt>summary:hover{color:var(--ink)}.vt>summary span{font-weight:400}
 .tmore{margin-top:14px;border:1px solid var(--line);border-radius:12px;padding:10px 14px}.tmore>summary{cursor:pointer;font-weight:600}.tmore .fg{margin:12px 0}
 @media(max-width:600px){.prow,.prow.ins,.prow.fr{grid-template-columns:1fr 1fr!important}.prow .pl2,.prow.fr .pl2{grid-column:1/-1}.prow>label:nth-child(-n+3),.prow.ins>label:first-child,.prow.ins>label:nth-child(2){grid-column:1/-1}.prow.ins>span:empty{display:none}}
 .calc .kp{display:grid;gap:12px}.calc .kp b{display:block;font:600 22px Outfit,sans-serif}.calc .kp span{font-size:13px;color:var(--mute)}

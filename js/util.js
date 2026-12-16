@@ -73,4 +73,11 @@ const MODS=[
 const MOD=Object.fromEntries(MODS.map(m=>[m.id,m]));
 const novo=m=>(['trabalho','tratamento','produto','equipamento'].includes(m.sing)?'Novo ':'Nova ')+m.sing;
 const COLS=[...MODS.map(m=>m.id),'meteo','config','orcamentos'];
-export {$,esc,pad,ds,today,pd,addD,fdate,num,fn,uid,sum,year,INS_CAT,insAdj,ADU_FIN,ADJ_FIN,ALVOS,BBCH,fenNorm,EQT,TRAB,MODS,MOD,novo,COLS};
+// Tabelas de apoio atrás de um clique: nas páginas fica o gráfico, que é o que se lê de relance,
+// e os valores todos abrem-se só quando se quer conferir um número. `ABERTO` guarda o que o
+// utilizador abriu, para não voltar a fechar a cada render (main.js liga o `toggle`).
+const ABERTO=new Set();
+const det=(id,tit,html,sub)=>`<details class="vt" data-det="${esc(id)}"${ABERTO.has(id)?' open':''}><summary>${esc(tit)}${sub?` <span>${esc(sub)}</span>`:''}</summary>${html}</details>`;
+const detSet=(id,ab)=>{ab?ABERTO.add(id):ABERTO.delete(id)};
+
+export {$,esc,pad,ds,today,pd,addD,fdate,num,fn,uid,sum,year,INS_CAT,insAdj,ADU_FIN,ADJ_FIN,ALVOS,BBCH,fenNorm,EQT,TRAB,MODS,MOD,novo,COLS,det,detSet};

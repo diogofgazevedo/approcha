@@ -1,5 +1,5 @@
 import {comentCard} from './comentarios.js';
-import {$,MOD,addD,esc,fdate,fn,pad,pd,sum,today,year} from './util.js';
+import {$,MOD,addD,det,esc,fdate,fn,pad,pd,sum,today,year} from './util.js';
 import {S,all,cfg,days,lastDay,stationOf,wet} from './dados.js';
 import {INCUB,LV,P,alertsFor,col,confObs,dhDay,et0,lembretes,models,riskCalCard,stemIdx} from './modelos.js';
 import {alertCard} from './alertas.js';
@@ -274,9 +274,9 @@ function vPrev(){
  <div class="card sec"><h2>Janelas de tratamento e risco por dia</h2><p class="note">Janela favorável: entre as 6 h e as 21 h, 5–25 °C, vento &lt; 15 km/h, rajadas &lt; 30 km/h e sem chuva (probabilidade &lt; 30 %) nas 4 horas seguintes.</p>
  <div class="scroll"><table class="stack"><thead><tr><th>Dia</th><th>Janelas favoráveis</th><th class="n">Humectação</th><th>Pedrado</th><th class="n">Geada</th><th class="n">ET₀</th></tr></thead><tbody>${p.d.time.map((t,i)=>{const D=A[i];return `<tr><td><b>${pd(t).toLocaleDateString('pt-PT',{weekday:'short',day:'2-digit',month:'2-digit'})}</b></td><td>${D.blocos.length?D.blocos.map(b=>`<span class="tag t0" style="margin:2px">${pad(b[0])}–${pad(b[1]+1)} h</span>`).join(''):'<span class="note" style="margin:0">nenhuma</span>'}</td><td class="n">${D.wet} h</td><td><span class="tag ${D.ped>=2?'t2':D.ped?'t1':'t0'}">${LV[D.ped]}</span></td><td class="n">${D.geada?`<span class="tag t2">${D.geada} h</span>`:'–'}</td><td class="n">${fn(p.d.et0[i],1)} mm</td></tr>`}).join('')}</tbody></table></div></div>
  ${mods.length?`<div class="card sec"><h2>Comparação entre modelos</h2><p class="note">Chuva diária (mm) e máximas/mínimas de cada modelo. Quando os modelos divergem, a previsão é mais incerta.</p>
- <div class="scroll"><table><thead><tr><th>Modelo</th>${p.d.time.map(t=>`<th class="n">${pd(t).toLocaleDateString('pt-PT',{weekday:'short',day:'2-digit'})}</th>`).join('')}<th class="n">Total</th></tr></thead><tbody>
+ ${det('prevMod','Ver a chuva prevista por modelo',`<div class="scroll"><table><thead><tr><th>Modelo</th>${p.d.time.map(t=>`<th class="n">${pd(t).toLocaleDateString('pt-PT',{weekday:'short',day:'2-digit'})}</th>`).join('')}<th class="n">Total</th></tr></thead><tbody>
  ${mods.map(([k,v])=>`<tr><td><b>${esc(k)}</b></td>${v.p.map((x,i)=>`<td class="n">${fn(x,1)}<br><span class="note" style="margin:0">${fn(v.tmax?.[i],0)}°/${fn(v.tmin?.[i],0)}°</span></td>`).join('')}<td class="n"><b>${fn(sum(v.p),0)} mm</b></td></tr>`).join('')}
- <tr><td><b>Diferença</b></td>${p.d.time.map((t,i)=>{const xs=mods.map(([k,v])=>v.p[i]).filter(x=>x!=null);const dlt=xs.length?Math.max(...xs)-Math.min(...xs):0;return `<td class="n"><span class="tag ${dlt>=5?'t2':dlt>=2?'t1':'t0'}">${fn(dlt,1)}</span></td>`}).join('')}<td></td></tr></tbody></table></div></div>`:''}
+ <tr><td><b>Diferença</b></td>${p.d.time.map((t,i)=>{const xs=mods.map(([k,v])=>v.p[i]).filter(x=>x!=null);const dlt=xs.length?Math.max(...xs)-Math.min(...xs):0;return `<td class="n"><span class="tag ${dlt>=5?'t2':dlt>=2?'t1':'t0'}">${fn(dlt,1)}</span></td>`}).join('')}<td></td></tr></tbody></table></div>`,`${mods.length} modelos`)}</div>`:''}
  ${acertoCard((stationOf()||{}).id)}
  <p class="note">Fonte: ${esc(p.fonte)} · atualizada ${esc(updTxt(p))}. Pode passar a usar a Meteoblue com uma chave de API.</p>`;
 }

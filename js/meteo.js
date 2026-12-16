@@ -1,4 +1,4 @@
-import {$,addD,esc,fdate,fn,num,pad,pd,sum,today} from './util.js';
+import {$,addD,det,esc,fdate,fn,num,pad,pd,sum,today} from './util.js';
 import {S,all,cfg,days,lastDay,put,putMany,stationOf,summarize,wet} from './dados.js';
 import {et0,gd,horas,pedHoras} from './modelos.js';
 import {field} from './registos.js';
@@ -26,8 +26,9 @@ function vMeteo(){
  ${vDia(est,last)}
  <div class="card sec"><h2>Temperatura</h2><p class="note" style="margin:0 0 6px">Faixa entre a mínima e a máxima de cada dia; a chuva está no cartão Precipitação.</p><div class="chart"><canvas id="chT"></canvas></div></div>
  <div class="card sec"><h2>Humidade relativa e humectação</h2><p class="note" style="margin:0 0 6px">Humidade relativa média do dia</p><div class="chart" style="height:170px"><canvas id="chH"></canvas></div><p class="note" style="margin:10px 0 6px">Horas de folha molhada por dia</p><div class="chart" style="height:130px"><canvas id="chM"></canvas></div></div>
- <div class="card sec"><h2>Registo diário</h2><div class="scroll"><table><thead><tr><th>Data</th><th class="n">T mín</th><th class="n">T méd</th><th class="n">T máx</th><th class="n">HR %</th><th class="n">Chuva mm</th><th class="n">Humect. h</th><th class="n">ET₀ mm</th><th class="n">Horas</th><th>Fonte</th><th></th></tr></thead>
- <tbody>${[...ds_].reverse().slice(0,366).map(d=>`<tr><td>${(d.h||[]).some(Boolean)?`<a href="#meteo" data-metdia="${esc(d.data)}" title="Ver o dia hora a hora">${fdate(d.data)}</a>`:fdate(d.data)}</td><td class="n">${fn(d.tmin)}</td><td class="n">${fn(d.tmed)}</td><td class="n">${fn(d.tmax)}</td><td class="n">${fn(d.hr,0)}</td><td class="n">${fn(d.chuva)}</td><td class="n">${fn(d.molh,0)}</td><td class="n">${fn(et0(d,est.lat))}</td><td class="n">${hoursCell(d)}</td><td>${esc(d.fonte||'CSV / manual')}</td><td>${d._m?'':`<button class="btn sm x" data-delmet="${esc(d.id)}" aria-label="Apagar dia">Apagar</button>`}</td></tr>`).join('')}</tbody></table></div>
+ <div class="card sec"><h2>Registo diário</h2><p class="note" style="margin:0">Os gráficos acima dão o período de relance; aqui ficam os valores de cada dia, para conferir um número. A data abre o dia hora a hora.</p>
+ ${det('metTab','Ver os valores dia a dia',`<div class="scroll"><table><thead><tr><th>Data</th><th class="n">T mín</th><th class="n">T méd</th><th class="n">T máx</th><th class="n">HR %</th><th class="n">Chuva mm</th><th class="n">Humect. h</th><th class="n">ET₀ mm</th><th class="n">Horas</th><th>Fonte</th><th></th></tr></thead>
+ <tbody>${[...ds_].reverse().slice(0,366).map(d=>`<tr><td>${(d.h||[]).some(Boolean)?`<a href="#meteo" data-metdia="${esc(d.data)}" title="Ver o dia hora a hora">${fdate(d.data)}</a>`:fdate(d.data)}</td><td class="n">${fn(d.tmin)}</td><td class="n">${fn(d.tmed)}</td><td class="n">${fn(d.tmax)}</td><td class="n">${fn(d.hr,0)}</td><td class="n">${fn(d.chuva)}</td><td class="n">${fn(d.molh,0)}</td><td class="n">${fn(et0(d,est.lat))}</td><td class="n">${hoursCell(d)}</td><td>${esc(d.fonte||'CSV / manual')}</td><td>${d._m?'':`<button class="btn sm x" data-delmet="${esc(d.id)}" aria-label="Apagar dia">Apagar</button>`}</td></tr>`).join('')}</tbody></table></div>`,`${Math.min(ds_.length,366)} dias`)}
  ${ds_.length>366?'<p class="note">A tabela mostra os últimos 366 dias; os gráficos mostram o período escolhido.</p>':''}${ds_.some(d=>d.demo)?'<p class="note">Inclui dados de exemplo gerados automaticamente — apague-os em Definições.</p>':''}</div>`
  :emptyBox('Sem leituras para esta estação','Importe o ficheiro CSV exportado da estação (dados horários) ou introduza leituras diárias.',`<div class="row" style="justify-content:center"><button class="btn p" id="bImp2">Importar CSV</button>${est.wu||est.ecowitt||est.wcloud?'':'<button class="btn" id="bDemo">Gerar 60 dias de exemplo</button>'}</div>`)}`;
 }
@@ -193,7 +194,8 @@ function frioDetalhe(F,sub){
  </div>
  <div class="grid c2e sec" style="align-items:start">
   <div class="card"><h2>Acumulado por mês</h2><p class="note">Época ${F.cs.label}</p><div class="steps" style="margin-top:10px">${Object.entries(byM).map(([mk,val])=>`<div><div class="row" style="justify-content:space-between;font-size:14px"><span>${pd(mk+'-01').toLocaleDateString('pt-PT',{month:'long',year:'numeric'})}</span><b>${fn(val,dg(k))} ${M.u}</b></div><div class="bar"><i style="width:${Math.max(0,val)/mx*100}%"></i></div></div>`).join('')}</div></div>
-  <div class="card"><h2>Últimos 21 dias</h2><div class="scroll"><table><thead><tr><th>Dia</th><th class="n">No dia</th><th class="n">Acumulado</th><th class="n">Horas</th></tr></thead><tbody>${last.map((r,i)=>{const prev=F.cs.rows[F.cs.rows.indexOf(r)-1];const dv=r[k]-(prev?prev[k]:0);return `<tr><td>${fdate(r.d)}</td><td class="n">${fn(dv,dg(k)||1)}</td><td class="n">${fn(r[k],dg(k))}</td><td class="n">${r.n<20?`<span class="tag t1">${r.n}/24</span>`:r.n}</td></tr>`}).join('')}</tbody></table></div></div>
+  <div class="card"><h2>Últimos 21 dias</h2><p class="note" style="margin:0">O acumulado de cada dia; o gráfico de cima mostra a época toda.</p>
+   ${det('frioTab','Ver os valores dia a dia',`<div class="scroll"><table><thead><tr><th>Dia</th><th class="n">No dia</th><th class="n">Acumulado</th><th class="n">Horas</th></tr></thead><tbody>${last.map((r,i)=>{const prev=F.cs.rows[F.cs.rows.indexOf(r)-1];const dv=r[k]-(prev?prev[k]:0);return `<tr><td>${fdate(r.d)}</td><td class="n">${fn(dv,dg(k)||1)}</td><td class="n">${fn(r[k],dg(k))}</td><td class="n">${r.n<20?`<span class="tag t1">${r.n}/24</span>`:r.n}</td></tr>`}).join('')}</tbody></table></div>`,'21 dias')}</div>
  </div>
  <div class="card sec"><h2>Comparação entre épocas</h2><p class="note">Valor à mesma data (dia ${F.dayN} da época), total até 30 de abril e data em que a necessidade foi atingida.</p>
  <div class="scroll"><table class="stack"><thead><tr><th>Época</th><th class="n">À mesma data</th><th class="n">Total da época</th><th>Necessidade atingida</th><th class="n">Dias com dados</th></tr></thead>
@@ -326,9 +328,10 @@ function vComp(){
   <div class="row" style="margin:10px 0">${list.map(x=>`<button class="btn sm" data-cpano="${x.Y}" aria-pressed="${sel.includes(x.Y)}" style="${sel.includes(x.Y)?'background:var(--side);color:#fff;border-color:transparent':''}">${x.label}</button>`).join('')}<button class="btn sm" id="cpAll">Repor</button></div>
   <div class="chart" style="height:340px"><canvas id="chComp"></canvas></div></div>
  <div class="card sec"><h2>Valores mensais por ano</h2><p class="note">${V.agg==='sum'?'Total':'Média'} de cada mês; cor mais forte = valor mais alto nesse mês entre todos os anos. * = mês com menos de 80 % dos dias registados.</p>
-  <div class="scroll"><table><thead><tr><th>${ag?'Ano agrícola':'Ano'}</th>${months.map(m=>`<th class="n">${m}</th>`).join('')}<th class="n">${V.agg==='sum'?'Total':'Média'}</th><th class="n">Dias</th></tr></thead>
+  
+  ${det('cmpTab','Ver os valores de cada mês',`<div class="scroll"><table><thead><tr><th>${ag?'Ano agrícola':'Ano'}</th>${months.map(m=>`<th class="n">${m}</th>`).join('')}<th class="n">${V.agg==='sum'?'Total':'Média'}</th><th class="n">Dias</th></tr></thead>
   <tbody>${list.map(x=>`<tr><td><b>${x.label}</b></td>${x.m.map((c,i)=>`<td class="n" style="${c?heat(c.v,i):''}">${c?fn(c.v,dg_)+(c.cov<0.8?'*':''):''}</td>`).join('')}<td class="n"><b>${fn(x.tot,dg_)}</b>${x.nd<330?'*':''}</td><td class="n">${x.nd}</td></tr>`).join('')}
-  <tr><td><b>Média de todos</b></td>${meanM.map(v=>`<td class="n"><b>${v==null?'':fn(v,dg_)}</b></td>`).join('')}<td class="n"><b>${meanTot!=null?fn(meanTot,dg_):''}</b></td><td></td></tr></tbody></table></div></div>
+  <tr><td><b>Média de todos</b></td>${meanM.map(v=>`<td class="n"><b>${v==null?'':fn(v,dg_)}</b></td>`).join('')}<td class="n"><b>${meanTot!=null?fn(meanTot,dg_):''}</b></td><td></td></tr></tbody></table></div>`,`${list.length} anos`)}</div>
  <p class="note">Os anos vão aparecendo à medida que o histórico das estações é descarregado. A média usa apenas meses com pelo menos 80 % dos dias registados e anos com pelo menos 330 dias.</p>`;
 }
 
@@ -364,8 +367,8 @@ function vDia(est,last){
   .filter(([k])=>k==='h'||D.tem(k));
  return head+`<div class="grid k4" style="margin:10px 0">${kpi.map(([v,l,t_])=>`<div class="kpi"><div class="l">${esc(t_)}</div><div class="v" style="font-size:22px">${v}</div><div class="s">${esc(l)}</div></div>`).join('')}</div>
   <div class="chart" style="height:240px"><canvas id="chDia" aria-label="Temperatura e chuva hora a hora"></canvas></div>
-  <div class="scroll" style="margin-top:12px"><table><thead><tr>${col.map(([,l,,c])=>`<th class="${c}">${esc(l)}</th>`).join('')}</tr></thead>
-  <tbody>${hs.map(x=>`<tr${wet(x)?' style="background:color-mix(in srgb,var(--blue) 12%,transparent)"':''}>${col.map(([,,f,c])=>`<td class="${c}">${f(x)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>
+  ${det('diaTab','Ver as horas em tabela',`<div class="scroll" style="margin-top:12px"><table><thead><tr>${col.map(([,l,,c])=>`<th class="${c}">${esc(l)}</th>`).join('')}</tr></thead>
+  <tbody>${hs.map(x=>`<tr${wet(x)?' style="background:color-mix(in srgb,var(--blue) 12%,transparent)"':''}>${col.map(([,,f,c])=>`<td class="${c}">${f(x)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`,`${hs.length} ${hs.length===1?'hora':'horas'}`)}
   <p class="note">As horas marcadas a azul são as de folha molhada, que é o que conta para o pedrado e para a estenfiliose.</p></div>`;
 }
 

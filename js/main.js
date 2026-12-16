@@ -1,4 +1,4 @@
-import {$,COLS,MOD,MODS,esc,today} from './util.js';
+import {$,COLS,MOD,MODS,esc,today,detSet} from './util.js';
 import {sessao,entrar,sair,abrirBD} from './bd.js';
 import {DB,S,all,cfg,del,expandMeteo,flt,loadLocal,mode,put,putMany,saveLocal,setDB,setMode} from './dados.js';
 import {FEN,P,rcBind,vModelos} from './modelos.js';
@@ -147,6 +147,8 @@ function csvOf(m){
 
 /* ---------- eventos ---------- */
 function after(r){
+ // tabelas atrás de um clique: guardar o que ficou aberto, para o render seguinte não as fechar
+ document.querySelectorAll('[data-det]').forEach(d=>d.ontoggle=()=>detSet(d.dataset.det,d.open));
  if(r==='painel'){drawPainel();document.querySelectorAll('[data-pper]').forEach(b=>b.onclick=()=>{PN.per=b.dataset.pper;render()});document.querySelectorAll('[data-pest]').forEach(b=>b.onclick=()=>{PN.est=b.dataset.pest;render()});document.querySelectorAll('[data-agest]').forEach(b=>b.onclick=()=>{AG.est=b.dataset.agest;render()});heroBind();
   document.querySelectorAll('[data-lbalvo]').forEach(b=>b.onclick=()=>openForm('registos',{data:today(),alvo:b.dataset.lbalvo,notas:b.dataset.lbnota||'',...(b.dataset.lbniv!=null?{nivel:+b.dataset.lbniv}:{})}));
   document.querySelectorAll('[data-lbx]').forEach(b=>b.onclick=async()=>{const c=cfg();
