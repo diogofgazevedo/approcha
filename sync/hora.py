@@ -10,7 +10,8 @@ Uso (na pasta sync, depois de descarregar as coleções config, meteo, estacoes,
 
 O que faz:
   - tempo atual (agora.py, Ecowitt): sempre;
-  - histórico (sync.py: Ecowitt nos últimos 7 dias, WU nos mais antigos, ERA5 nos buracos), previsão
+  - histórico (sync.py: Ecowitt nos últimos 7 dias, WU nos mais antigos, ERA5 nos buracos e nos anos
+    anteriores à estação), previsão
     (forecast.py) e alertas: uma vez por hora (50 min desde a última
     sincronização; até 55 dias antigos por hora, para caber no limite diário de pedidos da WU);
   - alertas de tratamento (alertas.js) e notificação (novos.py): só de 1/3 a 31/8;

@@ -26,7 +26,28 @@ Para os modelos de doença, correndo os mesmos modelos da app nas duas fontes:
 
 O ERA5 serve para o frio (quase exato) e para o fogo bacteriano (erra um dia por época). No pedrado
 conta menos dias do que a estação; nenhum dos dois é de confiar em valor absoluto enquanto não houver
-sensor de molhagem foliar, porque ambos usam a humidade ≥ 90 % como substituto.
+sensor de molhagem foliar, porque ambos usam a humidade ≥ 90 % como substituto. (O ERA5 desta tabela
+é o ERA5 cru, como vem do Open-Meteo.)
+
+**A humidade era a razão do buraco do pedrado, e corrigi-la fecha-o quase todo (17-12-2026).** Hora a
+hora, em 14 738 horas de 2025-2026, a estação está **6,2 % acima** do ERA5 na humidade relativa
+(`sync/era5_vies.py`); como o pedrado e a estenfiliose usam a humidade ≥ 90 % como substituto da
+molhagem foliar, o ERA5 cru conta menos horas molhadas do que houve (5 179 contra 7 524 da estação).
+Somando 6 pontos à humidade do ERA5, as horas ≥ 90 % passam a 7 005 e o acerto hora a hora sobe de
+0,81 para 0,87. Correndo os mesmos modelos da app na mesma janela (ponta verde → colheita):
+
+| Dias de infeção / alerta | 2025 estação | 2025 ERA5 cru | 2025 ERA5 +6 % HR | 2026 estação | 2026 ERA5 cru | 2026 ERA5 +6 % HR |
+|---|---|---|---|---|---|---|
+| Pedrado | 101 | 52 | **81** | 98 | 61 | **91** |
+| Estenfiliose | 18 | 24 | 26 | 24 | 26 | 28 |
+| Fogo bacteriano (floração) | 4 | 3 | 3 | 2 | 1 | 1 |
+| Fogo bacteriano (mar-jun) | 39 | 31 | 34 | 35 | 32 | 33 |
+
+O pedrado passa de 51 % e 62 % dos dias da estação para 80 % e 93 %; a estenfiliose, que já contava a
+mais, conta mais 2 dias. A temperatura do ERA5 não precisa de correção nenhuma (desvio +0,07 °C em
+14 738 horas, tmin +0,03) e corrigi-la por mês e hora **piora** os indicadores do dia. É com estas
+três contas — temperatura como vem, humidade +6, chuva ×1,18 — que o `sync.py` reconstrói o histórico
+de 2016 a 2024 na app (`era5_hist`).
 
 ## O quadro dos 11 anos
 

@@ -4,7 +4,9 @@
 Uso:  WU_KEY=... [EC_APP=... EC_KEY=...] python3 sync.py DUMP MAX_DIAS [DIR_LOCAL]
   Fonte do histórico: hoje e os últimos EC_JAN dias vêm da Ecowitt (leituras de 30 min, instantâneas, da
   própria estação); os dias mais antigos vêm do Weather Underground (1500 pedidos/dia) e, quando um dia
-  sai da janela da Ecowitt, é pedido à WU e retificado por ela. Buracos sem dados: ERA5.
+  sai da janela da Ecowitt, é pedido à WU e retificado por ela. Horas em falta num dia que
+  existe: ERA5 (era5_fill). Dias que não existem de todo, de ERA5_DESDE para cá: reconstruídos com o
+  ERA5 (era5_hist) — é assim que o histórico de 2016 em diante entra na app sem esperar pela WU.
   DUMP       ficheiro de db_list (coleção meteo, as_file) — uma linha JSON por documento {id,data,version}
              (pode não existir: base de dados vazia)
   MAX_DIAS   quantos dias em falta (antigos) descarregar nesta passagem, além dos 2 últimos dias
@@ -25,6 +27,17 @@ EC_APP, EC_KEY = os.environ.get('EC_APP'), os.environ.get('EC_KEY')
 EC_MAC = {'ILAMAS7': 'BC:FF:4D:0F:BA:92', 'ILAMAS22': '50:02:91:47:92:4F'}  # MeteoPóvoa, MeteoPóvoa II
 EC_DIAS = 360  # a Ecowitt guarda registos de 30 min durante cerca de um ano
 EC_JAN = 7     # hoje e os últimos 7 dias são da Ecowitt; a partir daí manda a WU
+# Histórico reconstruído com o ERA5 (Open-Meteo): os anos anteriores à estação e os dias que a WU
+# ainda não deu. Aferido contra a estação em 14 738 horas de 2025-2026 (sync/era5_vies.py):
+# a temperatura do ERA5 não tem desvio digno de nota (+0,07 °C, tmin +0,08, horas <7,2 °C -0,03 por dia)
+# e corrigi-la até piora os indicadores do dia, por isso fica como vem; a humidade da estação está
+# 6,2 % acima do ERA5 (com +6 o acerto das horas >= 90 % sobe de 0,81 para 0,87) e a estação mede
+# 18 % mais chuva. Vento e radiação ficam de fora enquanto o desvio não for medido: com o vento por
+# aferir, o fogo bacteriano daria feridas que não houve.
+ERA5_EST = 'ILAMAS7'   # o ERA5 é uma grelha: as duas estações caem na mesma célula, não vale duplicar
+ERA5_DESDE = os.environ.get('ERA5_DESDE', '2016-01-01')
+ERA5_MESES = int(os.environ.get('ERA5_MESES', '12'))   # meses por passagem (um pedido ao Open-Meteo)
+ERA5_HR, ERA5_P = 6, 1.18
 LX = ZoneInfo('Europe/Lisbon')
 dump, maxd = sys.argv[1], int(sys.argv[2])
 local = sys.argv[3] if len(sys.argv) > 3 else None
@@ -52,9 +65,14 @@ if local:
 
 LIM_EC = str(today - dt.timedelta(days=EC_JAN))   # dias a partir daqui (inclusive) são da Ecowitt
 
+def so_era5(d):
+    return bool(d) and bool(d.get('era5')) and str(d.get('fonte') or '').startswith('ERA5')
+
 def complete(k, d):
-    ds = k.rsplit('_', 1)[1]
+    st, ds = k.rsplit('_', 1)
     n = sum(1 for x in d.get('h', []) if x)
+    # dia reconstruído com o ERA5: dentro do período da estação a WU ainda o pode dar, e manda ela
+    if so_era5(d) and ds >= STATIONS.get(st, '9999'): return False
     if 'Ecowitt' in str(d.get('fonte') or ''):
         # dentro da janela a Ecowitt é a fonte; depois pede-se o dia à WU, que o retifica
         if ds >= LIM_EC: return n >= 22
@@ -291,7 +309,7 @@ for st, d in need:
         put(st, d, rec)
     elif velho and 'Ecowitt' in str(velho.get('fonte') or ''):  # a WU não tem este dia: manter o da Ecowitt e não voltar a pedir
         old = dict(velho); old['wu0'] = 1; put(st, d, old)
-    elif (today - d).days > 3 and f'{st}_{d}' not in have:  # resposta sem temperatura: marcar para não repetir
+    elif (today - d).days > 3 and (f'{st}_{d}' not in have or so_era5(atual(st, d))):  # resposta sem temperatura: marcar para não repetir
         mid = f'{st}_{str(d)[:7]}'
         m = months.setdefault(mid, {'id': mid, 'est': st, 'mes': str(d)[:7], 'fonte': 'Weather Underground', 'dias': {}})
         m['vazios'] = sorted(set(m.get('vazios', [])) | {str(d)}); changed.add(mid)
@@ -299,29 +317,72 @@ for st, d in need:
 
 # ---------- preencher buracos com ERA5 (Open-Meteo, estimado e corrigido pela estação) ----------
 EC_POS = {'ILAMAS7': (39.22978, -9.054172), 'ILAMAS22': (39.232568, -9.050087)}
-era5_info = {}
+era5_info, era5_hinfo = {}, {}
+
+def era5_pedir(st, a, b, campos):
+    lat, lon = EC_POS[st]
+    q = dict(latitude=lat, longitude=lon, start_date=str(a), end_date=str(b), timezone='Europe/Lisbon',
+             models='era5_seamless', hourly=campos)
+    with urllib.request.urlopen('https://archive-api.open-meteo.com/v1/archive?' + urllib.parse.urlencode(q), timeout=180) as r:
+        return json.loads(r.read())['hourly']
+
+def era5_hist(st):
+    """Os anos anteriores à estação, e os dias que a WU ainda não deu, reconstruídos com o ERA5.
+    Um pedido por passagem (ERA5_MESES meses, dos mais antigos para os mais novos), para não gastar
+    o limite diário do Open-Meteo; é por diferença, por isso retoma onde ficou e repete-se à vontade.
+    Só temperatura, humidade e chuva — as três que foram aferidas pela estação."""
+    ini, fim = dt.date.fromisoformat(ERA5_DESDE), today - dt.timedelta(days=6)  # o ERA5 chega com ~5 dias de atraso
+    falta, d = [], ini
+    while d <= fim:
+        if not atual(st, d): falta.append(d)
+        d += dt.timedelta(days=1)
+    if not falta: return
+    meses = sorted({str(d)[:7] for d in falta})[:ERA5_MESES]
+    alvo = [d for d in falta if str(d)[:7] in meses]
+    H = era5_pedir(st, min(alvo), max(alvo), 'temperature_2m,relative_humidity_2m,precipitation')
+    E = {}
+    for i, t in enumerate(H['time']):
+        if H['temperature_2m'][i] is None: continue
+        E.setdefault(t[:10], {})[int(t[11:13])] = (H['temperature_2m'][i], H['relative_humidity_2m'][i], H['precipitation'][i] or 0.0)
+    nd = nh = 0
+    for d in alvo:
+        hs = E.get(str(d)) or {}
+        if len(hs) < 23: continue
+        h = [None] * 24
+        for hh, (t, hr, p) in hs.items():
+            h[hh] = {'h': hh, 't': round(t, 1), 'p': round(p * ERA5_P, 2), 'e': 1,
+                     'hr': None if hr is None else max(1, min(100, round(hr + ERA5_HR)))}
+        rec = resume(h, 'ERA5 (estimado)')
+        rec['era5'] = sum(1 for x in h if x)
+        put(st, d, rec); nd += 1; nh += rec['era5']
+    for mes in meses:   # mês inteiro reconstruído: a fonte do documento também é o ERA5
+        m = months.get(f'{st}_{mes}')
+        if m and m['dias'] and all(so_era5(v) for v in m['dias'].values()): m['fonte'] = 'ERA5 (estimado)'
+    era5_hinfo[st] = (f'{nd} dias de {min(alvo)} a {max(alvo)} reconstruídos com o ERA5'
+                      + (f', faltam {len(falta) - nd}' if len(falta) > nd else ''))
+
 def era5_fill(st):
     dias = {k: v for m in months.values() if m.get('est') == st for k, v in m['dias'].items()}
     if not dias: return
     first, last = dt.date.fromisoformat(min(dias)), today - dt.timedelta(days=6)  # ERA5 chega com ~5 dias de atraso
     gaps = []; d = first
     while d <= last:
-        v = dias.get(str(d))
-        if v is None or (not v.get('era5') and sum(1 for x in v.get('h', []) if x) < 23): gaps.append(d)
+        v = dias.get(str(d))   # dias que não existem de todo são do era5_hist; aqui só se remendam os incompletos
+        if v is not None and not v.get('era5') and sum(1 for x in v.get('h', []) if x) < 23: gaps.append(d)
         d += dt.timedelta(days=1)
     if not gaps: return
+    mg = sorted({str(x)[:7] for x in gaps})[-ERA5_MESES:]
+    gaps = [x for x in gaps if str(x)[:7] in mg]
     a, b = max(first, min(gaps) - dt.timedelta(days=30)), min(last, max(gaps) + dt.timedelta(days=30))
-    lat, lon = EC_POS[st]
-    q = dict(latitude=lat, longitude=lon, start_date=str(a), end_date=str(b), timezone='Europe/Lisbon', models='era5_seamless',
-             hourly='temperature_2m,relative_humidity_2m,precipitation,wind_speed_10m,shortwave_radiation')
-    with urllib.request.urlopen('https://archive-api.open-meteo.com/v1/archive?' + urllib.parse.urlencode(q), timeout=120) as r:
-        H = json.loads(r.read())['hourly']
+    H = era5_pedir(st, a, b, 'temperature_2m,relative_humidity_2m,precipitation,wind_speed_10m,shortwave_radiation')
     E = {}
     for i, t in enumerate(H['time']):
         if H['temperature_2m'][i] is None: continue
         E[(t[:10], int(t[11:13]))] = {'t': H['temperature_2m'][i], 'hr': H['relative_humidity_2m'][i], 'p': H['precipitation'][i] or 0.0,
                                      'v': H['wind_speed_10m'][i], 'rad': H['shortwave_radiation'][i]}
-    # correção de enviesamento: diferença média estação − ERA5 nos 30 dias à volta de cada buraco
+    # Correção de enviesamento das horas remendadas: aqui há dias da estação à volta do buraco, por isso
+    # o desvio mede-se nos 30 dias em redor em vez de se usarem as constantes do era5_hist. A chuva é que
+    # leva sempre o fator ERA5_P, que o ERA5 não tem como medir melhor num sítio só.
     S = {}  # por dia: [n_t, soma dt, n_hr, soma dhr, soma v estação, soma v ERA5]
     for k, v in dias.items():
         if v.get('era5'): continue
@@ -350,7 +411,7 @@ def era5_fill(st):
             if h[hh] or (k, hh) not in E: continue
             e = E[(k, hh)]
             x = {'h': hh, 't': round(e['t'] + ot, 1), 'hr': None if e['hr'] is None else max(1, min(100, round(e['hr'] + oh))),
-                 'p': round(e['p'], 2), 'e': 1}
+                 'p': round(e['p'] * ERA5_P, 2), 'e': 1}
             if e['v'] is not None: x['v'] = round(e['v'] * fv, 1)
             if e['rad'] is not None: x['rad'] = round(e['rad'])
             h[hh] = x; add += 1
@@ -360,6 +421,8 @@ def era5_fill(st):
     era5_info[st] = f'{nd} dias / {nh} horas preenchidos com ERA5'
 
 if not os.environ.get('SEM_ERA5'):
+    try: era5_hist(ERA5_EST)
+    except Exception as e: era5_hinfo[ERA5_EST] = f'histórico por reconstruir ({str(e)[:60]})'
     for st in STATIONS:
         try: era5_fill(st)
         except Exception as e: era5_info[st] = f'ERA5 indisponível ({str(e)[:60]})'
@@ -395,7 +458,8 @@ src = f'Ecowitt ({EC_JAN} dias) + Weather Underground' if EC_APP and EC_KEY else
 status = {st: {'last': now, 'fonte': src, 'pedidos': got, 'pedidosEcowitt': ecn,
                'emFalta': sum(1 for d, s in wu_miss[maxd:] if s == st),
                **({'era5': era5_info[st]} if st in era5_info else {}),
+               **({'era5h': era5_hinfo[st]} if st in era5_hinfo else {}),
                **({'dif': '; '.join(d for d in difs if d.startswith(st))[:200]} if any(d.startswith(st) for d in difs) else {}),
                **({'erro': stop or '; '.join(errors[:3])} if stop or errors else {})} for st in STATIONS}
 json.dump(status, open(os.path.join(B, 'status.json'), 'w'))
-print(f'difs={difs[:3]} era5={era5_info} folha={folha_n} ecowitt={ecn} pedidos={got} meses_alterados={len(changed)} lotes={len(batches)} dias_antigos_em_falta={rest}' + (f' AVISO={stop}' if stop else '') + (f' erros={len(errors)}' if errors else ''))
+print(f'difs={difs[:3]} era5={era5_info} hist={era5_hinfo} folha={folha_n} ecowitt={ecn} pedidos={got} meses_alterados={len(changed)} lotes={len(batches)} dias_antigos_em_falta={rest}' + (f' AVISO={stop}' if stop else '') + (f' erros={len(errors)}' if errors else ''))
