@@ -306,8 +306,7 @@ Mais três coisas da folha:
   Nitroshot, Rotex, Ferro quelatado e o sulfato de amónio. **Se** o Novatec for 21 % de N e o Excelis
   6-3-10, dão de 24 kg de N/ha no Casal a 75 na Terra do Vale, com o Barroncão e o Torneiro nos 68 —
   ou seja, 2,1 kg de N por tonelada no Torneiro contra 6,2 na Terra do Vale. São contas por confirmar.
-- **O ano não vem escrito na folha.** Foi assumido 2023 por ter chegado com as medições de calibre
-  desse ano e por as parcelas e os setores baterem certo; basta uma palavra para corrigir.
+- **O ano não vem escrito na folha** — é de 2023, confirmado pelo produtor.
 
 
 ## Limites desta análise
@@ -326,5 +325,4 @@ Mais três coisas da folha:
   comparar parcelas com confiança estatística.
 - **O número de frutos por hectare é estimado**, não contado: sai dos quilos a dividir pelo peso
   previsto. Um erro de 10 % no peso é um erro de 10 % na carga.
-- **A fertirrega de 2023 está em quilos de produto, não em unidades fertilizantes**, e o ano foi
-  assumido.
+- **A fertirrega de 2023 está em quilos de produto, não em unidades fertilizantes.**

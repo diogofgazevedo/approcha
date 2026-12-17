@@ -76,7 +76,7 @@ aplicações que a folha diz serem «total com o Torneiro» ou «total com os Mo
 pelas duas parcelas na proporção da área (1,15 e 0,68 ha) — é assim que os 5 kg de Co-actyl de 8 e 11
 de maio dão os 5,46 kg/ha que a própria folha escreve. O Tanoeiro e o Casal regam por setores: cada
 aplicação de setor fica com a dose calculada sobre a área toda da parcela, para que a soma do ano
-feche. **O ano não vem escrito na folha** e foi assumido 2023. Duas datas estavam fora de ordem e
+feche. **O ano não vem escrito na folha**: é de 2023, confirmado pelo produtor a 17-12-2026. Duas datas estavam fora de ordem e
 ficaram apontadas nas notas: 24/06 no Torneiro entre 21/07 e 25/07, e 30/07 na Terra do Vale entre
 27/06 e 05/07. A composição dos nove produtos não vem na folha: ficam criados em «Adubos e
 adjuvantes» sem composição, e a app calcula as unidades fertilizantes mal ela seja preenchida.
