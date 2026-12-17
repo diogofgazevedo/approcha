@@ -1,0 +1,199 @@
+# O que 11 anos de caderno dizem sobre o pomar
+
+Análise feita a 17-12-2026 sobre tudo o que está na app: 455 tratamentos de 2016 a 2026 (287 deles
+com notas escritas à mão), 108 produções, 54 medições de calibre, as fertirregas de 2017 a 2021 e o
+clima horário do pomar. Não mexe em nada: é só leitura.
+
+## De onde vêm os dados
+
+| Fonte | O que dá | Período |
+|---|---|---|
+| `dados/historico.json` | tratamentos, produtos, notas, calibres, produções | 2016–2026 |
+| `Tratamentos20XX.xlsx` (folhas Fertirrega e Adubação) | unidades de N, P e K na rega | 2017–2021 |
+| Estação ILAMAS7 (Ecowitt/WU) | horas reais do pomar | dez-2024 → hoje |
+| ERA5 (Open-Meteo `archive-api`) | temperatura, humidade e chuva, hora a hora | 2000 → hoje |
+
+**O ERA5 foi validado contra a estação antes de se usar.** No inverno de 2025-26, a ILAMAS7 registou
+**279 horas abaixo de 7,2 °C** e o ERA5 dá **263** nas mesmas horas, com desvio médio de **0,00 °C**.
+Para os modelos de doença, correndo os mesmos modelos da app nas duas fontes:
+
+| | 2025 estação | 2025 ERA5 | 2026 estação | 2026 ERA5 |
+|---|---|---|---|---|
+| Fogo bacteriano: infeções dentro da floração | 4 | 3 | 2 | 1 |
+| Fogo bacteriano: infeções de março a junho | 39 | 31 | 35 | 32 |
+| Pedrado: dias de infeção | 152 | 98 | 136 | 93 |
+| Estenfiliose: dias de alerta | 30 | 52 | 39 | 40 |
+
+O ERA5 serve para o frio (quase exato) e para o fogo bacteriano (erra um dia por época). No pedrado
+conta menos dias do que a estação; nenhum dos dois é de confiar em valor absoluto enquanto não houver
+sensor de molhagem foliar, porque ambos usam a humidade ≥ 90 % como substituto.
+
+## O quadro dos 11 anos
+
+Os modelos são os da própria app (`js/modelos.js`), corridos ano a ano sobre o ERA5, com as datas de
+floração lidas das notas do caderno. «Cobertas» é a percentagem dos dias de risco em que havia um
+tratamento válido — 10 dias de proteção, cortados quando chovem 20 mm (`P.trat`).
+
+| Ano | Frio (h<7,2) | Floração (dias) | Fogo: infeções na floração | Fogo mar–jun | Pedrado infeções (cobertas) | Estenfiliose alerta (cobertas) | Voltas | t/ha | Total |
+|---|---|---|---|---|---|---|---|---|---|
+| 2016 | 118 | 26 | 0 | 16 | 29 (41 %) | 19 (58 %) | 21 | 13,5 | 54,0 t |
+| 2017 | 356 | 25 | 9 | 38 | 37 (73 %) | 27 (74 %) | 22 | 27,4 | 117,8 t |
+| 2018 | 419 | 28 | 0 | 15 | 59 (86 %) | 34 (79 %) | 27 | 28,7 | 123,2 t |
+| 2019 | 389 | 28 | 0 | 12 | 58 (76 %) | 28 (64 %) | 26 | 33,2 | 164,8 t |
+| 2020 | 218 | 32 | 0 | 25 | 67 (85 %) | 30 (60 %) | 27 | 16,9 | 84,1 t |
+| 2021 | 369 | 27 | 0 | 11 | 59 (88 %) | 27 (85 %) | 26 | 36,0 | 179,1 t |
+| 2022 | 249 | 31 | 0 | 33 | 45 (89 %) | 22 (91 %) | 31 | 19,5 | 100,5 t |
+| 2023 | 376 | 26 | 7 | 50 | 63 (63 %) | 33 (85 %) | 23 | 14,6 | 75,2 t |
+| 2024 | 222 | 29 | 1 | 24 | 64 (77 %) | 32 (69 %) | 30 | 15,4 | 83,9 t |
+| 2025 | 317 | 37 | 3 | 31 | 52 (65 %) | 24 (50 %) | 20 | 15,3 | 83,7 t |
+| 2026 | 263 | 22 | 1 | 32 | 61 (64 %) | 26 (50 %) | 20 | 18,9 | 103,0 t |
+
+## 1. O frio do inverno é o que manda
+
+Correlação entre as horas abaixo de 7,2 °C (15 out – 28 fev) e os t/ha do pomar: **r = 0,68**
+(teste de permutação, 20 000 baralhações: **p = 0,023** — não é acaso). Tirando 2023 e 2025, os dois
+anos de fogo bacteriano grave, **r = 0,91** e Spearman 0,90.
+
+- Anos com **≥ 350 h**: 2017, 2018, 2019, 2021 → média **31,3 t/ha**.
+- Anos com **< 300 h**: 2016, 2020, 2022, 2024, 2026 → média **16,8 t/ha**.
+- Reta: **+100 horas de frio ≈ +7,5 t/ha** (sem os anos de fogo).
+
+Testaram-se mais 11 variáveis de clima — chuva do ciclo, chuva e temperatura na floração, dias acima
+de 35 °C, graus-dia, geadas. A segunda melhor é os dias de chuva na floração, com r = −0,42, que com
+11 anos é ruído.
+
+**As 550 h do Caderno de Especificações não servem de referência aqui.** Em 26 invernos (ERA5,
+2001–2026) a média do sítio é **342 h** e desde 2016 o máximo foi 419 h. A fronteira útil neste pomar
+anda nas **300–350 h**. E a tendência é de descida: médias por década de **380 h (2001-2010)**,
+**329 h (2011-2020)** e **299 h (2021-2026)**, cerca de **−37 h por década** (r = −0,20, que com esta
+variabilidade ainda não é significativo, mas a direção bate certo com o que se publica para o Oeste).
+
+Dos três modelos de frio da app, o que melhor prevê **esta** colheita é o mais simples: horas abaixo
+de 7,2 °C (r = 0,91 sem os anos de fogo), à frente do Utah (0,69) e do Modelo Dinâmico (0,56) — ao
+contrário do que a app afirma hoje em `modelos.js`. Com 11 anos não é prova definitiva.
+
+Isto explica o que está escrito no caderno ano após ano: «pomares muito heterogéneos», «gomos muito
+fechados», «floração muito incerta» — e explica as quebras de dormência que começaram em 2022 (óleo
+em fevereiro de 2023 «com o intuito de homogeneização da floração», TDZ no Américo em outubro de
+2024). Nos três invernos mais fracos depois de 2018 (2020, 2022 e 2024, com 218, 249 e 222 h) foram
+precisas **7, 7 e 9 voltas de vingamento**; nos invernos frios bastaram **5**.
+
+## 2. O fogo bacteriano explica os dois anos que fogem à regra
+
+Na reta que só usa o frio, os dois maiores desvios são **2023 (−11,7 t/ha)** e **2025 (−7,5 t/ha)** —
+exatamente os dois anos que o caderno regista como de fogo bacteriano grave («Dia 1 de Maio
+identificação dos primeiros sintomas»; «Dia 22/5 nove pessoas durante 3,5 dias a tirar fogo de todos
+os pomares, infecção muito grave em Água Tinta e Montes Claros»). Pela diferença para o que o inverno
+prometia, **o fogo custou cerca de 60 t em 2023 e 41 t em 2025**.
+
+Juntando as duas coisas num só modelo:
+
+| Modelo | R² | Erro deixando um ano de fora |
+|---|---|---|
+| média simples | 0,00 | 7,7 t/ha |
+| só frio | 0,47 | 6,7 t/ha |
+| frio + infeções de fogo (mar–jun) | **0,78** | **5,0 t/ha** |
+| frio + marca de ano de fogo (2023, 2025) | 0,83 | 4,5 t/ha |
+| frio + infeções dentro da floração, só a partir de 2022 | 0,86 | 4,8 t/ha |
+
+O modelo honesto, sem usar o que só se sabe depois, é o terceiro:
+
+```
+t/ha = 13,0 + 0,0615 × horas de frio − 0,371 × dias de infeção de fogo (mar–jun)
+```
+
+**Atenção ao 2017**: o modelo conta 9 dias de infeção dentro da floração e mesmo assim foi um bom ano
+(27,4 t/ha). O Maryblyt prevê risco, não doença: sem inóculo não há infeção. No caderno o fogo só
+aparece a partir de 2021 (fosetil «para ajudar as plantas a defenderem-se»), com sintomas em 2023. A
+partir daí os dias de risco passam a custar fruta. É por isso que a versão «só a partir de 2022» é a
+que melhor ajusta — mas essa usa informação do futuro, e por isso não é a que se deve pôr na app.
+
+A duração da floração pesa: **2025 teve a floração mais longa dos 11 anos (37 dias) e foi o desastre;
+2026 teve a mais curta (22 dias) e foi o ano da recuperação.** É o mesmo que já está escrito em
+`modelos.js` — floradas longas apanham mais dias de infeção e as primeiras flores infetadas servem de
+inóculo às últimas.
+
+## 3. Não dá para aprender que produto resultou
+
+Tirando a média de cada parcela e a média de cada ano (efeitos fixos de dois sentidos, 81
+parcela-anos), o que sobra não liga a nada:
+
+| | r |
+|---|---|
+| voltas | 0,02 |
+| fungicidas | −0,18 |
+| inseticidas | −0,10 |
+| paclote | 0,03 |
+| giberelinas | −0,08 |
+
+A razão está nos números: dentro do mesmo ano, as parcelas diferem em **1 a 2 aplicações**
+(desvio-padrão) e em **4 a 15 t/ha**. O pomar é tratado quase todo por igual — não há ensaio nenhum
+dentro deste caderno. Para responder a «este produto resultou» é preciso deixar linhas por tratar e
+registar isso.
+
+O que **se vê** é a cobertura: a percentagem dos dias de risco com tratamento válido. Caiu nos dois
+últimos anos (pedrado 64-65 %, estenfiliose 50 %, contra 85-90 % em 2021-2022), a par com a descida
+para 20 voltas. Em 2026 isso não custou produção, mas é um número a vigiar.
+
+## 4. As parcelas: quem caiu e quanto
+
+| Parcela | 2017-2021 | 2022-2026 | |
+|---|---|---|---|
+| Água Tinta | 40,3 | 16,9 | **−58 %** |
+| Barroncão | 30,9 | 18,8 | −39 % |
+| Tanoeiro | 19,5 | 12,8 | −34 % |
+| Torneiro | 40,1 | 28,5 | −29 % |
+| Pomar | 22,7 | 16,2 | −28 % |
+| Terra do Vale | 13,2 | 14,8 | +12 % |
+| Casal | 7,2 | 9,6 | +34 % |
+| **Pomar todo** | **25,9** | **16,2** | **−37 %** |
+
+**A Água Tinta e o Barroncão são as duas que mais caíram — e são as duas nomeadas na nota do fogo de
+2025.** A Água Tinta é também a única que aparece sozinha nas outras notas de doença: estenfiliose em
+2022 («um grande ataque como não se vê nos últimos 5-6 anos»), Polyram extra em 2024 «por causa do seu
+histórico de estenfiliose», podridões das fossetas apicais em 2023. Era a melhor parcela do pomar, com
+49 t/ha em 2019.
+
+A dispersão entre parcelas desapareceu: desvio-padrão de **14,7 t/ha em 2019**, **4,3 em 2025** e
+**2,4 em 2026**. O pomar ficou uniforme — uniformemente baixo.
+
+## 5. O calibre de junho já diz como vai ser a colheita
+
+Das 54 medições de calibre saem curvas de crescimento para 6 anos. A velocidade de crescimento do
+fruto (mm por dia, ajuste linear) contra os t/ha desse ano: **r = −0,72** (n = 6).
+
+| Ano | mm/dia | Ø a 19 de junho | t/ha |
+|---|---|---|---|
+| 2019 | 0,418 | 37,0 | 33,2 |
+| 2021 | 0,429 | 41,1 | 36,0 |
+| 2022 | 0,483 | 33,1 | 19,5 |
+| 2020 | 0,535 | 35,2 | 16,9 |
+| 2023 | 0,537 | 38,4 | 14,6 |
+| 2018 | 0,546 | 31,3 | 28,7 |
+
+É o efeito da carga: menos frutos crescem mais depressa. Com 6 anos é indicação, não lei — mas usa
+medições que já se fazem e aparece **dois meses antes da colheita**.
+
+## 6. Coisas operacionais que se vêem nos dados
+
+- **A ordem da colheita é sempre a mesma.** Em 2026 (entregas) e em 2021 (notas): Casal e Tanoeiro
+  primeiro, Água Tinta sempre em último, com o pomar todo apanhado em 11 dias (10 a 20 de agosto).
+- **O esforço por tonelada dobrou e voltou a descer**: voltas por tonelada 0,145 em 2021, 0,358 em
+  2024, 0,194 em 2026.
+- **O registo da fertirrega parou.** Há unidades de N, P e K por aplicação em 2017, 2018 e 2019 (só
+  Montes Claros e Água Tinta), texto solto em 2020, duas aplicações em 2021 — e nada a partir de 2022.
+  As folhas «Fertirrega» dos ficheiros de 2024 e 2025 são cópias da de 2019. É precisamente o período
+  em que a produção caiu para metade: não se pode dizer que tenha sido por isso, mas também não se
+  pode excluir, porque não há registo.
+
+## Limites desta análise
+
+- **11 anos são poucos.** Correlação não é causa. O frio e o fogo explicam 78 % da variação, o que
+  deixa 22 % para tudo o resto (carga do ano anterior, poda, rega, nutrição, idade das árvores).
+- **O clima de 2016 a 2024 é reanálise, não a estação.** Validado para o frio e para o fogo, mais
+  fraco no pedrado.
+- **As datas de floração de cada ano foram lidas das notas** («plena floração», «50 % de flor
+  aberta», «35 % F2»). Onde a nota não é clara, a janela é um palpite informado.
+- **Os anos de fogo foram identificados pelas notas**, não por observações registadas. A app tem
+  agora registo de observações; daqui para a frente isto deixa de ser interpretação.
+- As produções de 2016 a 2025 são totais por parcela; só 2026 tem entregas uma a uma.
