@@ -78,8 +78,17 @@ de maio dão os 5,46 kg/ha que a própria folha escreve. O Tanoeiro e o Casal re
 aplicação de setor fica com a dose calculada sobre a área toda da parcela, para que a soma do ano
 feche. **O ano não vem escrito na folha**: é de 2023, confirmado pelo produtor a 17-12-2026. Duas datas estavam fora de ordem e
 ficaram apontadas nas notas: 24/06 no Torneiro entre 21/07 e 25/07, e 30/07 na Terra do Vale entre
-27/06 e 05/07. A composição dos nove produtos não vem na folha: ficam criados em «Adubos e
-adjuvantes» sem composição, e a app calcula as unidades fertilizantes mal ela seja preenchida.
+27/06 e 05/07. A composição não vem na folha e foi procurada nas fichas dos
+fabricantes (17-12-2026): **Novatec Solub BS 21** é 21 % de N (todo amoniacal) + 60 % de SO₃, com DMPP
+e um consórcio de *Bacillus* (COMPO EXPERT); **Excelis 6-3-10** é o RHIZOVIT EXCELIS III 6-3-10 da
+Timac Agro Portugal, 6 % N + 3 % P₂O₅ + 10 % K₂O; o **sulfato de amónio** é o corrente, 21 % N + 60 %
+SO₃. Os outros seis ficaram identificados sem números — o **Sulfacid** é o corretor acidificante da
+Timac e o **Co-actyl** é o CO-ACTYL H, de base orgânica, nenhum com composição publicada; do
+**Azuflow**, **Nitroshot**, **Rotex** e do ferro quelatado não há ficha na net. Os nove ficam criados
+em «Adubos e adjuvantes» com o que se sabe nas notas, e a app calcula as unidades fertilizantes a
+partir da composição (`uniAdu`). **Atenção às unidades**: a Timac vende a gama Excelis ao quilo e as
+folhas da Água Tinta, do Tanoeiro, do Casal e da Terra do Vale apontam-na em litros — nessas parcelas
+as unidades ficam por baixo do real enquanto faltar a densidade do rótulo.
 
 **Produtos.** 265 nomes escritos passam a 186 depois de juntar maiúsculas, acentos e gralhas do mesmo
 produto (`Paclote`/`Paclot`/`PACLOTE`, `RAAN`/`RA AN`/`RaaN`, `Microquel Cuaje`/`Cuage`, os quatro modos

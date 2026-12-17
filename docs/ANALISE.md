@@ -296,17 +296,59 @@ e o Casal já era a parcela mais fraca em 2022 (6,7 t/ha), antes desta campanha.
 outra coisa: **as parcelas não levam o mesmo tratamento, e as diferenças são enormes** — 46 fertirregas
 contra 14, de dois em dois dias contra de sete em sete.
 
-Mais três coisas da folha:
+Mais duas coisas da folha:
 
 - **O calendário.** Nada antes de 8 de maio e nada depois de 3 de agosto. A fertirrega acaba com a
   colheita. Vale a pena perguntar ao técnico o que é que isso deixa de fora, porque é no verão que a
   pereira diferencia os gomos de flor do ano seguinte.
-- **As unidades fertilizantes não se sabem.** A folha tem o produto e os quilos, não a composição.
-  Falta o rótulo de nove produtos — Novatec Solub BS 21, Excelis 6-3-10, Sulfacid, Azuflow, Co-actyl,
-  Nitroshot, Rotex, Ferro quelatado e o sulfato de amónio. **Se** o Novatec for 21 % de N e o Excelis
-  6-3-10, dão de 24 kg de N/ha no Casal a 75 na Terra do Vale, com o Barroncão e o Torneiro nos 68 —
-  ou seja, 2,1 kg de N por tonelada no Torneiro contra 6,2 na Terra do Vale. São contas por confirmar.
 - **O ano não vem escrito na folha** — é de 2023, confirmado pelo produtor.
+
+### 7.1 Os rótulos, procurados nos fabricantes
+
+Dos nove produtos da folha, três ficaram com a composição confirmada na ficha do próprio fabricante —
+e são precisamente os que pesam:
+
+| Produto | O que é | Composição |
+|---|---|---|
+| Novatec Solub BS 21 | COMPO EXPERT, hidrossolúvel para fertirrigação | **21 % N** (todo amoniacal) + 60 % SO₃, com 0,8 % de DMPP e um consórcio de *Bacillus* (o «BS») |
+| Excelis 6-3-10 | É o **RHIZOVIT EXCELIS III 6-3-10** da Timac Agro Portugal, NPK líquido | **6 % N + 3 % P₂O₅ + 10 % K₂O** |
+| Sulfato de amónio | corrente | **21 % N** + 60 % SO₃ |
+
+Os outros seis ficaram identificados mas sem números: o **Sulfacid** é o corretor acidificante da
+Timac (complexos EQM20 e LCN, bilha de 30 kg) e a página portuguesa não declara a composição — a
+ficha do «Sulfacid LCN» do Uruguai dá 15-0-0 (41), outro país e outra designação; o **Co-actyl** é o
+CO-ACTYL H da Timac, fertilizante de base orgânica indicado para pomóideas, também sem composição
+publicada; e do **Azuflow**, **Nitroshot**, **Rotex** e do ferro quelatado não há ficha nenhuma na
+net. Estes seis entram em quantidades pequenas: mesmo pelo seu valor mais provável mudam as contas
+abaixo em cerca de 3 kg de N/ha, a não ser na Terra do Vale (uns 10, pelo Azuflow).
+
+### 7.2 O azoto de 2023
+
+| Parcela | N | P₂O₅ | K₂O | SO₃ | t/ha | kg de N por tonelada |
+|---|---|---|---|---|---|---|
+| Terra do Vale | 74,5 | 3,4 | 11,3 | 194 | 12,0 | 6,2 |
+| Torneiro | 74,3 | 9,2 | 30,8 | 160 | 31,9 | **2,3** |
+| Barroncão | 74,1 | 8,8 | 29,3 | 161 | 17,6 | 4,2 |
+| Água Tinta | 61,6 | 7,6 | 25,5 | 132 | 14,3 | 4,3 |
+| Tanoeiro | 42,5 | 4,5 | 14,9 | 96 | 8,1 | 5,3 |
+| Casal | 23,7 | 4,0 | 13,4 | 45 | 4,7 | 5,0 |
+
+(kg por hectare. As parcelas que apontaram o Excelis em litros — Água Tinta, Tanoeiro, Casal e Terra
+do Vale — ficam por baixo do real, porque a Timac vende a gama ao quilo e falta a densidade do rótulo.)
+
+**E aqui a correlação cai.** Três parcelas levaram o mesmo azoto — **74 kg/ha** na Terra do Vale, no
+Torneiro e no Barroncão — e deram **12,0, 31,9 e 17,6 t/ha**. Mesmo azoto, duas vezes e meia a
+diferença. Entre as seis parcelas, os t/ha contra o N/ha dão r = 0,72, contra os r = 0,83 do número de
+aplicações: o que acompanha a colheita é a **frequência da rega fertilizada**, não a quantidade de
+adubo. E o próprio sinal pode estar ao contrário — rega-se mais vezes onde há mais fruta.
+
+O eficiente do pomar é o Torneiro: **2,3 kg de N por tonelada de pera** contra 6,2 na Terra do Vale,
+quase o triplo pela mesma fruta.
+
+**O enxofre é a outra metade da história.** O Novatec traz 60 % de SO₃, e com o Sulfacid e o Azuflow
+por cima isto é um **programa de acidificação**: de 18 kg de S/ha no Casal a 78 na Terra do Vale. Faz
+sentido com águas alcalinas (é o que o rótulo do Sulfacid diz tratar), mas é muito enxofre para um
+pomar — vale a pena ver o pH do solo e da água de rega ao lado destes números.
 
 
 ## Limites desta análise
@@ -325,4 +367,5 @@ Mais três coisas da folha:
   comparar parcelas com confiança estatística.
 - **O número de frutos por hectare é estimado**, não contado: sai dos quilos a dividir pelo peso
   previsto. Um erro de 10 % no peso é um erro de 10 % na carga.
-- **A fertirrega de 2023 está em quilos de produto, não em unidades fertilizantes.**
+- **As unidades fertilizantes de 2023 contam só três dos nove produtos** (os que têm ficha), e as
+  parcelas que apontaram o Excelis em litros ficam por baixo do real enquanto faltar a densidade.
