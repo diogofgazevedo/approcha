@@ -1,7 +1,7 @@
 # O que 11 anos de caderno dizem sobre o pomar
 
 Análise feita a 17-12-2026 sobre tudo o que está na app: 455 tratamentos de 2016 a 2026 (287 deles
-com notas escritas à mão), 108 produções, 54 medições de calibre, as fertirregas de 2017 a 2021 e o
+com notas escritas à mão), 108 produções, 60 medições de calibre, as fertirregas de 2017 a 2021 e o
 clima horário do pomar. Não mexe em nada: é só leitura.
 
 ## De onde vêm os dados
@@ -159,7 +159,7 @@ A dispersão entre parcelas desapareceu: desvio-padrão de **14,7 t/ha em 2019**
 
 ## 5. O calibre de junho já diz como vai ser a colheita
 
-Das 54 medições de calibre saem curvas de crescimento para 6 anos. A velocidade de crescimento do
+Das medições de calibre saem curvas de crescimento para 6 anos. A velocidade de crescimento do
 fruto (mm por dia, ajuste linear) contra os t/ha desse ano: **r = −0,72** (n = 6).
 
 | Ano | mm/dia | Ø a 19 de junho | t/ha |
@@ -173,6 +173,52 @@ fruto (mm por dia, ajuste linear) contra os t/ha desse ano: **r = −0,72** (n =
 
 É o efeito da carga: menos frutos crescem mais depressa. Com 6 anos é indicação, não lei — mas usa
 medições que já se fazem e aparece **dois meses antes da colheita**.
+
+### 5.1 A série de 2024 da Terra do Vale: seis frutos, seis medições
+
+É a única medição fina que existe: **seis frutos marcados**, seguidos à craveira de 24 de junho a
+24 de julho de 2024, em vez do intervalo escrito à pressa na folha do tratamento.
+
+| Data | Ø médio | Peso médio | mm/dia | Desvio entre frutos |
+|---|---|---|---|---|
+| 24-06 | 49,4 | 69 g | — | 2,8 |
+| 29-06 | 53,1 | 85 g | 0,74 | 3,2 |
+| 08-07 | 57,5 | 107 g | 0,49 | 3,4 |
+| 11-07 | 58,9 | 114 g | 0,46 | 3,5 |
+| 17-07 | 62,4 | 135 g | 0,59 | 3,5 |
+| 24-07 | 63,9 | 144 g | 0,22 | 3,5 |
+
+Quatro coisas saem daqui:
+
+**1. A curva de crescimento da app está certa.** Ajustando a logística aos seis pontos com a taxa que
+a app usa (`CAL.r` = 0,0527/dia, média de 12 pomares do Oeste), o erro é de **2,2 g** em pesos de 69
+a 144 g. Deixando a taxa livre, o melhor ajuste dá 0,0600/dia e 2,1 g de erro — praticamente o mesmo.
+A previsão a 15 de agosto muda de 181 g / 69,4 mm (taxa da app) para 173 g / 68,3 mm (taxa ajustada):
+**8 g e 1 mm de diferença**. Não há razão para mexer no parâmetro.
+
+**2. A hierarquia dos frutos fixa-se cedo.** O Ø de 24 de junho explica o de 24 de julho com
+**r = 0,992**, e os frutos nem trocam de lugar: o maior no primeiro dia é o maior no último. O desvio
+entre frutos *cresce* (2,8 → 3,5 mm), ou seja o fruto grande não só continua grande como se afasta.
+Projetando cada fruto com a sua própria curva até 15 de agosto: 4 frutos em 65–70 mm, 1 em 70–75 e 1
+acima de 75 — **a mesma árvore dá duas a três categorias**. Uma média de calibre esconde isto; é o
+desvio que diz quantas categorias vão sair.
+
+**3. O fruto de 2024 era grande cedo de mais.** A 15 de julho, interpolando: **60,7 mm em 2024**
+contra 45,7 em 2018 e 48,1 em 2019 — anos de 28,7 e 33,2 t/ha. A velocidade em julho era mais baixa
+(0,42 mm/dia contra 0,55 e 0,58), o que não contradiz nada: um fruto já perto do seu tamanho final
+cresce devagar. **O que marca o ano é o nível, não a velocidade dessa altura.** (Os valores de 2018 e
+2019 são intervalos escritos no caderno para o pomar todo, em degraus de 5 mm; a comparação é
+indicação, não medição.)
+
+**4. A carga que isto implica.** A Terra do Vale fez 4 082 kg em 0,31 ha em 2024 = **13 168 kg/ha**.
+Com 181 g por fruto à colheita, são cerca de **73 000 frutos por hectare**. É o número que falta para
+fechar o ciclo: a colheita é frutos × peso, e uma só destas duas coisas foi medida até hoje. Se a
+monda deixasse 20 % mais frutos com o mesmo peso médio, seriam mais 2,6 t/ha.
+
+Para repetir isto em 2027 chegam **seis frutos por parcela, marcados com fita, medidos de 15 em 15
+dias desde o vingamento**. Não é a amostra de 20 a 50 frutos que o cartão da app pede (essa serve
+para a distribuição por calibres); é a amostra que serve para a curva — e dá, em meados de junho, o
+nível que diz como vai ser a colheita.
 
 ## 6. Coisas operacionais que se vêem nos dados
 
@@ -197,3 +243,5 @@ medições que já se fazem e aparece **dois meses antes da colheita**.
 - **Os anos de fogo foram identificados pelas notas**, não por observações registadas. A app tem
   agora registo de observações; daqui para a frente isto deixa de ser interpretação.
 - As produções de 2016 a 2025 são totais por parcela; só 2026 tem entregas uma a uma.
+- **A série fina de calibre é de uma parcela e de um ano** (Terra do Vale, 2024) e são seis frutos.
+  Serve para validar a curva e para ver a dispersão; não serve para comparar parcelas nem anos.

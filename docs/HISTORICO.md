@@ -10,7 +10,7 @@ dados, porque a conversão não é óbvia e um dia alguém vai querer conferir.
 |---|---|
 | Tratamentos | 455, de 17-04-2016 a 20-07-2026 |
 | Linhas de produto | 2623 |
-| Medições de calibre | 54 (uma por parcela à importação) |
+| Medições de calibre | 60 (uma por parcela à importação) |
 | Adubos e adjuvantes criados | 94 |
 
 Ficaram de fora, por decisão do produtor: as folhas `Vinha` (não é pereira) e, para já, as folhas
@@ -56,7 +56,12 @@ a usar. Letras compostas («D3-E-F1», «F2/G/H») ficam pela primeira, com o te
 cadernos de 2016 a 2018 o estado vinha nas observações («Abrolhamento (C3)») e é lido de lá.
 
 **Calibres.** Os milímetros que aparecem na coluna do estado fenológico («20-25mm», «40-45mm») são o
-calibre do fruto à data do tratamento, e vão para «Calibre dos frutos».
+calibre do fruto à data do tratamento, e vão para «Calibre dos frutos». Às 54 lidas dos Excel
+juntaram-se, em dezembro de 2026, **6 medições da Terra do Vale de 2024** dadas pelo produtor: seis
+frutos marcados e seguidos à craveira em 24 e 29 de junho e 8, 11, 17 e 24 de julho (um registo por
+data, os seis diâmetros no campo «Diâmetros dos frutos»). São a única série fina que existe — as
+outras são os intervalos do caderno, para o pomar todo — e serviram para confirmar a curva de
+crescimento da app (`CAL.r`); a leitura está em `docs/ANALISE.md`, ponto 5.1.
 
 **Produtos.** 265 nomes escritos passam a 186 depois de juntar maiúsculas, acentos e gralhas do mesmo
 produto (`Paclote`/`Paclot`/`PACLOTE`, `RAAN`/`RA AN`/`RaaN`, `Microquel Cuaje`/`Cuage`, os quatro modos
