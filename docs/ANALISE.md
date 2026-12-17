@@ -1,7 +1,7 @@
 # O que 11 anos de caderno dizem sobre o pomar
 
 Análise feita a 17-12-2026 sobre tudo o que está na app: 455 tratamentos de 2016 a 2026 (287 deles
-com notas escritas à mão), 108 produções, 60 medições de calibre, as fertirregas de 2017 a 2021 e o
+com notas escritas à mão), 108 produções, 99 medições de calibre, as fertirregas de 2017 a 2021, a fertirrega completa de 2023 e o
 clima horário do pomar. Não mexe em nada: é só leitura.
 
 ## De onde vêm os dados
@@ -220,6 +220,49 @@ dias desde o vingamento**. Não é a amostra de 20 a 50 frutos que o cartão da 
 para a distribuição por calibres); é a amostra que serve para a curva — e dá, em meados de junho, o
 nível que diz como vai ser a colheita.
 
+### 5.2 A série de 2023: três parcelas, cinco frutos cada
+
+Água Tinta, Montes Claros (Barroncão) e Casal, de 1 de junho a 31 de julho de 2023, cinco frutos
+marcados por parcela — 39 medições. É a série mais completa que o pomar tem.
+
+| Parcela | Medições | Ø 1/06 | Ø 31/07 | mm/dia | Taxa logística ajustada | Erro do ajuste | t/ha 2023 |
+|---|---|---|---|---|---|---|---|
+| Água Tinta | 10 | 27,1 | 58,4 | 0,528 | 0,0520 | 1,5 g | 14,3 |
+| Barroncão | 13 | 29,4 | 59,6 | 0,517 | 0,0530 | 0,7 g | 17,6 |
+| Casal | 16 | 30,4 | 60,8 | 0,544 | 0,0590 | 2,5 g | **4,7** |
+
+**A taxa da app ficou validada quatro vezes.** `CAL.r` = 0,0527/dia vinha de 12 pomares do Oeste.
+Ajustada livremente a cada série dá 0,0520, 0,0530 e 0,0590 em 2023 e 0,0600 em 2024 — três das
+quatro a menos de 1 % do valor usado. O crescimento do fruto neste pomar é o do Oeste.
+
+**O que decide a colheita é o número de frutos, não o calibre.** Juntando a previsão do peso à
+colheita com os quilos realmente apanhados:
+
+| Parcela | kg/ha 2023 | Peso previsto a 15/08 | Frutos por hectare |
+|---|---|---|---|
+| Água Tinta | 14 341 | 133 g | ~108 000 |
+| Barroncão | 17 569 | 140 g | ~125 300 |
+| Casal | 4 730 | 154 g | ~30 700 |
+
+O Casal teve o **maior fruto do pomar e a pior colheita**: quatro vezes menos frutos do que o
+Barroncão e apenas 10 % mais peso em cada um. Entre parcelas, o peso do fruto varia 16 % e o número
+de frutos varia 4 vezes — **a colheita é o número de frutos**. O calibre diz que a carga é baixa, não
+quanto se vai apanhar. É por isso que medir calibres não chega: falta contar frutos (por metro de
+ramo ou por árvore, em junho), que é a única coisa que nunca foi medida.
+
+**A hierarquia dos frutos.** Como em 2024, o Ø de junho manda no de julho: r = 0,91 na Água Tinta e
+0,84 no Casal. O Barroncão é a exceção — **r = −0,24**, com o fruto que começou mais pequeno (28,0 mm)
+a acabar o maior (66,1 mm, +38 mm contra os +26 do fruto 1). Ou é um fruto marcado trocado pelo
+caminho, ou foi mesmo assim; com cinco frutos não se sabe.
+
+**A estenfiliose de 29 de junho decide-se na parcela, não na calda.** Na mesma folha: **14 % de
+frutos com estenfiliose na Água Tinta e 1 % nos Montes Claros**. Os tratamentos de 2023 foram do
+pomar todo, e nesse ano o modelo da app teve 33 dias de alerta de estenfiliose com **28 cobertos
+(85 %)** — a melhor cobertura de sempre a seguir a 2022. Catorze vezes mais doença numa parcela com
+exatamente a mesma proteção: a diferença está na parcela (vigor, arejamento, humidade à superfície,
+inóculo), não no produto. É o mesmo resultado do ponto 4, visto de outro lado.
+
+
 ## 6. Coisas operacionais que se vêem nos dados
 
 - **A ordem da colheita é sempre a mesma.** Em 2026 (entregas) e em 2021 (notas): Casal e Tanoeiro
@@ -232,6 +275,41 @@ nível que diz como vai ser a colheita.
   em que a produção caiu para metade: não se pode dizer que tenha sido por isso, mas também não se
   pode excluir, porque não há registo.
 
+## 7. A fertirrega de 2023, aplicação a aplicação
+
+O ponto 6 dizia que o registo da fertirrega tinha parado em 2021. Parou **no Excel**: de 2023 há a
+folha do produtor com as 178 aplicações, parcela a parcela, de 8 de maio a 3 de agosto.
+
+| Parcela | ha | Aplicações | Novatec Solub BS 21 | Excelis 6-3-10 | Dias entre aplicações | t/ha 2023 |
+|---|---|---|---|---|---|---|
+| Barroncão (Montes Claros) | 1,15 | 46 | 242 kg/ha | 293 kg/ha | 1,9 | 17,6 |
+| Torneiro | 0,68 | 45 | 238 | 308 | 2,0 | 31,9 |
+| Água Tinta | 1,02 | 27 | 221 | 255 L/ha | 3,1 | 14,3 |
+| Tanoeiro | 0,94 | 26 | 160 | 149 L/ha | 3,5 | 8,1 |
+| Casal | 0,67 | 14 | 75 | 134 L/ha | 6,7 | 4,7 |
+| Terra do Vale | 0,31 | 20 | 323 | 113 L/ha | 5,1 | 12,0 |
+
+**O Casal levou um terço do adubo do Barroncão e deu um quarto da fruta.** Entre as seis parcelas, o
+número de aplicações e os t/ha andam juntos: **r = 0,83**. Com seis parcelas e um ano não se pode
+dizer que a fertirrega tenha feito a colheita — **aduba-se mais onde há mais fruta para alimentar**,
+e o Casal já era a parcela mais fraca em 2022 (6,7 t/ha), antes desta campanha. O que fica provado é
+outra coisa: **as parcelas não levam o mesmo tratamento, e as diferenças são enormes** — 46 fertirregas
+contra 14, de dois em dois dias contra de sete em sete.
+
+Mais três coisas da folha:
+
+- **O calendário.** Nada antes de 8 de maio e nada depois de 3 de agosto. A fertirrega acaba com a
+  colheita. Vale a pena perguntar ao técnico o que é que isso deixa de fora, porque é no verão que a
+  pereira diferencia os gomos de flor do ano seguinte.
+- **As unidades fertilizantes não se sabem.** A folha tem o produto e os quilos, não a composição.
+  Falta o rótulo de nove produtos — Novatec Solub BS 21, Excelis 6-3-10, Sulfacid, Azuflow, Co-actyl,
+  Nitroshot, Rotex, Ferro quelatado e o sulfato de amónio. **Se** o Novatec for 21 % de N e o Excelis
+  6-3-10, dão de 24 kg de N/ha no Casal a 75 na Terra do Vale, com o Barroncão e o Torneiro nos 68 —
+  ou seja, 2,1 kg de N por tonelada no Torneiro contra 6,2 na Terra do Vale. São contas por confirmar.
+- **O ano não vem escrito na folha.** Foi assumido 2023 por ter chegado com as medições de calibre
+  desse ano e por as parcelas e os setores baterem certo; basta uma palavra para corrigir.
+
+
 ## Limites desta análise
 
 - **11 anos são poucos.** Correlação não é causa. O frio e o fogo explicam 78 % da variação, o que
@@ -243,5 +321,10 @@ nível que diz como vai ser a colheita.
 - **Os anos de fogo foram identificados pelas notas**, não por observações registadas. A app tem
   agora registo de observações; daqui para a frente isto deixa de ser interpretação.
 - As produções de 2016 a 2025 são totais por parcela; só 2026 tem entregas uma a uma.
-- **A série fina de calibre é de uma parcela e de um ano** (Terra do Vale, 2024) e são seis frutos.
-  Serve para validar a curva e para ver a dispersão; não serve para comparar parcelas nem anos.
+- **As séries finas de calibre são de cinco ou seis frutos** (2023 em três parcelas, 2024 na Terra do
+  Vale). Chegam para validar a curva, para ver a dispersão e para estimar a carga; não chegam para
+  comparar parcelas com confiança estatística.
+- **O número de frutos por hectare é estimado**, não contado: sai dos quilos a dividir pelo peso
+  previsto. Um erro de 10 % no peso é um erro de 10 % na carga.
+- **A fertirrega de 2023 está em quilos de produto, não em unidades fertilizantes**, e o ano foi
+  assumido.

@@ -3,7 +3,7 @@ import {S,all,days,flt,lastDay,stationOf} from './dados.js';
 import {P,F4C,interp,models} from './modelos.js';
 import {aReal} from './parcelas.js';
 import {CH,chuvaDados,chuvaAbrir,CHILL,CP,PV,chillSeason,compData,diaDados,frEst,frMod,frioData,metDays,metEst,necOf,seasonStart} from './meteo.js';
-import {prodAnos} from './registos.js';
+import {prodAnos,uniAdu} from './registos.js';
 import {PN,last24,riscos} from './painel.js';
 import {charts,css} from './main.js';
 
@@ -201,7 +201,7 @@ function drawMod(m){tema();
  }
  if(m.id==='adubacoes'&&$('#chAdu')){
   const ps=all('parcelas'),r=all('adubacoes').filter(x=>!flt.ano||year(x.data)===flt.ano);
-  charts.push(new Chart($('#chAdu'),{type:'bar',data:{labels:ps.map(p=>p.nome),datasets:[['n','N'],['p','P₂O₅'],['k','K₂O'],['ca','CaO']].map(([k,l],i)=>({label:l,backgroundColor:pal[i],data:ps.map(p=>sum(r.filter(x=>x.parcela===p.id).map(x=>x[k])))}))},options:o}));
+  charts.push(new Chart($('#chAdu'),{type:'bar',data:{labels:ps.map(p=>p.nome),datasets:[['n','N'],['p','P₂O₅'],['k','K₂O'],['ca','CaO']].map(([k,l],i)=>({label:l,backgroundColor:pal[i],data:ps.map(p=>sum(r.filter(x=>x.parcela===p.id).map(x=>uniAdu(x,k))))}))},options:o}));
  }
 }
 export {drawPainel,drawMeteo,drawChuva,drawDia,drawModelos,drawHero,drawFrioAll,drawFrio,drawPrev,drawComp,drawMod};

@@ -10,7 +10,7 @@ dados, porque a conversão não é óbvia e um dia alguém vai querer conferir.
 |---|---|
 | Tratamentos | 455, de 17-04-2016 a 20-07-2026 |
 | Linhas de produto | 2623 |
-| Medições de calibre | 60 (uma por parcela à importação) |
+| Medições de calibre | 99 (uma por parcela à importação) |
 | Adubos e adjuvantes criados | 94 |
 
 Ficaram de fora, por decisão do produtor: as folhas `Vinha` (não é pereira) e, para já, as folhas
@@ -57,11 +57,29 @@ cadernos de 2016 a 2018 o estado vinha nas observações («Abrolhamento (C3)»)
 
 **Calibres.** Os milímetros que aparecem na coluna do estado fenológico («20-25mm», «40-45mm») são o
 calibre do fruto à data do tratamento, e vão para «Calibre dos frutos». Às 54 lidas dos Excel
-juntaram-se, em dezembro de 2026, **6 medições da Terra do Vale de 2024** dadas pelo produtor: seis
-frutos marcados e seguidos à craveira em 24 e 29 de junho e 8, 11, 17 e 24 de julho (um registo por
-data, os seis diâmetros no campo «Diâmetros dos frutos»). São a única série fina que existe — as
-outras são os intervalos do caderno, para o pomar todo — e serviram para confirmar a curva de
-crescimento da app (`CAL.r`); a leitura está em `docs/ANALISE.md`, ponto 5.1.
+juntaram-se, em dezembro de 2026, as **séries de frutos marcados** dadas pelo produtor: **39 medições
+de 2023** (cinco frutos por parcela na Água Tinta, nos Montes Claros e no Casal, de 1 de junho a 31 de
+julho) e **6 medições da Terra do Vale de 2024** (seis frutos, de 24 de junho a 24 de julho). Um
+registo por data e por parcela, os diâmetros separados por espaços no campo «Diâmetros dos frutos».
+São as únicas séries finas que existem — as outras são os intervalos do caderno, para o pomar todo —
+e serviram para confirmar a curva de crescimento da app (`CAL.r`); a leitura está em
+`docs/ANALISE.md`, pontos 5.1 e 5.2. Três apontamentos da folha de 2023 ficaram nas notas do registo:
+a medição de 27 de junho não diz a parcela (os valores e a ordem dos frutos são os do Casal), o fruto
+2 da Água Tinta de 17 de julho está marcado com «???» na própria folha, e o fruto 3 do Casal caiu a 24
+de julho. Os valores ficam como foram escritos.
+
+**Fertirrega de 2023.** O ficheiro passou a ter `adubacoes`: as **178 aplicações** da folha do
+produtor, de 8 de maio a 3 de agosto, em seis parcelas (Montes Claros/Barroncão, Torneiro, Água
+Tinta, Tanoeiro, Casal e Terra do Vale). A folha dá o **total aplicado em cada parcela**; no ficheiro
+fica a quantidade **por hectare**, com o total e a área nas notas, porque é esse o campo da app. As
+aplicações que a folha diz serem «total com o Torneiro» ou «total com os Montes Claros» são repartidas
+pelas duas parcelas na proporção da área (1,15 e 0,68 ha) — é assim que os 5 kg de Co-actyl de 8 e 11
+de maio dão os 5,46 kg/ha que a própria folha escreve. O Tanoeiro e o Casal regam por setores: cada
+aplicação de setor fica com a dose calculada sobre a área toda da parcela, para que a soma do ano
+feche. **O ano não vem escrito na folha** e foi assumido 2023. Duas datas estavam fora de ordem e
+ficaram apontadas nas notas: 24/06 no Torneiro entre 21/07 e 25/07, e 30/07 na Terra do Vale entre
+27/06 e 05/07. A composição dos nove produtos não vem na folha: ficam criados em «Adubos e
+adjuvantes» sem composição, e a app calcula as unidades fertilizantes mal ela seja preenchida.
 
 **Produtos.** 265 nomes escritos passam a 186 depois de juntar maiúsculas, acentos e gralhas do mesmo
 produto (`Paclote`/`Paclot`/`PACLOTE`, `RAAN`/`RA AN`/`RaaN`, `Microquel Cuaje`/`Cuage`, os quatro modos

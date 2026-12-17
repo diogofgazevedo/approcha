@@ -1,9 +1,9 @@
 // Histórico do caderno de campo: os Excel de 2016 a 2026 lidos de uma vez.
 //
-// Trabalho feito: os 455 tratamentos entraram na app a 16-12-2026. O botão saiu das Definições
-// para não ficar lá uma coisa que já não se usa; o módulo fica, e para o repor basta importar
-// `openHist` no main.js, pôr outra vez o botão nas Definições e voltar a copiar a pasta `dados`
-// no publicar.sh. O que esta importação criou continua marcado com `hist:1`.
+// Trabalho feito: os 455 tratamentos entraram na app a 16-12-2026, as produções a seguir e, a
+// 17-12-2026, as séries de calibre de frutos marcados e a fertirrega de 2023. O botão «Ver o que
+// há para importar» está nas Definições (`#bHist` no main.js) e pode-se carregar as vezes que for
+// preciso. O que esta importação criou fica marcado com `hist:1`.
 //
 // O ficheiro `dados/historico.json` traz os tratamentos já limpos (parcelas pelo nome, doses
 // por hectolitro, estados fenológicos na escala da APAS) mas nada entra na base de dados sem
@@ -49,6 +49,7 @@ const chave=(t,ids)=>t.data+'|'+[...(ids||t.parcelas||[])].sort().join(',')+'|'+
 // A chave de uma produção: uma entrega é a data, a parcela e o n.º do recibo (no mesmo dia
 // pode haver duas entregas da mesma parcela); um total de ano é o ano e a parcela.
 const chaveP=x=>x.data+'|'+x.parcela+'|'+(x.rec||'ano');
+const chaveA=x=>x.data+'|'+x.parcela+'|'+fold(x.adubo||'');
 
 let H=null;
 async function carregar(){
@@ -94,15 +95,23 @@ function plano(H){
   const k=chaveP({...x,parcela:p.id});vivosP.add(k);
   if(!jaP.has(k))prod.push({...x,pid:p.id});
  }
+ // fertirrega: uma adubação por data, parcela e produto
+ const AA=all('adubacoes'),jaA=new Map(AA.map(x=>[chaveA(x),x])),adb=[],vivosA=new Set();
+ for(const x of (H.adubacoes||[])){
+  const p=acharParc(x.parcela,PL,aprox);if(!p){semP.set(x.parcela,(semP.get(x.parcela)||0)+1);continue}
+  const k=chaveA({...x,parcela:p.id});vivosA.add(k);
+  if(!jaA.has(k))adb.push({...x,pid:p.id});
+ }
  // o que uma importação anterior criou e já não corresponde a nada no ficheiro
  const sobram=TT.filter(x=>x.hist&&!vivos.has(chave(x)))
   .concat(CC.filter(c=>c.hist&&!vivosC.has(c.data+'|'+c.parcela)))
-  .concat(PP.filter(x=>x.hist&&!vivosP.has(chaveP(x))));
+  .concat(PP.filter(x=>x.hist&&!vivosP.has(chaveP(x))))
+  .concat(AA.filter(x=>x.hist&&!vivosA.has(chaveA(x))));
  const fito=new Set(),hist=new Set();
  for(const t of novos)for(const p of t.produtos){
   if(p.tipo!=='fito')continue;(p.hist?hist:fito).add(p.nome)}
- const antes={t:TT.filter(x=>x.hist).length,c:CC.filter(x=>x.hist).length,p:PP.filter(x=>x.hist).length};
- return {novos,repet,adu,cal,prod,sobram,semP,aprox,fito:[...fito],hist:[...hist],PM,IM,antes};
+ const antes={t:TT.filter(x=>x.hist).length,c:CC.filter(x=>x.hist).length,p:PP.filter(x=>x.hist).length,a:AA.filter(x=>x.hist).length};
+ return {novos,repet,adu,cal,prod,adb,sobram,semP,aprox,fito:[...fito],hist:[...hist],PM,IM,antes};
 }
 
 function recTrat(t,PM,IM){
@@ -153,7 +162,7 @@ async function gravar(c,recs,prog){
 // Um registo escrito à mão nunca é apagado, mesmo que o ficheiro não o tenha.
 async function apagar(L){
  let i=0;
- for(const x of L){await del(x.diam!==undefined?'calibres':x.kg!==undefined?'producoes':'tratamentos',x.id);
+ for(const x of L){await del(x.adubo!==undefined?'adubacoes':x.diam!==undefined?'calibres':x.kg!==undefined?'producoes':'tratamentos',x.id);
   if(++i%20===0)toast('A limpar o que já não existe… '+i+' de '+L.length)}
  return L.length;
 }
@@ -179,8 +188,14 @@ async function importar(P,comCal){
    hist:1,_upd:Date.now()}));
   np=await gravar('producoes',PR,(i,n)=>toast('A importar produções… '+i+' de '+n));
  }
+ let na=0;
+ if(P.adb.length){
+  const AD=P.adb.map(x=>({id:uid(),data:x.data,parcela:x.pid,adubo:x.adubo,tipo:x.tipo||'Fertirrega',
+   ...(x.qtd!==undefined?{qtd:x.qtd}:{}),notas:x.notas||'',hist:1,_upd:Date.now()}));
+  na=await gravar('adubacoes',AD,(i,n)=>toast('A importar a fertirrega… '+i+' de '+n));
+ }
  const nf=P.sobram.length?await apagar(P.sobram):0;
- return {t:nt,i:ins.length,c:nc,p:np,f:nf};
+ return {t:nt,i:ins.length,c:nc,p:np,a:na,f:nf};
 }
 
 async function openHist(){
@@ -207,23 +222,24 @@ async function openHist(){
  ${linha('Adubos e adjuvantes a criar',P.adu.length)}
  ${P.repet.length?linha('Já existiam na app (saltados)',P.repet.length):''}
  ${linha('Medições de calibre a criar',P.cal.length)}
+ ${linha('Adubações de fertirrega a criar',P.adb.length)}
  ${linha('Produções a criar','<b>'+P.prod.length+'</b>'+(P.prod.length?' <span class="note">('+P.prod.filter(x=>x.tipo==='entrega').length+' entregas de fruta e '+P.prod.filter(x=>x.tipo==='ano').length+' totais por ano)</span>':''))}
  </tbody></table>
  ${P.hist.length?`<p class="note" style="margin-top:8px">Sem ficha na DGAV de hoje, ficam com o nome como foi escrito: ${esc(P.hist.slice(0,14).join(', '))}${P.hist.length>14?'…':''}</p>`:''}
  ${P.aprox.size?`<p class="note" style="margin-top:8px">Nomes do caderno ligados à parcela da app: ${esc([...P.aprox].map(([a,b])=>a+' → '+b).join(' · '))}.</p>`:''}
  ${P.semP.size?`<p class="note" style="color:var(--warn)">Parcelas que não encontrei na app: <b>${esc([...P.semP.keys()].join(', '))}</b> — ficam de fora ${[...P.semP.values()].reduce((x,y)=>x+y,0)} tratamentos, e os outros entram sem essa parcela. Na app estão: ${esc(all('parcelas').map(x=>x.nome).join(', '))}. Se for a mesma com outro nome, mude o nome na página das Parcelas e importe outra vez.</p>`:''}
  ${P.cal.length?`<label class="row" style="gap:8px;align-items:center;margin:10px 0"><input type="checkbox" id="hcCal" checked style="min-height:0;width:auto"> Criar também as ${P.cal.length} medições de calibre anotadas nos tratamentos</label>`:''}
- ${P.antes.t?`<p class="note" style="margin-top:8px">Já lá estão <b>${P.antes.t} tratamentos${P.antes.c?', '+P.antes.c+' calibres':''}${P.antes.p?' e '+P.antes.p+' produções':''}</b> desta mesma origem: só se cria o que falta${P.sobram.length?` e apagam-se <b>${P.sobram.length}</b> que já não existem nesta leitura`:''}. Os registos escritos à mão não se tocam.</p>`:''}
+ ${P.antes.t?`<p class="note" style="margin-top:8px">Já lá estão <b>${P.antes.t} tratamentos${P.antes.c?', '+P.antes.c+' calibres':''}${P.antes.p?', '+P.antes.p+' produções':''}${P.antes.a?' e '+P.antes.a+' adubações':''}</b> desta mesma origem: só se cria o que falta${P.sobram.length?` e apagam-se <b>${P.sobram.length}</b> que já não existem nesta leitura`:''}. Os registos escritos à mão não se tocam.</p>`:''}
  ${P.antes.t?`<p class="note" style="margin-top:10px">A app não vê o que se perdeu pelo caminho: se um documento ficou por gravar no servidor, ela continua a mostrá-lo aqui. <b>Gravar outra vez</b> volta a enviar os ${P.antes.t} tratamentos${P.antes.c?' e '+P.antes.c+' calibres':''} do caderno — grava por cima dos mesmos, não duplica nada.</p>`:''}
  <div class="row qbt" style="margin-top:12px"><button type="button" class="btn" id="fc">Cancelar</button>
  ${P.antes.t?`<button type="button" class="btn" id="fr">Gravar outra vez</button>`:''}
- <button type="button" class="btn p" id="fs"${P.novos.length||P.sobram.length||P.cal.length||P.adu.length||P.prod.length?'':' disabled'}>Importar</button></div>`;
+ <button type="button" class="btn p" id="fs"${P.novos.length||P.sobram.length||P.cal.length||P.adu.length||P.prod.length||P.adb.length?'':' disabled'}>Importar</button></div>`;
  const close=()=>$('#dlg').close();
  $('#fx').onclick=close;$('#fc').onclick=close;
  $('#fs').onclick=async()=>{
   $('#fs').disabled=true;$('#fs').textContent='A importar…';
   try{const r=await importar(P,$('#hcCal')?.checked);
-   close();toast(r.t+' tratamentos, '+r.i+' adubos, '+r.c+' calibres e '+r.p+' produções importados'+(r.f?', '+r.f+' apagados':''));
+   close();toast(r.t+' tratamentos, '+r.i+' adubos, '+r.c+' calibres, '+r.p+' produções e '+r.a+' adubações importados'+(r.f?', '+r.f+' apagados':''));
    location.hash='#tratamentos';
   }catch(e){console.error(e);toast('Erro ao importar: '+(e?.message||e?.code||'erro'))}
  };

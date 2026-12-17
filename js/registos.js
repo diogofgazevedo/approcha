@@ -8,11 +8,24 @@ import {ename,pname,render,toast} from './main.js';
 let curMod=null;
 function cellVal(m,r,k){
  if(k==='_sig')return r.areaSig??null;
+ if(m.id==='adubacoes'&&(k==='n'||k==='p'||k==='k'||k==='ca'))return uniAdu(r,k);
  if(k==='_isfim')return r.is&&r.data?addD(r.data,+r.is):'';
  if(k==='_receita')return r.kg&&r.preco?r.kg*r.preco:null;
  if(k==='_dose')return r.dose;
  if(k==='_n'||k==='_dmed'||k==='_pmed'){const c=calStats(r);return c?{_n:c.n,_dmed:c.dmed,_pmed:c.pmed}[k]:null}
  return r[k];
+}
+// Unidades fertilizantes de uma adubação: o que estiver escrito na ficha manda sempre. Faltando,
+// calculam-se pela composição do adubo em "Adubos e adjuvantes" (% do rótulo × quantidade por
+// hectare) — é só leitura, não se grava nada por cima do que foi registado. Assim basta pôr a
+// composição uma vez em cada adubo para as 178 adubações do caderno darem unidades.
+const _fd=x=>String(x||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/\s+/g,' ').trim();
+function uniAdu(r,k){
+ const v=r[k];if(v!==''&&v!=null&&!Number.isNaN(+v))return +v;
+ if(!r.qtd)return null;
+ const i=all('insumos').find(x=>_fd(x.nome)===_fd(r.adubo));
+ const pc=i?+i[k]:0;
+ return pc?+(r.qtd*pc/100).toFixed(1):null;
 }
 function cellHtml(m,r,k){
  const v=cellVal(m,r,k);const fdef=m.f.find(x=>x[0]===k);
@@ -48,7 +61,7 @@ function summaryOf(m,r){
  if(m.id==='parcelas')return [['Área total (P3)',fn(sum(r.map(aOf)),2)+' ha'],['Árvores',fn(sum(r.map(x=>x.arvores)),0)],['Parcelas',r.length]];
  if(m.id==='tratamentos'){const by={};r.forEach(x=>by[x.alvo]=(by[x.alvo]||0)+1);const top=Object.entries(by).sort((a,b)=>b[1]-a[1])[0];return [['Tratamentos',r.length],['Mais frequente',top?top[0].split(' (')[0]+' ('+top[1]+')':'–'],['IS ativos',r.filter(x=>x.is&&addD(x.data,+x.is)>=today()).length]]}
  if(m.id==='regas')return [['Regas',r.length],['Dotação total',fn(sum(r.map(x=>x.mm)),0)+' mm'],['Volume total',fn(sum(r.map(x=>x.m3)),0)+' m³']];
- if(m.id==='adubacoes')return [['N',fn(sum(r.map(x=>x.n)),0)+' kg/ha'],['P₂O₅',fn(sum(r.map(x=>x.p)),0)+' kg/ha'],['K₂O',fn(sum(r.map(x=>x.k)),0)+' kg/ha']];
+ if(m.id==='adubacoes')return [['N',fn(sum(r.map(x=>uniAdu(x,'n'))),0)+' kg/ha'],['P₂O₅',fn(sum(r.map(x=>uniAdu(x,'p'))),0)+' kg/ha'],['K₂O',fn(sum(r.map(x=>uniAdu(x,'k'))),0)+' kg/ha']];
  if(m.id==='trabalhos')return [['Horas',fn(sum(r.map(x=>x.horas)),0)+' h'],['Custo',fn(sum(r.map(x=>x.custo)),0)+' €'],['Planeados',r.filter(x=>x.estado==='Planeado').length]];
  if(m.id==='registos')return [['Observações',r.length],['Acima do NEA',r.filter(x=>x.limiar==='Sim').length],['Capturas',fn(sum(r.map(x=>x.armadilha)),0)]];
  if(m.id==='producoes'){const kg=sum(r.map(x=>x.kg));const pa=flt.parcela?aReal(S.parcelas.get(flt.parcela)):area;return [['Produção',fn(kg/1000,1)+' t'],['Produtividade',pa?fn(kg/1000/pa,1)+' t/ha':'–'],['Receita',fn(sum(r.map(x=>(+x.kg||0)*(+x.preco||0))),0)+' €']]}
@@ -300,4 +313,4 @@ function openQuick(NIC){
  $('#dlg').showModal();
 }
 const setCurMod=v=>(curMod=v);
-export {eqList,curMod,cellVal,cellHtml,rowsOf,summaryOf,vMod,prodAnos,prodParc,CAL,pesoD,diamP,calStats,calPrev,calibreCard,field,AMOST,openForm,openQuick,setCurMod};
+export {eqList,curMod,cellVal,uniAdu,cellHtml,rowsOf,summaryOf,vMod,prodAnos,prodParc,CAL,pesoD,diamP,calStats,calPrev,calibreCard,field,AMOST,openForm,openQuick,setCurMod};
