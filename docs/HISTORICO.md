@@ -130,3 +130,45 @@ recibo, parcela, quantidade, palotes) e um quadro «Produção por Pomar» com o
   a sua própria coluna (83 904). Não há parcela nenhuma por trás desses 1 946 kg, por isso ficou a soma
   das parcelas; o mais provável é ser um total antigo que não foi refeito quando a Terra do Poço passou
   a 1 000 kg (também um valor redondo de mais).
+
+## Composição dos adubos (17-12-2026)
+
+Os 103 adubos e adjuvantes do caderno de campo entraram na app só com o nome, a categoria e o número de
+linhas em que aparecem. **O rótulo da embalagem manda sempre**; o que se procurou na net foram as fichas
+técnicas dos fabricantes, para quem não tem o saco à mão. Doze produtos ficaram com a composição do
+fabricante:
+
+| Produto | Fabricante | Composição da ficha | Linhas no caderno |
+|---|---|---|---|
+| Microquel Cuaje | Fertinagro Biotech | 6 % N (amoniacal) + 30 % P₂O₅ + 8 % B + 2 % Mo + 2 % aminoácidos livres | 25 |
+| Topcal (Microquel Amin Topcal) | Fertinagro Biotech | 10 % CaO + 2 % N (1,2 orgânico) + 6 % aminoácidos livres + 9 % matéria orgânica | 16 |
+| Fetrilon Combi 1 | COMPO EXPERT | 3,3 % MgO + 0,5 % B + 1,5 % Cu + 4 % Fe + 4 % Mn + 0,1 % Mo + 1,5 % Zn (EDTA), sem azoto | 27 |
+| Combi Stipp (Basfoliar CombiStipp) | COMPO EXPERT | 9 % N nítrico + 15 % CaO + 1 % MgO + 0,2 % B + 0,4 % Mn + 0,01 % Zn | 3 |
+| Basfoliar Kelp SL | COMPO EXPERT | *Ecklonia maxima* 48,5 % p/v + 0,49 % N + 0,87 % P₂O₅ + 0,26 % K₂O | 5 |
+| Fertileader Elite | Timac Agro | NK(Ca) 9-0-6 + 12 % CaO + 0,2 % B | 10 |
+| Prev B2 | Oro Agri | 2,1 % B solúvel, em base de óleo de laranja | 19 |
+| Siapton | Isagro / Gowan | 8,5 % N orgânico; aminoácidos totais 49 %, livres 24,4 % | 6 |
+| Naturamin WSP | Daymsa | 80 % aminoácidos livres | 5 |
+| Inex-A | Cosmocel | tensioativo não iónico (álcoois etoxilados) — molhante, sem valor fertilizante | 44 |
+| Novatec Solub BS 21 | COMPO EXPERT | 21 % N amoniacal + 60 % SO₃ (+ DMPP e *Bacillus*) | fertirrega 2023 |
+| Excelis 6-3-10 | Timac Agro | 6 % N + 3 % P₂O₅ + 10 % K₂O (Rhizovit Excelis III) | fertirrega 2023 |
+
+Identificados mas sem a tabela de garantias publicada: Fetrilon 13 % (ferro EDTA, o 13 % é o Fe),
+Basfoliar Calplus, Basfoliar Fruit e Basfoliar Laranja (gama Basfoliar da COMPO), Goemar BM86 e
+BM Engorde (gama Goemar, hoje Timac), Boramin Ca Plus (Biolchim/Rovensa — a ficha que há é a do
+Boramin Ca: ~8 % Ca + 0,21 % B) e Sulfacid e Co-actyl (Timac, da fertirrega de 2023).
+
+**O que falta é o rótulo, não a pesquisa.** Três casos:
+
+1. **Nomes que são abreviaturas do caderno** — PFB, RAAN, FW, H85, PEA 2. Sem o nome comercial não há
+   ficha que se possa procurar.
+2. **Nomes genéricos de função** — Boro, Amónio, Micros, Algas, Algas Frio, Aminoácidos, Molhante,
+   Aderente, Detergente, Ácido fosfórico. O que são sabe-se (o ácido fosfórico a 75 % tem 54 % de
+   P₂O₅, a 85 % tem 61 %); qual foi a embalagem é que não.
+3. **Produtos reais sem ficha publicada** — a gama Promi (nove produtos; a gama parecida que existe
+   publicada é a Promi-Fertil da Promisol, que não tem nenhum destes nomes), Cytolan Algas, Eckosil,
+   FitoAlgas Green, Calboron, Calcigik, Kalzyo, Calphomyt, Aminovalle, MissValle, Folitop Aminokualium
+   e os restantes de uma só aplicação.
+
+Cada um ficou com uma nota a dizer em que caso está, para se saber o que procurar quando se for ao
+armazém. Uma fotografia do rótulo resolve qualquer deles.

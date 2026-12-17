@@ -82,6 +82,19 @@ function plano(H){
   novos.push({...t,ids});
  }
  const adu=H.adubos.filter(a=>!IM.has(fold(a.nome)));
+ // Adubos que já estão na app mas sem composição: as fichas dos fabricantes chegaram depois da
+ // primeira importação, por isso completa-se o que estiver **vazio** — nunca o que o utilizador
+ // escreveu, que é o que ele viu no rótulo. Também é por diferença: repete-se à vontade.
+ const aduU=[];
+ for(const a of H.adubos){
+  const i=IM.get(fold(a.nome));if(!i)continue;
+  const pat={};
+  for(const k of ['comp','fab','dens','n','p','k','ca','mg','b'])
+   if(a[k]!==undefined&&a[k]!==''&&(i[k]===undefined||i[k]===''||i[k]===null))pat[k]=a[k];
+  // a nota automática da importação pode dar lugar à da ficha; uma nota escrita pelo utilizador não
+  if(a.notas&&a.notas!==i.notas&&(!i.notas||/^Criado na importação do histórico/.test(i.notas)))pat.notas=a.notas;
+  if(Object.keys(pat).length)aduU.push({id:i.id,nome:i.nome,pat});
+ }
  const cal=[];
  for(const c of H.calibres){
   for(const n of c.parcelas){const p=acharParc(n,PL,aprox);if(!p)continue;
@@ -111,7 +124,7 @@ function plano(H){
  for(const t of novos)for(const p of t.produtos){
   if(p.tipo!=='fito')continue;(p.hist?hist:fito).add(p.nome)}
  const antes={t:TT.filter(x=>x.hist).length,c:CC.filter(x=>x.hist).length,p:PP.filter(x=>x.hist).length,a:AA.filter(x=>x.hist).length};
- return {novos,repet,adu,cal,prod,adb,sobram,semP,aprox,fito:[...fito],hist:[...hist],PM,IM,antes};
+ return {novos,repet,adu,aduU,cal,prod,adb,sobram,semP,aprox,fito:[...fito],hist:[...hist],PM,IM,antes};
 }
 
 function recTrat(t,PM,IM){
@@ -174,6 +187,12 @@ async function importar(P,comCal){
   if(a.notas)o.notas=a.notas;
   return o});
  if(ins.length){await gravar('insumos',ins);for(const i of ins)P.IM.set(fold(i.nome),i)}
+ let nu=0;
+ if(P.aduU?.length){
+  const UP=P.aduU.map(u=>({...P.IM.get(fold(u.nome)),...u.pat,_upd:Date.now()}));
+  nu=await gravar('insumos',UP,(i,n)=>toast('A completar os adubos… '+i+' de '+n));
+  for(const o of UP)P.IM.set(fold(o.nome),o);
+ }
  const T=P.novos.map(t=>recTrat(t,P.PM,P.IM));
  const nt=await gravar('tratamentos',T,(i,n)=>toast('A importar… '+i+' de '+n));
  let nc=0;
@@ -196,7 +215,7 @@ async function importar(P,comCal){
   na=await gravar('adubacoes',AD,(i,n)=>toast('A importar a fertirrega… '+i+' de '+n));
  }
  const nf=P.sobram.length?await apagar(P.sobram):0;
- return {t:nt,i:ins.length,c:nc,p:np,a:na,f:nf};
+ return {t:nt,i:ins.length,u:nu,c:nc,p:np,a:na,f:nf};
 }
 
 async function openHist(){
@@ -221,6 +240,7 @@ async function openHist(){
  ${linha('Fitofármacos reconhecidos na DGAV',P.fito.length)}
  ${linha('Produtos que já não constam da DGAV',P.hist.length)}
  ${linha('Adubos e adjuvantes a criar',P.adu.length)}
+ ${P.aduU.length?linha('Adubos a completar com a composição do rótulo',P.aduU.length):''}
  ${P.repet.length?linha('Já existiam na app (saltados)',P.repet.length):''}
  ${linha('Medições de calibre a criar',P.cal.length)}
  ${linha('Adubações de fertirrega a criar',P.adb.length)}
@@ -234,13 +254,13 @@ async function openHist(){
  ${P.antes.t?`<p class="note" style="margin-top:10px">A app não vê o que se perdeu pelo caminho: se um documento ficou por gravar no servidor, ela continua a mostrá-lo aqui. <b>Gravar outra vez</b> volta a enviar os ${P.antes.t} tratamentos${P.antes.c?' e '+P.antes.c+' calibres':''} do caderno — grava por cima dos mesmos, não duplica nada.</p>`:''}
  <div class="row qbt" style="margin-top:12px"><button type="button" class="btn" id="fc">Cancelar</button>
  ${P.antes.t?`<button type="button" class="btn" id="fr">Gravar outra vez</button>`:''}
- <button type="button" class="btn p" id="fs"${P.novos.length||P.sobram.length||P.cal.length||P.adu.length||P.prod.length||P.adb.length?'':' disabled'}>Importar</button></div>`;
+ <button type="button" class="btn p" id="fs"${P.novos.length||P.sobram.length||P.cal.length||P.adu.length||P.aduU.length||P.prod.length||P.adb.length?'':' disabled'}>Importar</button></div>`;
  const close=()=>$('#dlg').close();
  $('#fx').onclick=close;$('#fc').onclick=close;
  $('#fs').onclick=async()=>{
   $('#fs').disabled=true;$('#fs').textContent='A importar…';
   try{const r=await importar(P,$('#hcCal')?.checked);
-   close();toast(r.t+' tratamentos, '+r.i+' adubos, '+r.c+' calibres, '+r.p+' produções e '+r.a+' adubações importados'+(r.f?', '+r.f+' apagados':''));
+   close();toast(r.t+' tratamentos, '+r.i+' adubos'+(r.u?' ('+r.u+' completados)':'')+', '+r.c+' calibres, '+r.p+' produções e '+r.a+' adubações importados'+(r.f?', '+r.f+' apagados':''));
    location.hash='#tratamentos';
   }catch(e){console.error(e);toast('Erro ao importar: '+(e?.message||e?.code||'erro'))}
  };
