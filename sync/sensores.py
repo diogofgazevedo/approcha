@@ -107,3 +107,25 @@ if os.path.exists(cam):
     for (st, a) in sorted(ano):
         c = ano[(st, a)]
         print(f"   {st} {a}: {c['dias']} dias, {c['horas']} horas" + (f", {c['era5']} de ERA5" if c['era5'] else ''))
+
+    # As duas estações medem o mesmo sítio a 300 m uma da outra: nos dias em que as duas mediram a
+    # sério, os valores têm de bater certo. Se não baterem, o problema é do sensor, não do modelo.
+    por_est = {}
+    for linha in open(cam, encoding='utf-8'):
+        if not linha.strip(): continue
+        m = (json.loads(linha).get('data') or {})
+        for ds, rec in (m.get('dias') or {}).items():
+            if rec.get('era5') or rec.get('tmed') is None: continue   # só dias medidos
+            por_est.setdefault(m.get('est') or '?', {})[ds] = rec
+    nomes = sorted(por_est)
+    if len(nomes) == 2:
+        a1, a2 = nomes
+        juntos = sorted(set(por_est[a1]) & set(por_est[a2]))
+        if juntos:
+            p1 = sum(por_est[a1][d].get('chuva') or 0 for d in juntos)
+            p2 = sum(por_est[a2][d].get('chuva') or 0 for d in juntos)
+            dt_ = [(por_est[a1][d]['tmed'] - por_est[a2][d]['tmed']) for d in juntos]
+            print(f'== as duas estações nos {len(juntos)} dias que ambas mediram ({juntos[0]} a {juntos[-1]})')
+            print(f'   chuva: {a1} {p1:.0f} mm · {a2} {p2:.0f} mm' +
+                  (f' — {a1}/{a2} = {p1 / p2:.2f}' if p2 else ''))
+            print(f'   temperatura média: {a1} menos {a2} = {sum(dt_) / len(dt_):+.2f} °C')

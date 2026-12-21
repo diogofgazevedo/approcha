@@ -34,10 +34,18 @@ EC_JAN = 7     # hoje e os últimos 7 dias são da Ecowitt; a partir daí manda 
 # 6,2 % acima do ERA5 (com +6 o acerto das horas >= 90 % sobe de 0,81 para 0,87) e a estação mede
 # 18 % mais chuva. Vento e radiação ficam de fora enquanto o desvio não for medido: com o vento por
 # aferir, o fogo bacteriano daria feridas que não houve.
-ERA5_EST = 'ILAMAS7'   # o ERA5 é uma grelha: as duas estações caem na mesma célula, não vale duplicar
+# Reconstrói-se nas duas estações, a base dos modelos primeiro. O ERA5 é uma grelha e as duas caem na
+# mesma célula, por isso os números repetem-se — mas cada estação fica com a sua série completa e, se a
+# base se calar (a MeteoPóvoa esteve dois dias morta), a outra serve de plano B sem buracos de 2016 a 2022.
+ERA5_ESTS = [x.strip() for x in os.environ.get('ERA5_ESTS', 'ILAMAS22,ILAMAS7').split(',') if x.strip()]
 ERA5_DESDE = os.environ.get('ERA5_DESDE', '2016-01-01')
 ERA5_MESES = int(os.environ.get('ERA5_MESES', '12'))   # meses por passagem (um pedido ao Open-Meteo)
-ERA5_HR, ERA5_P = 6, 1.18
+# Calibração **por estação** (sync/era5_vies.py): humidade a somar e fator da chuva. Não são iguais, e
+# usar as de uma na outra estragava a série: a MeteoPóvoa II mede 1,75× a chuva do ERA5 (contra 1,18× da
+# MeteoPóvoa) e a sua humidade só está 3,7 % acima, tão perto que somar os 6 da outra até piora o acerto
+# das horas >= 90 % (0,802 -> 0,785). Medido em 22 036 horas de 2023-2026 na II e 14 738 de 2025-2026 na I.
+ERA5_CAL = {'ILAMAS22': (0, 1.75), 'ILAMAS7': (6, 1.18)}
+cal = lambda st: ERA5_CAL.get(st, (0, 1.0))
 LX = ZoneInfo('Europe/Lisbon')
 dump, maxd = sys.argv[1], int(sys.argv[2])
 local = sys.argv[3] if len(sys.argv) > 3 else None
@@ -340,6 +348,7 @@ def era5_hist(st):
     Um pedido por passagem (ERA5_MESES meses, dos mais antigos para os mais novos), para não gastar
     o limite diário do Open-Meteo; é por diferença, por isso retoma onde ficou e repete-se à vontade.
     Só temperatura, humidade e chuva — as três que foram aferidas pela estação."""
+    hr_off, p_fac = cal(st)
     ini, fim = dt.date.fromisoformat(ERA5_DESDE), today - dt.timedelta(days=6)  # o ERA5 chega com ~5 dias de atraso
     falta, d = [], ini
     while d <= fim:
@@ -359,8 +368,8 @@ def era5_hist(st):
         if len(hs) < 23: continue
         h = [None] * 24
         for hh, (t, hr, p) in hs.items():
-            h[hh] = {'h': hh, 't': round(t, 1), 'p': round(p * ERA5_P, 2), 'e': 1,
-                     'hr': None if hr is None else max(1, min(100, round(hr + ERA5_HR)))}
+            h[hh] = {'h': hh, 't': round(t, 1), 'p': round(p * p_fac, 2), 'e': 1,
+                     'hr': None if hr is None else max(1, min(100, round(hr + hr_off)))}
         rec = resume(h, 'ERA5 (estimado)')
         rec['era5'] = sum(1 for x in h if x)
         put(st, d, rec); nd += 1; nh += rec['era5']
@@ -371,6 +380,7 @@ def era5_hist(st):
                       + (f', faltam {len(falta) - nd}' if len(falta) > nd else ''))
 
 def era5_fill(st):
+    p_fac = cal(st)[1]
     dias = {k: v for m in months.values() if m.get('est') == st for k, v in m['dias'].items()}
     if not dias: return
     first, last = dt.date.fromisoformat(min(dias)), today - dt.timedelta(days=6)  # ERA5 chega com ~5 dias de atraso
@@ -391,7 +401,7 @@ def era5_fill(st):
                                      'v': H['wind_speed_10m'][i], 'rad': H['shortwave_radiation'][i]}
     # Correção de enviesamento das horas remendadas: aqui há dias da estação à volta do buraco, por isso
     # o desvio mede-se nos 30 dias em redor em vez de se usarem as constantes do era5_hist. A chuva é que
-    # leva sempre o fator ERA5_P, que o ERA5 não tem como medir melhor num sítio só.
+    # leva sempre o fator de chuva da estação, que o ERA5 não tem como medir melhor num sítio só.
     S = {}  # por dia: [n_t, soma dt, n_hr, soma dhr, soma v estação, soma v ERA5]
     for k, v in dias.items():
         if v.get('era5'): continue
@@ -420,7 +430,7 @@ def era5_fill(st):
             if h[hh] or (k, hh) not in E: continue
             e = E[(k, hh)]
             x = {'h': hh, 't': round(e['t'] + ot, 1), 'hr': None if e['hr'] is None else max(1, min(100, round(e['hr'] + oh))),
-                 'p': round(e['p'] * ERA5_P, 2), 'e': 1}
+                 'p': round(e['p'] * p_fac, 2), 'e': 1}
             if e['v'] is not None: x['v'] = round(e['v'] * fv, 1)
             if e['rad'] is not None: x['rad'] = round(e['rad'])
             h[hh] = x; add += 1
@@ -430,8 +440,9 @@ def era5_fill(st):
     era5_info[st] = f'{nd} dias / {nh} horas preenchidos com ERA5'
 
 if not os.environ.get('SEM_ERA5'):
-    try: era5_hist(ERA5_EST)
-    except Exception as e: era5_hinfo[ERA5_EST] = f'histórico por reconstruir ({str(e)[:60]})'
+    for _st in ERA5_ESTS:
+        try: era5_hist(_st)
+        except Exception as e: era5_hinfo[_st] = f'histórico por reconstruir ({str(e)[:60]})'
     for st in STATIONS:
         try: era5_fill(st)
         except Exception as e: era5_info[st] = f'ERA5 indisponível ({str(e)[:60]})'

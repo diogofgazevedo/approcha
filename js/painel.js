@@ -9,6 +9,20 @@ import {emptyBox,pname,render} from './main.js';
 import {stockBaixo} from './stock.js';
 /* ---------- Painel ---------- */
 // equipamentos com inspeção, seguro ou revisão a caducar nos próximos 30 dias (ou já caducados)
+// A estação escolhida nas Definições é a base de tudo o que a app calcula: modelos, horas de frio,
+// previsão. Quando ela se cala, os dias passam a ser estimativa do ERA5 e os cartões continuam a
+// aparecer como se nada fosse — a MeteoPóvoa esteve dois dias morta sem ninguém dar por isso. A app
+// não troca de estação sozinha (a escolha é do produtor): avisa que a outra está a medir e leva às
+// Definições. O sinal é o mesmo do tempo atual: o config/agora traz ts=0 quando a Ecowitt devolve o
+// pedido vazio, que é o que uma estação morta devolve.
+const estViva=id=>{const o=S.config.get('agora')?.[id];return !!(o&&o.ts)};
+function estAviso(){
+ const e=stationOf();if(!e||estViva(e.id))return[];
+ const viva=all('estacoes').find(x=>x.id!==e.id&&estViva(x.id));
+ const ult=lastDay(e.id);
+ return[[`<b>${esc(e.nome||e.id)}</b> · não está a responder${viva?` — a ${esc(viva.nome||viva.id)} está a medir`:''}`,
+  viva?'trocar':(ult?'desde '+fdate(ult):'sem dados'),'definicoes','t2']];
+}
 const eqAvisos=()=>all('equipamentos').flatMap(x=>[['ipp','inspeção'],['seguro','seguro'],['revisao','revisão']].filter(([k])=>x[k]&&x[k]<=addD(today(),30)).map(([k,l])=>[x,l,x[k]])).sort((a,b)=>a[2]<b[2]?-1:1);
 function nowOf(est){
  const d=all('meteo').filter(x=>x.est===est.id).sort((a,b)=>a.data<b.data?1:-1)[0];if(!d)return null;
@@ -57,6 +71,7 @@ function vPainel(){
  const rk=al.map(a=>['modelos',a.t,a.n===9?'Inativo':a.n>=2?'Risco alto':a.n===1?'Atenção':'Baixo',a.n===9?'Fora de época · '+((String(a.s).match(/\(([^)]*)\)/)||[])[1]||'').replace(/^conta-se /,''):curta(a.s),a.n===9?9:Math.min(a.n,2)]);
  const prox=[...plan.slice(0,3).map(t=>[`<b>${esc(t.tipo)}</b> · ${esc(pname(t.parcela))}`,fdate(t.data),'trabalhos','t1']),
   ...isAt.slice(0,3).map(t=>[`<b>${esc(t.produto)}</b> · intervalo de segurança`,'até '+fdate(addD(t.data,+t.is)),'tratamentos','t2']),
+  ...estAviso(),
   ...eqAvisos().slice(0,3).map(([x,l,d])=>[`<b>${esc(x.nome)}</b> · ${l} ${d<today()?'caducou':'caduca'}`,fdate(d),'equipamentos',d<today()?'t2':'t1']),
   ...(()=>{const pc=porCompletar();if(!pc.length)return[];
    const q=[...new Set(pc.map(([mid])=>MOD[mid]?.t||mid))].slice(0,3).join(', ');
