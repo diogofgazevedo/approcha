@@ -90,3 +90,20 @@ if os.path.exists(cam):
     print('== molhagem foliar na base de dados (últimos 30 dias)')
     for st, c in sorted(cont.items()):
         print(f"   {st}: {c['folha']} de {c['dias']} dias com folha, {c['horas']} horas medidas")
+
+    # Que histórico tem cada estação, ano a ano: é isto que decide se uma estação pode ser a base dos
+    # modelos (olham 400 dias para trás) e dos cartões que comparam anos.
+    ano = {}
+    for linha in open(cam, encoding='utf-8'):
+        if not linha.strip(): continue
+        m = (json.loads(linha).get('data') or {})
+        for ds, rec in (m.get('dias') or {}).items():
+            k = (m.get('est') or '?', ds[:4])
+            c = ano.setdefault(k, {'dias': 0, 'horas': 0, 'era5': 0})
+            c['dias'] += 1
+            c['horas'] += sum(1 for x in (rec.get('h') or []) if x)
+            if rec.get('era5'): c['era5'] += 1
+    print('== histórico por ano (dias / horas / dos quais reconstruídos com o ERA5)')
+    for (st, a) in sorted(ano):
+        c = ano[(st, a)]
+        print(f"   {st} {a}: {c['dias']} dias, {c['horas']} horas" + (f", {c['era5']} de ERA5" if c['era5'] else ''))
