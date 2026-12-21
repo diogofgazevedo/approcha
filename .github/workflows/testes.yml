@@ -29,4 +29,4 @@ jobs:
       - name: Humectação foliar na app (estações simuladas)
         run: node testes/folha-app.cjs
       - name: Revisão (aplicações, balanços, observações)
-        run: node --test testes/revisao.mjs testes/epocas.mjs && node testes/revisao-app.cjs
+        run: node --test testes/revisao.mjs testes/epocas.mjs testes/unidades.mjs && node testes/revisao-app.cjs

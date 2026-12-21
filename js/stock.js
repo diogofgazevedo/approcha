@@ -2,6 +2,7 @@
 // Entradas: faturas (PDF, foto lida no telemóvel com Tesseract, ou texto colado) ou à mão; contagens acertam o stock.
 // Saídas: calculadas dos tratamentos, fertirregas e adubações realizados, a partir da primeira entrada de cada produto.
 import {$,esc,fdate,fn,num,today} from './util.js';
+import {quantidade,unidadeEfetiva} from './unidades.js';
 import {S,all,put,del} from './dados.js';
 import {areaProduto,TN,FN,libOf,insOf,qtyOf,fertTot,fold,campOf,campLbl,campNow,CAT,loadCat,libFromCat,prodLib,insLib} from './tratamentos.js';
 import {aReal,pdfLines,loadJs,numPT} from './parcelas.js';
@@ -15,7 +16,8 @@ const baseU=u=>/^(l|lt|lts|litros?)$/i.test(u)?'L':/^(kg|kgs|k)$/i.test(u)?'kg':
 const keyNome=k=>{const[t,id]=k.split(':');if(t==='produtos')return S.produtos.get(id)?.nome;if(t==='insumos')return S.insumos.get(id)?.nome;return id};
 const libDe=k=>{const[t,id]=k.split(':');return t==='produtos'?S.produtos.get(id):t==='insumos'?S.insumos.get(id):null};
 // converter entre L e kg com a densidade do produto (se houver)
-function conv(v,de,para,k){if(de===para||!para)return v;const d=num(libDe(k)?.dens)||1;if(de==='L'&&para==='kg')return v*d;if(de==='kg'&&para==='L')return v/d;return v}
+// Sem densidade na ficha não se passa de L a kg (nem ao contrário): devolve null, nunca assume 1 kg/L.
+function conv(v,de,para,k){if(de===para||!para)return v;const d=num(libDe(k)?.dens);if(!(d>0)){return (de==='L'&&para==='kg')||(de==='kg'&&para==='L')?null:v}if(de==='L'&&para==='kg')return v*d;if(de==='kg'&&para==='L')return v/d;return v}
 
 /* ---------- movimentos ---------- */
 function movimentos(){
@@ -25,8 +27,9 @@ function movimentos(){
   for(const p of x.produtos){const l=libOf(p);if(!l)continue;const q=qtyOf(p,areaProduto(x,p),calda);if(q)M.push({k:(p.tp?'insumos:':'produtos:')+l.id,d:x.data,q:-q.v,u:q.u,tipo:'saida',src:'Tratamento'})}}
  for(const x0 of all('fertirrega')){const x=FN(x0);if(x.estado!=='Realizado')continue;
   for(const a of x.adubos){const l=insOf(a),t=fertTot(a,+x.area||0);if(l&&t)M.push({k:'insumos:'+l.id,d:x.data,q:-t.v,u:t.u,tipo:'saida',src:'Fertirrega'})}}
- for(const x of all('adubacoes')){const l=insLib().find(i=>fold(i.nome)===fold(x.adubo));const q=num(x.qtd),a=aReal(S.parcelas.get(x.parcela));
-  if(l&&q!=null&&a)M.push({k:'insumos:'+l.id,d:x.data,q:-q*a,u:/^L/.test(l.un||'')?'L':'kg',tipo:'saida',src:'Adubação'})}
+ for(const x of all('adubacoes')){const l=insLib().find(i=>fold(i.nome)===fold(x.adubo));const a=aReal(S.parcelas.get(x.parcela)),t=l&&quantidade(x.qtd,unidadeEfetiva(x).un);
+  // a unidade é a da própria aplicação; um total não se multiplica pela área
+  if(t&&!t.motivo&&(!t.ha||a))M.push({k:'insumos:'+l.id,d:x.data,q:-(t.ha?t.v*a:t.v),u:t.g==='volume'?'L':'kg',tipo:'saida',src:'Adubação'})}
  return M;
 }
 // stock de cada produto seguido (com pelo menos uma entrada ou contagem)
@@ -35,7 +38,7 @@ function stockTudo(ate){
  for(const m of M.filter(m=>m.tipo!=='saida').sort((a,b)=>a.d.localeCompare(b.d))){
   if(!R.has(m.k))R.set(m.k,{k:m.k,ini:m.d,u:baseU(m.u)==='mL'?'L':baseU(m.u)==='g'?'kg':baseU(m.u),q:0,ent:0,gasto:0,ult:null,preco:null,ultEnt:null})}
  for(const m of M.sort((a,b)=>a.d.localeCompare(b.d)||(a.tipo==='saida')-(b.tipo==='saida'))){
-  const r=R.get(m.k);if(!r||m.d<r.ini||(ate&&m.d>ate))continue;const v=conv(m.q,m.u,r.u,m.k);r.q+=v;
+  const r=R.get(m.k);if(!r||m.d<r.ini||(ate&&m.d>ate))continue;const v=conv(m.q,m.u,r.u,m.k);if(v==null){r.semConv=(r.semConv||0)+1;continue}r.q+=v;
   if(m.tipo==='entrada'){r.ent+=v;if(m.preco!=null)r.preco=m.preco;r.ultEnt=m.d}
   if(m.tipo==='saida'){if(campOf(m.d)===c0)r.gasto-=v;r.ult=-v}}
  for(const r of R.values()){r.nome=keyNome(r.k)||'(produto removido)';r.tipo=r.k.split(':')[0];r.q=Math.round(r.q*1000)/1000;
@@ -276,9 +279,10 @@ function openContagem(rec){
   <span class="du"><input data-k="${esc(k)}" inputmode="decimal" placeholder="contado" value="${l0&&r?esc(+(r.q).toFixed(3)):''}"><select data-u="${esc(k)}">${UNS.map(u=>`<option ${u===(r?.u||(/^L/.test(libDe(k)?.un||'')?'L':k.startsWith('mat:')?'un':'kg'))?'selected':''}>${u}</option>`).join('')}</select></span></label>`}).join('')}</div>
  <div class="row qbt"><button type="button" class="btn" id="fc">Cancelar</button><button class="btn p" id="fs">Guardar contagem</button></div>`;
  const F=$('#frm');$('#fx').onclick=$('#fc').onclick=()=>$('#dlg').close();
- F.onsubmit=async e=>{e.preventDefault();const d=F.elements.data.value,R2=stockTudo(d),L=[];
+ F.onsubmit=async e=>{e.preventDefault();const d=F.elements.data.value,R2=stockTudo(d),L=[];let semD=false;
   F.querySelectorAll('input[data-k]').forEach(i=>{const v=num(i.value);if(v==null)return;const k=i.dataset.k,u=F.querySelector(`select[data-u="${CSS.escape(k)}"]`).value,r=R2.find(x=>x.k===k),l0=ed?.linhas?.find(l=>l.ref===k);
-   const agora=r?conv(r.q-(l0?num(l0.q):0),r.u,u,k):0;L.push({ref:k,q:Math.round((v-agora)*1000)/1000,u})});
+   const agora=r?conv(r.q-(l0?num(l0.q):0),r.u,u,k):0;if(agora==null){semD=true;return}L.push({ref:k,q:Math.round((v-agora)*1000)/1000,u})});
+  if(semD){toast('Sem densidade na ficha para passar entre L e kg: conte na unidade do produto');return}
   if(!L.length){toast('Escreva pelo menos uma quantidade');return}
   $('#dlg').close();await put('entradas',{...(ed||{}),tipo:'acerto',data:d,fornecedor:'',fatura:'',linhas:L});toast('Contagem guardada')};
  $('#dlg').showModal();

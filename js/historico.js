@@ -18,6 +18,7 @@ import {$,esc,fdate,fn,uid} from './util.js';
 import {DB,all,del,putMany} from './dados.js';
 import {catByName,loadCat} from './tratamentos.js';
 import {toast} from './main.js';
+import {unidadeDaNota} from './unidades.js';
 
 const fold=s=>String(s||'').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/\s+/g,' ').trim();
 // O mesmo pomar tem mais do que um nome: o do caderno e o que está na app, que pode ter sido
@@ -89,7 +90,7 @@ function plano(H){
  for(const a of H.adubos){
   const i=IM.get(fold(a.nome));if(!i)continue;
   const pat={};
-  for(const k of ['comp','fab','dens','n','p','k','ca','mg','b'])
+  for(const k of ['comp','fab','dens','teor','n','p','k','ca','mg','b'])
    if(a[k]!==undefined&&a[k]!==''&&(i[k]===undefined||i[k]===''||i[k]===null))pat[k]=a[k];
   // a nota automática da importação pode dar lugar à da ficha; uma nota escrita pelo utilizador não
   if(a.notas&&a.notas!==i.notas&&(!i.notas||/^Criado na importação do histórico/.test(i.notas)))pat.notas=a.notas;
@@ -183,7 +184,7 @@ async function apagar(L){
 async function importar(P,comCal){
  const ins=P.adu.map(a=>{const o={id:uid(),nome:a.nome,cat:a.cat||'Outro',hist:1,
    notas:'Criado na importação do histórico do caderno de campo'+(a.comp?'':' — falta a composição do rótulo'),_upd:Date.now()};
-  for(const k of ['comp','fab','dens','n','p','k','ca','mg','b'])if(a[k]!==undefined)o[k]=a[k];
+  for(const k of ['comp','fab','dens','teor','n','p','k','ca','mg','b'])if(a[k]!==undefined)o[k]=a[k];
   if(a.notas)o.notas=a.notas;
   return o});
  if(ins.length){await gravar('insumos',ins);for(const i of ins)P.IM.set(fold(i.nome),i)}
@@ -211,7 +212,7 @@ async function importar(P,comCal){
  let na=0;
  if(P.adb.length){
   const AD=P.adb.map(x=>({id:uid(),data:x.data,parcela:x.pid,adubo:x.adubo,tipo:x.tipo||'Fertirrega',
-   ...(x.qtd!==undefined?{qtd:x.qtd}:{}),notas:x.notas||'',hist:1,_upd:Date.now()}));
+   ...(x.qtd!==undefined?{qtd:x.qtd}:{}),...(unidadeDaNota(x)?{un:unidadeDaNota(x)}:{}),notas:x.notas||'',hist:1,_upd:Date.now()}));
   na=await gravar('adubacoes',AD,(i,n)=>toast('A importar a fertirrega… '+i+' de '+n));
  }
  const nf=P.sobram.length?await apagar(P.sobram):0;

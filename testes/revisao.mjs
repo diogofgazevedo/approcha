@@ -57,11 +57,13 @@ test('Receita total, parcial e por apurar, incluindo preço zero explícito',()=
  assert.deepEqual(receita([lote,{kg:250,preco:'0,60'},{kg:80,preco:0}]),{total:150,kgSemPreco:100,comPreco:2,emFalta:1});
 });
 test('O cálculo preserva precisão, zero explícito e unidades introduzidas à mão',()=>{
- assert.equal(unidade({qtd:12.34},'n',{n:10}),1.234);
- assert.equal(unidade({qtd:12,n:0},'n',{n:10}),0);
- assert.equal(unidade({qtd:10},'n',{n:10,dens:1.2,un:'L/ha'}),1.2);
- assert.equal(unidade({qtd:15},'n',{}),null);
- assert.equal(unidade({qtd:10},'n',{n:10,un:'L/ha'}),null);   // litros sem densidade: incompleto, não 1 kg/L
+ const f={n:10,teor:'m/m'};
+ assert.equal(unidade({qtd:12.34,un:'kg/ha'},'n',f),1.234);
+ assert.equal(unidade({qtd:12,n:0},'n',f),0);                       // zero escrito à mão manda
+ assert.equal(unidade({qtd:10,un:'L/ha'},'n',{...f,dens:1.2}),1.2);
+ assert.equal(unidade({qtd:15,un:'kg/ha'},'n',{}),null);
+ assert.equal(unidade({qtd:10,un:'L/ha'},'n',f),null);               // litros sem densidade: incompleto, não 1 kg/L
+ assert.equal(unidade({qtd:12.34},'n',f),null);                      // sem unidade registada: não se adivinha
 });
 const ad=(parcela,n,ano=2023)=>({parcela,n,data:ano+'-05-10'});
 const bal=r=>balancoAdubacao(r,['n','p'],id=>({a:1,b:3})[id],unidade);

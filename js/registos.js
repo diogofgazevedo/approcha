@@ -1,7 +1,8 @@
 import {resultadoObservado,$,BBCH,MOD,addD,det,esc,fdate,fenNorm,fn,novo,num,pd,sum,today,year} from './util.js';
 import {S,all,cfg,days,flt,put,stationOf} from './dados.js';
 import {seasonStart} from './meteo.js';
-import {balancoAdubacao,frioHistorico,origemTempo,porAno,receita,receitaLote,unidade} from './balancos.js';
+import {balancoAdubacao,frioHistorico,origemTempo,porAno,receita,receitaLote} from './balancos.js';
+import {calcular} from './unidades.js';
 import {P,col,fen} from './modelos.js';
 import {openFert,openTrat} from './tratamentos.js';
 import {openFrase} from './frase.js';
@@ -26,9 +27,10 @@ function cellVal(m,r,k){
 // hectare) — é só leitura, não se grava nada por cima do que foi registado. Assim basta pôr a
 // composição uma vez em cada adubo para as 178 adubações do caderno darem unidades.
 const _fd=x=>String(x||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/\s+/g,' ').trim();
-function uniAdu(r,k){
+const uniAdu=(r,k)=>calcAdu(r,k).ha;
+function calcAdu(r,k){
  const ficha=(r.pid&&S.insumos.get(r.pid))||all('insumos').find(x=>_fd(x.nome)===_fd(r.adubo));
- return unidade(r,k,ficha);
+ return calcular(r,k,ficha,areaParcela(r.parcela));
 }
 function cellHtml(m,r,k){
  const v=cellVal(m,r,k);const fdef=m.f.find(x=>x[0]===k);
@@ -60,13 +62,14 @@ function rowsOf(m){
  return r;
 }
 const areaParcela=id=>aReal(S.parcelas.get(id));
+const motivosTxt=m=>{const l=Object.entries(m||{});return l.length?' ('+l.map(([t,n])=>t+': '+n).join('; ')+')':''};
 function resumoAdubacoes(r){
  const nutrientes=[['n','N'],['p','P₂O₅'],['k','K₂O'],['ca','CaO'],['mg','MgO']];
- const b=balancoAdubacao(r,nutrientes.map(([k])=>k),areaParcela,uniAdu);
+ const b=balancoAdubacao(r,nutrientes.map(([k])=>k),areaParcela,calcAdu);
  const base=b.anos>1?'Média anual ponderada':fn(b.area,2)+' ha';
  return nutrientes.filter(([k])=>b.valores[k].n||['n','p','k'].includes(k)).map(([k,nome])=>{
   const v=b.valores[k];
-  const nota=v.n?fn(v.kg,1)+' kg · '+base+(v.faltam?' · '+v.faltam+' sem valor':'')+(b.semArea?' · '+b.semArea+' sem área ou ano':''):'Sem valores disponíveis';
+  const nota=v.n?fn(v.kg,1)+' kg · '+base+(v.faltam?' · '+v.faltam+' sem valor'+motivosTxt(v.motivos):'')+(b.semArea?' · '+b.semArea+' sem área ou ano':''):'Sem valores disponíveis';
   return [nome+(v.parcial&&v.n?' · parcial':''),v.ha==null?'—':fn(v.ha,1)+' kg/ha',nota];
  });
 }

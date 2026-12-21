@@ -1,5 +1,6 @@
 // Cálculos de apresentação. Uma linha incompleta nunca é substituída por um zero.
 import {num,year} from './util.js';
+import {calcular} from './unidades.js';
 
 export function receitaLote(lote){
  const kg=num(lote.kg),preco=num(lote.preco);
@@ -40,32 +41,26 @@ export function porAno(lotes,areaDe){
  return serie;
 }
 
-// Sem arredondamentos intermédios. Uma unidade explícita prevalece sobre a ficha.
-export function unidade(r,k,ficha){
- const v=num(r[k]);
- if(v!=null)return v;
- const q=num(r.qtd),pc=num(ficha?.[k]);
- if(q==null||pc==null)return null;
- const litros=/^L\b/i.test(r.un||ficha.un||'');
- // Em litros, sem densidade na ficha do adubo, não se sabe quantos kg são: devolve null para o balanço
- // dizer que está incompleto, em vez de assumir 1 kg/L e subestimar em silêncio o N, P e K.
- const dens=litros?num(ficha.dens):1;
- if(dens==null||dens<=0)return null;
- return q*dens*pc/100;
-}
+// Sem arredondamentos intermédios. Wrapper de compatibilidade: unidades por hectare ou null.
+// A conversão (unidade da aplicação, densidade, m/m ou m/v) está em unidades.js.
+export function unidade(r,k,ficha,area){return calcular(r,k,ficha,area).ha??null}
 
+// `unidadeDe(r,k)` devolve um número (kg/ha), null, ou {ha,total,motivo} (calcular). Um total em kg
+// entra tal como está: nunca se multiplica pela área. O que não se pode calcular fica de fora e o
+// motivo vai para `motivos`, para a interface o dizer.
 export function balancoAdubacao(linhas,chaves,areaDe,unidadeDe){
  const areas=new Map();
- const valores=Object.fromEntries(chaves.map(k=>[k,{kg:0,n:0,faltam:0}]));
+ const valores=Object.fromEntries(chaves.map(k=>[k,{kg:0,n:0,faltam:0,motivos:{}}]));
  let semArea=0;
  for(const r of linhas){
   const a=areaDe(r.parcela),ano=year(r.data);
   if(!(a>0)||!ano){semArea++;continue}
   areas.set(ano+'|'+r.parcela,a);
   for(const k of chaves){
-   const v=unidadeDe(r,k),b=valores[k];
-   if(v==null){b.faltam++;continue}
-   b.n++;b.kg+=v*a;
+   const c=unidadeDe(r,k),b=valores[k];
+   const kg=c==null?null:typeof c==='object'?(c.total??(c.ha!=null?c.ha*a:null)):c*a;
+   if(kg==null){b.faltam++;const m=c?.motivo||'sem dados';b.motivos[m]=(b.motivos[m]||0)+1;continue}
+   b.n++;b.kg+=kg;
   }
  }
  const area=[...areas.values()].reduce((s,v)=>s+v,0);
