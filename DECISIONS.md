@@ -1,0 +1,29 @@
+# Decisões a respeitar
+
+Só o que o utilizador decidiu ou o que custou a aprender. Detalhe de implementação: `docs/REFERENCIA.md`.
+
+## Dados e registos
+- **O que está registado é o que se fez e nunca se altera sozinho** (tratamentos: nome, dose, IS, APV). Catálogo/histórico só preenchem campos vazios; a dose da DGAV entra só por botão.
+- Importações são por diferença, repetíveis, nunca apagam o que o utilizador escreveu à mão (`hist:1` marca o que veio do ficheiro).
+- Produções: só a fruta conta (vasilhame fora). **Montes Claros = Barroncão** (1,15 ha, uma parcela). Onde duas folhas se contradizem fica o **maior**. Total de 2024 = soma das parcelas (83 904 kg).
+- Fertirrega de 2023 confirmada pelo produtor (o ano não vem na folha).
+- Preços de orçamentos sem IVA por omissão; a DGAV manda na identidade do produto.
+
+## Estações e meteorologia
+- **Estação base dos modelos: MeteoPóvoa II (ILAMAS22)**, por ter o sensor de folha molhada (WN35, canal 1). MeteoPóvoa (ILAMAS7) é plano B. **A troca é sempre à mão** pelo utilizador; a app só avisa (`estAviso`), nunca troca sozinha.
+- Fonte do histórico por idade: hoje + 7 dias Ecowitt; mais antigo WU; horas em falta ERA5. Anos 2016+ reconstruídos com ERA5 **só temperatura, humidade e chuva**, nas duas estações, **uma por passagem** (alternar por hora; as duas juntas deram HTTP 429 na previsão).
+- Calibração ERA5 por estação (`ERA5_CAL`: chuva ×1,75/×1,57; humidade +3/+6). Fatores medem-se em **anos**, não em dois anos. Mudar constantes exige subir `ERA5_VER`. Vento e radiação ficam de fora até se medir o desvio.
+- Dias ERA5 dentro do período da estação não contam como dia completo: manda a WU quando chegar.
+- Molhagem foliar: `w` e `wCh` por hora; um zero medido é leitura; chuva ≥ 0,2 mm conta sempre; `WMIN`=15 %. Um só canal. `juntar()` (sync/folha.py) é o único sítio que mistura molhagem com o resto do dia.
+- **Limiares da estenfiliose (`stemLim`)**: valem os do BSPcast (0,4/0,8) só com **um canal a cobrir ≥ 90 % das horas dos últimos 400 dias** (não 72 h); senão percentis 75/90 do pomar (≥ 60 dias de abril a agosto); senão BSPcast marcados como provisórios. A fração 90 % é decisão do produtor, por validar em campo.
+- Vigia: percorre as estações da lista (uma que desapareça do `agora.json` também avisa); só ao 2.º falhanço, 1×/dia, das 7h às 22h.
+
+## Interface
+- Limpar informação repetida: gráfico à vista, tabelas atrás de um clique. Comentários automáticos desligados (16-12-2026).
+- Lista de tratamentos = um cartão por tratamento; adubos e adjuvantes com o mesmo peso dos fitofármacos.
+- Escala fenológica = APAS (A…K), não a lista antiga.
+- Definições: botão de guardar colado ao fundo com «Por guardar» (o formulário tem ~3000 px).
+- Notificações só 7h–22h; alertas de doença só de 1/3 a 31/8.
+
+## Processo
+- A passagem de documentos do ChatGPT (blocos A, B, C) integra-se por blocos, com testes; o bloco C foi o primeiro. Não importar `resultadoObservado` enquanto o B não estiver aplicado.

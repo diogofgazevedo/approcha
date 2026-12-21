@@ -1,0 +1,30 @@
+# Estado do projeto — 21-12-2026
+
+`main` = `77e6453`, publicado, CI verde. Sem alterações por guardar no código.
+
+## Implementado (resumo; detalhe em `docs/REFERENCIA.md`)
+- Meteorologia: 2 estações Ecowitt (WU + Ecowitt + ERA5), dia hora a hora, previsão com acerto, horas de frio, comparar anos. Histórico desde 2016 (ILAMAS7 completo; ILAMAS22 2016-2018 e 2023-2026).
+- Modelos: pedrado, estenfiliose (BSPcast), fogo bacteriano (Maryblyt + Fire4CAST), bichado, lembretes de observação, acerto dos modelos, calendário de risco.
+- Tratamentos (455 do caderno 2016-2026 importados), adubos, catálogo DGAV, stock com faturas, orçamentos por WhatsApp, produções 2016-2026 ligadas às parcelas, calibres, fertirrega 2023, registo por frase/voz, offline.
+- Humectação foliar (WN35 na MeteoPóvoa II desde 19-12): canais, cartão em Meteorologia, `stemLim` por cobertura. Estação base dos modelos trocada para a MeteoPóvoa II (confirmado no Supabase).
+- Vigia a avisar por ntfy; Painel avisa quando a estação ativa não responde.
+
+## Problemas conhecidos
+- **MeteoPóvoa (ILAMAS7) fisicamente calada desde 19-12 08:28 UTC** (pilhas/consola) — o utilizador vai ver. O vigia avisa 1×/dia.
+- Sensor WN35 só tem poucos dias (≈78 h): os Modelos usam percentis do pomar até cobrir 90 % da série.
+- ERA5 a reconstruir em segundo plano (1 estação/hora): faltam ILAMAS22 2019-2022 e ~550 dias dentro do seu período; ILAMAS7 2016-2019 a refazer por `ERA5_VER=2`. Acaba sozinho em ~1 dia.
+- `modelos.js` ainda diz que Utah/Dynamic ajustam melhor, mas as horas < 7,2 °C ajustam melhor.
+- `calibreCard` só olha para o ano corrente; densidade do Excelis em falta.
+- Tmin do ERA5 +0,96 °C na ILAMAS7: repetir a validação cruzada com 58 000 h.
+
+## Pendente (por ordem recomendada)
+1. **Bloco B** (correções) do documento ChatGPT (`/root/.claude/uploads/…/AppRocha.zip`, diffs separados em `scratchpad/zip2`, se ainda existirem; senão pedir o zip outra vez). Críticas já feitas: `fasePainel` sem guarda no render, `unidade()` assume 1 kg/L, regra de 72 h (já corrigida no C).
+2. **Bloco A** (painel sazonal). Conflito conhecido em `css/estilo.css`.
+3. Leitor de rótulos por foto (`js/rotulo.js`): desenhado, nunca escrito.
+4. Cartão «Frio e colheita» calibrado a 300-350 h (não 550 h); outros cartões de análise.
+5. Calibrar vento/rajada/radiação do ERA5.
+6. Rótulos de adubos em falta: gama Promi, Cytolan Algas, Eckosil, FitoAlgas Green, Calboron, Sulfacid, Co-actyl, Azuflow, Nitroshot, Rotex, ferro quelatado.
+
+## Ações do utilizador
+- Inspecionar a MeteoPóvoa; quando voltar, a troca de estação continua manual.
+- Rodar a chave secreta do Supabase colada no chat numa sessão antiga (nunca foi usada nem guardada).
