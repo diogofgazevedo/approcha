@@ -7,7 +7,7 @@ fertilização, produção, finanças e registo de operações depois). Hoje só
 - `js/ia.js` (cliente): `TAREFAS` (nome → tipo visão/texto/voz, o que se envia, alternativa local), `executar(tarefa, entrada)`,
   `registarLocal`, `consumo`, `proposta`. Desligada por omissão (`localStorage.ia_ativa`). Se estiver desligada, sem rede, sem sessão
   ou sem quota, devolve a alternativa local (Tesseract no caso dos rótulos).
-- `worker/ia.mjs` (servidor, configurado em `wrangler.jsonc`, **por integrar na main**): rotas `POST /api/ia/<tarefa>` e
+- `worker/ia.mjs` (servidor, configurado em `wrangler.jsonc`, publicado; a IA fica fechada até existir o segredo): rotas `POST /api/ia/<tarefa>` e
   `GET /api/ia/uso`; o resto dos pedidos são os ficheiros do site. O servidor escolhe o modelo pelo tipo da tarefa
   (`IA_MODELO_VISAO`; `IA_MODELO_CONVERSA` reservado para o Virgulino).
 - `worker/consumo.mjs`: Durable Object com o único contador diário de Neurons, comum a todos os módulos.
@@ -47,3 +47,7 @@ Não há KV nem identificadores para copiar: o Durable Object é criado pela pub
 4. Empurrar o ramo. `publicar.sh` troca o `js/config.js` fora da `main`.
 
 A chamada pelo binding `env.AI` e o Worker publicado ainda não foram testados.
+
+**Reverter a app** (mantém o Worker: não se apaga a classe do Durable Object nem a sua migração)
+`git checkout aff5c78 -- index.html css js sw.js`, apagar os módulos novos de `js/`, mudar `V` em `sw.js` para um número
+novo, commit e `git push origin main`. A base de dados não precisa de nada.

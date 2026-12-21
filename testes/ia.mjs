@@ -59,6 +59,11 @@ test('Worker: pedidos simultâneos não passam o limite; sem contador não há m
  const s=amb({CONSUMO:undefined});assert.equal((await pede(s.env,'rotulo.ler',{imagem:'A'},t)).status,503);assert.equal(s.chamadas.length,0);
  const site=await W.fetch(new Request('https://app.test/index.html'),{ASSETS:{fetch:async()=>new Response('site')}});assert.equal(await site.text(),'site');
 });
+test('Worker: sem o segredo IA_UTILIZADORES ninguém usa a IA e o site serve-se na mesma',async()=>{
+ for(const x of [undefined,'']){const {env,chamadas}=amb({IA_UTILIZADORES:x,ASSETS:{fetch:async()=>new Response('site')}}),t=await jwt();
+  assert.equal((await pede(env,'rotulo.ler',{imagem:'A'},t)).status,403);assert.equal((await pede(env,'uso',null,t,'GET')).status,403);assert.equal(chamadas.length,0);
+  assert.equal(await (await W.fetch(new Request('https://app.test/js/main.js'),env)).text(),'site');}
+});
 test('Worker: modo «servidor Auth» valida o token sem chaves nem segredo',async()=>{
  const {env}=amb({IA_AUTH:'servidor',SUPABASE_PUBLISHABLE:'pk'});let visto;
  const r=await W.fetch(new Request('https://app.test/api/ia/rotulo.ler',{method:'POST',headers:{authorization:'Bearer abc.def.ghi'},body:JSON.stringify({imagem:'A'})}),env,null,{fetch:async(u,o)=>{visto=[u,o.headers.apikey];return new Response(JSON.stringify({id:'dono'}))}});
