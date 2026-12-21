@@ -44,7 +44,7 @@ for(const f of fs.readdirSync(fotos).filter(f=>/\.jpe?g$/i.test(f)).sort()){
  const vazio=!err&&!txt.trim();if(err||vazio)uso.falhas++;
  const n=err?null:neurons(u);if(!err){if(n==null)uso.pedidosSemMetricas++;else uso.neuronsConhecidos+=n}
  uso.porFoto[k]={ms:tempos[k],neurons:err?'sem pedido concluído':n==null?'desconhecido':Math.round(n*10)/10,erro:err||(vazio?'resposta vazia':undefined)};
- fs.writeFileSync(path.join(saida,k+'.txt'),txt);console.log(k,err?'ERRO '+err:(vazio?'RESPOSTA VAZIA ':'ok ')++tempos[k]+' ms · consumo '+(n==null?'desconhecido':Math.round(n)+' Neurons'));
+ fs.writeFileSync(path.join(saida,k+'.txt'),txt);console.log(k,err?'ERRO '+err:(vazio?'RESPOSTA VAZIA ':'ok ')+tempos[k]+' ms · consumo '+(n==null?'desconhecido':Math.round(n)+' Neurons'));
  if(err&&/auth|token|permission|10000|quota|limit|forbidden|403|401/i.test(err)){console.error('A parar: '+err);break}
 }
 fs.writeFileSync(path.join(saida,'tempos.json'),JSON.stringify(tempos));fs.writeFileSync(path.join(saida,'uso.json'),JSON.stringify(uso,null,1));
