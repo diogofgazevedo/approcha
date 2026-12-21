@@ -456,7 +456,12 @@ def era5_fill(st):
     era5_info[st] = f'{nd} dias / {nh} horas preenchidos com ERA5'
 
 if not os.environ.get('SEM_ERA5'):
-    for _st in ERA5_ESTS:
+    # Uma estação por passagem, à vez. Reconstruir as duas de cada vez duplicava o peso dos pedidos ao
+    # arquivo do Open-Meteo e foi a previsão que pagou (HTTP 429 a 21-12-2026): a previsão é do dia a dia,
+    # o histórico pode esperar. À vez, o orçamento por hora fica o mesmo de quando era uma estação só e a
+    # reconstrução leva o dobro do tempo — 18 horas em vez de 9, o que não custa nada.
+    _st = ERA5_ESTS[dt.datetime.now(dt.timezone.utc).hour % len(ERA5_ESTS)] if ERA5_ESTS else None
+    if _st:
         try: era5_hist(_st)
         except Exception as e: era5_hinfo[_st] = f'histórico por reconstruir ({str(e)[:60]})'
     for st in STATIONS:
