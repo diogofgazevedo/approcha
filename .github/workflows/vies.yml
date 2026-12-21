@@ -1,0 +1,23 @@
+# Aferir o ERA5 pela estação (sync/era5_vies.py). Corre à mão: é de onde saem as constantes
+# ERA5_HR e ERA5_P do sync.py, e repete-se à medida que cada estação junta anos de medições.
+name: Aferir o ERA5
+on:
+  workflow_dispatch:
+    inputs:
+      estacao:
+        description: 'Estação a usar como referência'
+        type: choice
+        options: [ILAMAS22, ILAMAS7]
+        default: ILAMAS22
+permissions: { contents: read }
+jobs:
+  vies:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+      SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 sync/supabase.py baixar meteo
+      - run: python3 sync/era5_vies.py sync/db/meteo.jsonl ${{ inputs.estacao }}
