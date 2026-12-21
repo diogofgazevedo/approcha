@@ -19,7 +19,7 @@
 
 ## Pendente (por ordem recomendada)
 1. ~~Bloco B~~ **integrado a 21-12** (`aplicacoes.js`, `balancos.js`, `resultadoObservado`, testes `revisao.*`). Ajuste meu: `unidade()` devolve null para litros sem densidade (não assume 1 kg/L). Falta confirmar na app com dados reais as contagens por produto e os balanços.
-2. **Bloco A** (painel sazonal; diffs no zip do ChatGPT). Conflito em `css/estilo.css`. Crítica por resolver: `fasePainel` sem guarda no render do Painel.
+2. ~~Bloco A~~ **integrado a 21-12** (`js/epocas.js`: topo compacto + faixa da época com fase do ano; `testes/epocas.mjs`). A faixa corre dentro de `seguro()` no Painel: se falhar fica vazia e o Painel continua. Verificado em 13 datas × desktop/iPhone, 0 erros.
 3. Leitor de rótulos por foto (`js/rotulo.js`): desenhado, nunca escrito.
 4. Cartão «Frio e colheita» calibrado a 300-350 h (não 550 h); outros cartões de análise.
 5. Calibrar vento/rajada/radiação do ERA5.

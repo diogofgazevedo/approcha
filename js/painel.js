@@ -1,9 +1,10 @@
 import {$,MOD,addD,det,esc,fdate,fn,pad,pd,sum,today,year} from './util.js';
 import {S,all,cfg,days,lastDay,stationOf,wet} from './dados.js';
-import {INCUB,LV,P,alertsFor,col,confObs,dhDay,et0,lembretes,models,riskCalCard,stemIdx} from './modelos.js';
-import {alertCard} from './alertas.js';
+import {destaques,fasePainel,tempoCompacto,faixaEpoca} from './epocas.js';
+import {fen,fenObs,INCUB,LV,P,alertsFor,col,confObs,dhDay,et0,lembretes,models,riskCalCard,stemIdx} from './modelos.js';
+import {alertCard,alertOn} from './alertas.js';
 import {MPP,ORTO,aReal,geoOf,mCol,mParcs,mapBounds,o2px,polys} from './parcelas.js';
-import {PV,WTXT,fcTxt,frioData,necOf,prevAlerts,prevAnalysis,prevStrip,updTxt} from './meteo.js';
+import {seasonStart,setMetEst,setMetDia,setFrEst,setFrMod,PV,WTXT,fcTxt,frioData,necOf,prevAlerts,prevAnalysis,prevStrip,updTxt} from './meteo.js';
 import {openFrase,porCompletar} from './frase.js';
 import {emptyBox,pname,render} from './main.js';
 import {stockBaixo} from './stock.js';
@@ -55,7 +56,6 @@ function vPainel(){
  const area=sum(all('parcelas').map(aReal));
  const kg=sum(all('producoes').filter(p=>year(p.data)===y).map(p=>p.kg));
  const al=alertsFor(M);
- const F=est?frioData(est.id):null;
  const dia=new Date().toLocaleDateString('pt-PT',{weekday:'long',day:'numeric',month:'long'});
  const plan=all('trabalhos').filter(t=>t.estado==='Planeado').sort((a,b)=>a.data<b.data?-1:1).slice(0,5);
  const isAt=all('tratamentos').filter(t=>t.estado!=='Planeado'&&t.is&&addD(t.data,+t.is)>=today()).sort((a,b)=>addD(a.data,+a.is)<addD(b.data,+b.is)?1:-1);
@@ -63,7 +63,6 @@ function vPainel(){
  const RK=riscos(M),dn=d=>d===today()?'Hoje':d===addD(today(),1)?'Amanhã':pd(d).toLocaleDateString('pt-PT',{weekday:'short'}).replace('.','');
  const sy=S.config.get('sync');const lastSync=sy?Object.values(sy).map(x=>x&&x.last).filter(Boolean).sort().pop():null;
  const ped=M.ok?M.ped.slice(-3).reduce((m,x)=>x.n>m.n?x:m,{n:0}):null;
- const dyn=F?Math.min(100,F.now.dyn/necOf('dyn')*100):null;
  const bal=M.ok?Math.max(0,M.etc7-M.chuva7*0.8):null;
  // resumo: o essencial, cada bloco leva à página com o detalhe
  // riscos: os mesmos estados da página Modelos (alertsFor), com uma frase curta
@@ -77,9 +76,12 @@ function vPainel(){
    const q=[...new Set(pc.map(([mid])=>MOD[mid]?.t||mid))].slice(0,3).join(', ');
    return[[`<b>${pc.length} ${pc.length===1?'registo rápido':'registos rápidos'} por completar</b> · ${esc(q)}`,'completar',pc[0][0],'t1']]})(),
   ...stockBaixo().slice(0,3).map(r=>[`<b>${esc(r.nome)}</b> · stock ${r.estado===2?'acabou':'baixo'} (${fn(Math.max(0,r.q),1)} ${r.u})`,r.estado===2?'comprar':'pouco','stock',r.estado===2?'t2':'t1'])];
+ const ativos=alertOn();
  return `${heroCard()}
- ${alertCard()}
+ ${ativos?alertCard():''}
  ${lembCard()}
+ ${seguro(destaquePainel,'epoca')}
+ ${ativos?'':alertCard()}
  ${prevCard()}
  <div class="row" style="justify-content:space-between;align-items:center;margin:22px 0 10px"><h2 class="sec-h" style="margin:0">Riscos</h2><a class="btn sm" href="#modelos">Ver modelos e calendário</a></div>
  <div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(170px,1fr))">${rk.map(([h,l,v,s_,lv])=>`<a class="card tile kpi" href="#${h}"><div class="row" style="justify-content:space-between"><span class="l">${l}</span>${lv!=null?`<i class="dot" style="background:${col(lv)};margin:0"></i>`:''}</div><div class="v">${v}</div><div class="s">${s_}</div></a>`).join('')}</div>
@@ -125,25 +127,70 @@ function heroBg(){
  const ps=mParcs().map(p=>{const g=geoOf(p);if(g)return `<path d="${polys(g).map(pl=>pl.map(pth).join('')).join('')}" fill="${mCol(p)}" fill-opacity=".22" stroke="${mCol(p)}" stroke-width="2" vector-effect="non-scaling-stroke"/>`;
   if(p.lat==null)return '';const[x,y]=o2px(+p.lon,+p.lat).map(v=>v/2);return `<circle cx="${x}" cy="${y}" r="${(Math.sqrt(Math.max(+p.area||.1,.02)*1e4/Math.PI)/MPP/2).toFixed(1)}" fill="${mCol(p)}" fill-opacity=".2" stroke="${mCol(p)}" stroke-width="2" stroke-dasharray="6 4" vector-effect="non-scaling-stroke"/>`}).join('');
  return `<svg viewBox="${x0.toFixed(0)} ${y0.toFixed(0)} ${(x1-x0).toFixed(0)} ${(y1-y0).toFixed(0)}" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><g class="drift"><image href="${ORTO.sm}" x="0" y="0" width="${W2}" height="${H2}"/>${ps}</g></svg>`}
+function estDoPainel(){
+ return all('estacoes').find(e=>e.id===AG.est)||stationOf()||all('estacoes')[0];
+}
 function heroCard(){
- const c=cfg(),ests=all('estacoes'),e=ests.find(x=>x.id===AG.est)||stationOf()||ests[0],o=e?agoraOf(e):null;
- const dia=new Date().toLocaleDateString('pt-PT',{weekday:'long',day:'numeric',month:'long'}).replace(/^./,x=>x.toUpperCase());
- const ms=o?.ts?o.ts*(o.src==='live'?1000:1):null,hh=ms?new Date(ms).toLocaleTimeString('pt-PT',{hour:'2-digit',minute:'2-digit'}):'',ag=ms?Math.round((Date.now()-ms)/60000):null;
- const agT=ag==null?'':ag<60?`há ${Math.max(0,ag)} min`:`há ${Math.floor(ag/60)} h${ag%60?' '+String(ag%60).padStart(2,'0')+' min':''}`;
- const seg=ests.length>1?`<div class="phs" role="tablist" aria-label="Estação">${porNome(ests).map(x=>`<button class="${x.id===e.id?'on':''}" data-agest="${esc(x.id)}" role="tab" aria-selected="${x.id===e.id}">${esc(x.nome||x.id)}</button>`).join('')}</div>`:'';
- const box=(l,v,s_,cls='')=>`<div class="phb ${cls}"><span class="l">${l}</span><b>${v}</b>${s_?`<span class="s">${s_}</span>`:''}</div>`;
- const cmp=o?.dir!=null?`<svg class="cmp" viewBox="0 0 48 48" width="52" height="52" aria-hidden="true"><circle cx="24" cy="24" r="21" fill="none" stroke="currentColor" stroke-opacity=".35" stroke-width="1.5"/><text x="24" y="9.5" text-anchor="middle" font-size="7" fill="currentColor" font-family="Inter">N</text><g style="transform:rotate(${(+o.dir+180)%360}deg)"><path d="M24 10 L30 30 L24 26 L18 30 Z" fill="#c8d43f" stroke="#1f4a2c" stroke-width="1.2" stroke-linejoin="round"/></g></svg>`:'';
- const body=o?`<div class="phnow"><div class="phT"><span class="cu">${fn(o.t,1)}</span><small>°C</small></div>
-  <div class="phq${ag>150?' old':''}">${esc(e.nome||e.id)} · medido às <b>${hh}</b>${o.dia&&o.dia!==today()?' de '+fdate(o.dia):''} · ${agT}${o.orv!=null?' · orvalho '+fn(o.orv,1)+' °C':''}</div></div>
-  <div class="phg">${box('Humidade',o.hr!=null?`<span class="cu">${fn(o.hr,0)}</span> %`:'–','')}
-   ${box('Chuva hoje',o.chuvaDia!=null?`<span class="cu">${fn(o.chuvaDia,1)}</span> mm`:'–',o.chuvaTaxa>0?`a chover ${fn(o.chuvaTaxa,1)} mm/h`:o.chuva1h?fn(o.chuva1h,1)+' mm na última hora':'')}
-   ${box('Máx. / mín. hoje',`${o.tmax!=null?fn(o.tmax,1):'–'}° / ${o.tmin!=null?fn(o.tmin,1):'–'}°`,o.tmaxH?`às ${esc(o.tmaxH)} · às ${esc(o.tminH||'')}`:'')}
-   <div class="phb w">${cmp}<div><span class="l">Vento</span><b>${o.v!=null?fn(o.v,0)+' km/h':'–'}${o.dir!=null?' '+cardOf(o.dir):''}</b><span class="s">${o.raj!=null?'rajada '+fn(o.raj,0):''}${o.rajMax!=null?' · máx. '+fn(o.rajMax,0):''}</span></div></div>${frioBox(e)}</div>
-  <div class="phf">${o.src==='live'?'Leitura direta da estação (Ecowitt)':'Sem leitura direta de hoje: último registo horário'} · nova medição de hora a hora${e.wu?` · ao minuto: <a href="https://www.wunderground.com/dashboard/pws/${encodeURIComponent(e.wu)}" target="_blank" rel="noopener">Weather Underground ↗</a>`:''}</div>`
-  :`<div class="phnow"><p style="margin:0;color:var(--hm)">${e?'Ainda não há leituras desta estação.':'Registe uma estação meteorológica para ver o tempo aqui.'}</p></div>`;
- return `<section class="phero" id="phero"><div class="phc">
- <div class="phh"><div>${(c.nome||'AppRocha')==='AppRocha'?`<h1 class="phlogo"><img class="lgf" src="img/logo.png" alt="AppRocha" width="900" height="322"><span><img src="img/icon.png" alt="" width="56" height="56">App<em>Rocha</em></span></h1>`:`<h1>${esc(c.nome)}</h1>`}<p>${dia}</p></div>${seg}</div>${body}
- ${ests.length>1?`<div class="phdots" aria-hidden="true">${ests.map(x=>`<i class="${x.id===e?.id?'on':''}"></i>`).join('')}</div>`:''}</div></section>`}
+ const e=estDoPainel(),o=e?agoraOf(e):null;
+ const ms=o?.ts?o.ts*(o.src==='live'?1000:1):null;
+ return tempoCompacto({
+  hoje:today(),nome:cfg().nome,estacoes:porNome(all('estacoes')),est:e,o,
+  hora:ms?new Date(ms).toLocaleTimeString('pt-PT',{hour:'2-digit',minute:'2-digit'}):'',
+  idade:ms?Math.round((Date.now()-ms)/60000):null,direcao:o?.dir!=null?cardOf(o.dir):'',
+  logo:'img/logo.png',icone:'img/icon.png',origem:o?.src==='live'?'Ecowitt':'Último registo horário',
+  urlWU:e?.wu?'https://www.wunderground.com/dashboard/pws/'+encodeURIComponent(e.wu):''
+ });
+}
+// O Painel é uma só template string: um erro numa faixa deitava abaixo o Painel inteiro. Aqui a faixa
+// da época falha sozinha (fica vazia e o erro vai para a consola) e o resto continua.
+function seguro(f,nome){try{return f()}catch(e){console.error('Painel · '+nome,e);return ''}}
+function destaquePainel(){
+ const hoje=today(),y=+hoje.slice(0,4),e=estDoPainel(),o=e?agoraOf(e):null;
+ const marcos={obs:{},frio:seasonStart(y)};
+ for(const k of ['pv','fi','pf','ff','col']){
+  marcos[k]=fen(k,y);
+  marcos.obs[k]=fenObs(k,y);
+ }
+ const meteo=e?days(e.id,addD(hoje,-6),hoje):[];
+ // A leitura direta substitui o parcial do próprio dia, sem somar a chuva em duplicado.
+ if(o?.src==='live'&&o.dia===hoje&&o.chuvaDia!=null&&o.chuvaDia!=='')
+  meteo.push({data:hoje,chuva:o.chuvaDia});
+ const ctx={hoje,marcos,meteo,parcela:pname,nParcelas:all('parcelas').length,
+  producoes:all('producoes'),registos:all('registos'),regas:all('regas'),
+  trabalhos:all('trabalhos'),calibres:all('calibres')};
+ const fase=fasePainel(hoje,marcos,ctx.producoes);
+ if(fase.id===0&&e){
+  const F=frioData(e.id);
+  if(F?.cs.from===seasonStart(hoje<marcos.frio?y-1:y)&&F.cs.nh>0&&F.now.d<=hoje){
+   ctx.frio=F.now.hf0;
+   ctx.necessidade=necOf('hf0');
+   if(F.miss||F.now.d<addD(hoje,-1))ctx.frioParcial=F.now.d;
+   else ctx.media=F.avgAt('hf0')?.v;
+  }
+ }
+ return faixaEpoca(destaques(ctx,fase));
+}
+// O painel volta a calcular a época ao mudar o dia, mesmo se a página ficar aberta.
+let viragem;
+function ligarEpoca(h){
+ clearTimeout(viragem);
+ const atualizar=()=>{
+  if(!h.isConnected)return;
+  if(!document.hidden&&h.dataset.dia!==today()&&!document.querySelector('dialog[open]')){
+   render();
+   return;
+  }
+  const d=new Date();
+  const ateAmanha=new Date(d.getFullYear(),d.getMonth(),d.getDate()+1,0,0,1)-d;
+  viragem=setTimeout(atualizar,h.dataset.dia===today()?ateAmanha:60000);
+ };
+ atualizar();
+ const e=estDoPainel();
+ if(e)document.querySelectorAll('.ep-lig').forEach(l=>l.addEventListener('click',()=>{
+  if(l.hash==='#meteo'){setMetEst(e.id);setMetDia(null)}
+  if(l.hash==='#frio'){setFrEst(e.id);setFrMod('hf0')}
+ }));
+}
 // horas de frio entre 0 e 7,2 °C (Couto, 1979: 500–550 h para a Rocha), da estação escolhida no topo do Painel
 function frioBox(e){let F=null;try{F=frioData(e.id)}catch(_){}if(!F)return '';
  const hf=F.now.hf0,nec=necOf('hf0'),pct=Math.min(100,hf/nec*100),R_=F.cs.rows,l=R_[R_.length-1],inc=l.d===today()&&R_.length>1?l.hf0-R_[R_.length-2].hf0:null,fc=F.fc('hf0');
@@ -151,7 +198,7 @@ function frioBox(e){let F=null;try{F=frioData(e.id)}catch(_){}if(!F)return '';
  return `<a class="phb fr" href="#frio" title="Horas de frio entre 0 e 7,2 °C (Couto, 1979): ver todos os modelos"><span class="l">Horas de frio 0–7,2 °C</span>
  <b><span class="cu">${fn(hf,0)}</span> h <small>de ${fn(nec,0)}</small></b><span class="phbar" role="img" aria-label="${fn(pct,0)} % da necessidade"><i style="width:${pct.toFixed(1)}%"></i></span>
  <span class="s">${fn(pct,0)} % desde ${fdate(F.cs.from).slice(0,5)}${inc!=null?` · +${inc} h hoje`:''}${dif!=null?` · ${dif>=0?'+':'−'}${fn(Math.abs(dif),0)} h que a média`:''}${fc?.done?' · atingido':fc&&!fc.never&&!fc.wait&&fc.d?' · previsto ≈ '+fdate(fc.d).slice(0,5):''}</span></a>`}
-function heroBind(){const h=$('#phero');if(!h)return;let x0=null,y0=null;
+function heroBind(){const h=$('#phero');if(!h)return;ligarEpoca(h);let x0=null,y0=null;
  h.addEventListener('pointerdown',e=>{if(e.target.closest('button,a'))return;x0=e.clientX;y0=e.clientY});
  h.addEventListener('pointerup',e=>{if(x0==null)return;const dx=e.clientX-x0,dy=e.clientY-y0;x0=null;if(Math.abs(dx)<50||Math.abs(dy)>Math.abs(dx))return;
   const ests=porNome(all('estacoes'));if(ests.length<2)return;const cur=ests.findIndex(x=>x.id===(AG.est||stationOf()?.id));AG.est=ests[(cur+(dx<0?1:-1)+ests.length)%ests.length].id;render()})}

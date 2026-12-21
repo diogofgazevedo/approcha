@@ -20,7 +20,7 @@ App de gestão de um pomar de pera Rocha (Póvoa/Lamas, Cadaval, 5,46 ha, nove p
 
 - `node testes/rapido.js` → imprime `OK`. Variantes: `… sync/db`, `… --supabase sync/db`, `… sync/db 2026-05-15`. Sem rede ao jsdelivr: `CHART_JS=<chart.umd.js local>`.
 - Humectação foliar: `python3 testes/test_folha.py` e `node testes/folha-app.cjs`.
-- Revisão: `node --test testes/revisao.mjs` e `node testes/revisao-app.cjs`.
+- Revisão e épocas: `node --test testes/revisao.mjs testes/epocas.mjs` e `node testes/revisao-app.cjs`.
 - CI `testes.yml` corre tudo em cada push a `js/ css/ testes/ sync/*.py`.
 - Para ver uma página: Playwright (já instalado, não reinstalar) com `window.__FALSO={db,sessao:true}` e rotas para `approcha.local`.
 
