@@ -9,7 +9,7 @@ const SB='https://x.supabase.co';
 async function jwt(cl={},cab={}){const h=b({alg:'ES256',kid:'k1',typ:'JWT',...cab}),p=b({sub:'dono',aud:'authenticated',iss:SB+'/auth/v1',exp:Math.floor(Date.now()/1000)+600,...cl});
  const s=await crypto.subtle.sign({name:'ECDSA',hash:'SHA-256'},par.privateKey,new TextEncoder().encode(h+'.'+p));return h+'.'+p+'.'+Buffer.from(s).toString('base64url')}
 const kv=()=>{const m=new Map();return {get:async k=>m.get(k)??null,put:async(k,v)=>{m.set(k,v)},m}};
-const amb=(x={})=>{const chamadas=[];return {chamadas,env:{SUPABASE_URL:SB,IA_UTILIZADORES:'dono, outro',IA_NEURONS_DIA:'400',USO:kv(),AI:{run:async(m,i)=>{chamadas.push({m,i});return {answer:'Azoto (N) total 6 %',usage:{prompt_tokens:1500,completion_tokens:60}}}},...x}}};
+const amb=(x={})=>{const chamadas=[];return {chamadas,env:{SUPABASE_URL:SB,IA_UTILIZADORES:'dono, outro',IA_NEURONS_DIA:'400',USO:kv(),AI:{run:async(m,i)=>{chamadas.push({m,i});return {response:'Azoto (N) total 6 %',usage:{prompt_tokens:1500,completion_tokens:60}}}},...x}}};
 const deps={fetch:async u=>new Response(JSON.stringify({keys:[jwk]}))};
 const pede=async(env,tarefa,corpo,token,m='POST',extra={})=>W.fetch(new Request('https://app.test/api/ia/'+tarefa,{method:m,headers:{...(token?{authorization:'Bearer '+token}:{}),'content-type':'application/json',...extra},body:m==='GET'?undefined:JSON.stringify(corpo)}),env,null,deps);
 
@@ -25,7 +25,7 @@ test('Worker: sem sessão, sessão expirada, assinatura inválida e utilizador n
 test('Worker: o servidor escolhe o modelo; o cliente não o impõe; nada da imagem volta na resposta',async()=>{
  const {env,chamadas}=amb(),r=await pede(env,'rotulo.ler',{imagem:'SEGREDOIMG',modelo:'@cf/outro/modelo'},await jwt());
  const j=await r.json();assert.equal(r.status,200);assert.equal(j.ok,true);assert.match(j.texto,/Azoto/);
- assert.equal(chamadas[0].m,'@cf/moondream/moondream3.1-9B-A2B');const i=chamadas[0].i;assert.equal(i.task,'query');assert.equal(i.reasoning,false);assert.equal(i.max_tokens,1024);assert.match(i.image,/^data:image\/jpeg;base64,SEGREDOIMG$/);assert.ok(i.question.length>20);assert.equal(JSON.stringify(j).includes('SEGREDOIMG'),false);
+ assert.equal(chamadas[0].m,'@cf/mistralai/mistral-small-3.1-24b-instruct');const i=chamadas[0].i,[txt,img]=i.messages[0].content;assert.equal(i.temperature,0);assert.equal(i.max_tokens,1024);assert.match(img.image_url.url,/^data:image\/jpeg;base64,SEGREDOIMG$/);assert.match(txt.text,/Transcreva/);assert.equal(JSON.stringify(j).includes('SEGREDOIMG'),false);
  assert.ok(j.uso.neurons>0&&j.uso.neuronsHoje>0);
 });
 test('Worker: tarefa desconhecida, corpo sem imagem e imagem enorme',async()=>{
@@ -35,7 +35,7 @@ test('Worker: tarefa desconhecida, corpo sem imagem e imagem enorme',async()=>{
  assert.equal((await pede(env,'rotulo.ler',{imagem:'A'.repeat(3_000_000)},t)).status,413);
 });
 test('Worker: limite diário (abaixo da quota gratuita) trava antes de chamar o modelo; falha do modelo devolve a reserva',async()=>{
- const {env,chamadas}=amb({IA_NEURONS_DIA:'300'}),t=await jwt();
+ const {env,chamadas}=amb({IA_NEURONS_DIA:'350'}),t=await jwt();
  assert.equal((await pede(env,'rotulo.ler',{imagem:'AAAA'},t)).status,200);   // ~46 Neurons reais
  assert.equal((await pede(env,'rotulo.ler',{imagem:'AAAA'},t)).status,200);
  assert.equal((await pede(env,'rotulo.ler',{imagem:'AAAA'},t)).status,200);
@@ -43,6 +43,11 @@ test('Worker: limite diário (abaixo da quota gratuita) trava antes de chamar o 
  assert.equal(r.status,429);assert.equal((await r.json()).codigo,'quota');const antes=chamadas.length;await pede(env,'rotulo.ler',{imagem:'AAAA'},t);assert.equal(chamadas.length,antes);
  const f=amb();f.env.AI.run=async()=>{throw new Error('x')};const r2=await pede(f.env,'rotulo.ler',{imagem:'AAAA'},t);assert.equal(r2.status,502);
  const u=await (await pede(f.env,'uso',null,t,'GET')).json();assert.equal(u.neuronsHoje,0);
+});
+test('Worker: JSON experimental, consumo comunicado pelo modelo e teto nunca acima do gratuito',async()=>{
+ const {env,chamadas}=amb({IA_NEURONS_DIA:'99999'}),t=await jwt();env.AI.run=async(m,i)=>{chamadas.push({m,i});return {choices:[{message:{content:'{}'},finish_reason:'stop'}],usage:{neurons:108.2}}};
+ const j=await (await pede(env,'rotulo.json',{imagem:'AAAA'},t)).json();
+ assert.equal(j.texto,'{}');assert.equal(j.fim,'stop');assert.equal(j.uso.neurons,108);assert.equal(j.uso.limite,10000);assert.equal(chamadas[0].i.max_tokens,2048);assert.match(chamadas[0].i.messages[0].content[0].text,/JSON/);
 });
 test('Worker: modo «servidor Auth» valida o token sem chaves nem segredo',async()=>{
  const {env}=amb({IA_AUTH:'servidor',SUPABASE_PUBLISHABLE:'pk'});let visto;

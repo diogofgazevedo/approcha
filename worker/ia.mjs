@@ -12,10 +12,22 @@ const erro=(status,codigo,mensagem)=>J({ok:false,codigo,mensagem},status);
 
 // ---- tarefas: a única parte que cresce quando a IA servir mais módulos --------------------------------------
 // tipo: visao | texto | voz. `custo`: Neurons reservados antes da chamada (acertados com o consumo real).
+const MISTRAL='@cf/mistralai/mistral-small-3.1-24b-instruct';
+const visao=(prompt,max)=>c=>({messages:[{role:'user',content:[{type:'text',text:prompt},{type:'image_url',image_url:{url:c.imagem.startsWith('data:')?c.imagem:'data:image/jpeg;base64,'+c.imagem}}]}],max_tokens:max,temperature:0});
+const TRANSCREVER='Transcreva fielmente o texto deste rótulo de fertilizante, linha a linha, incluindo o nome do produto, o fabricante e a tabela de composição com cada nutriente seguido do seu valor e unidade (por exemplo «Azoto (N) total: 6 %»). Não interprete nem corrija valores. Se uma linha for ilegível, escreva «[ilegível]». Responda só com o texto.';
+const EXTRAIR=`Lê o rótulo de fertilizante da fotografia e devolve APENAS um objeto JSON, sem texto antes ou depois.
+Chaves obrigatórias, todas e só estas: nome, fabricante, estado, embalagem, ph, densidade, base_teor, n, n_nit, n_amon, n_ureico, n_org, p, k, ca, mg, so3, b, cu, fe, mn, mo, zn, morg, corg, aa.
+Cada chave é null ou {"valor":…,"unidade":…,"excerto":"…"}.
+Significado: nome = nome comercial; estado = sólido ou líquido, só se escrito; embalagem = conteúdo da embalagem; base_teor = m/m ou m/v, só se escrito; n = azoto total; n_nit, n_amon, n_ureico, n_org = azoto nítrico, amoniacal, ureico, orgânico; p = P2O5; k = K2O; ca = CaO; mg = MgO; so3 = SO3; morg = matéria orgânica; corg = carbono orgânico; aa = aminoácidos.
+Regras:
+1. Usa só o que se lê nesta imagem. Proibido completar com conhecimento prévio do produto, de produtos parecidos ou de valores típicos.
+2. Se um campo não está na imagem ou não se lê com certeza, devolve null. É preferível null a adivinhar.
+3. "excerto" é a cópia literal do texto visível na imagem que contém o valor. Sem excerto literal, devolve null.
+4. Não calcules, não convertas, não arredondes e não deduzas teores da fórmula comercial do título.
+5. Nos teores, "valor" é o número como está impresso e "unidade" a unidade impressa.`;
 export const TAREFAS={
- 'rotulo.ler':{tipo:'visao',modelo:env=>env.IA_MODELO_ROTULO||'@cf/moondream/moondream3.1-9B-A2B',custo:150,maxBase64:2_500_000,
-  // esquema do modelo (documentação oficial): task:'query', image em Data URI base64, question, reasoning:false, max_tokens; resposta em answer
-  montar:c=>({task:'query',question:'Transcreva fielmente o texto deste rótulo de fertilizante, linha a linha, incluindo nome do produto, fabricante e a tabela de composição com cada nutriente, valor e unidade. Não interprete nem corrija valores. Linhas ilegíveis: «[ilegível]». Responda só com o texto.',image:c.imagem.startsWith('data:')?c.imagem:'data:image/jpeg;base64,'+c.imagem,reasoning:false,max_tokens:1024})},
+ 'rotulo.ler':{tipo:'visao',modelo:env=>env.IA_MODELO_ROTULO||MISTRAL,custo:200,maxBase64:2_500_000,montar:visao(TRANSCREVER,1024)},   // método principal
+ 'rotulo.json':{tipo:'visao',modelo:env=>env.IA_MODELO_ROTULO||MISTRAL,custo:200,maxBase64:2_500_000,montar:visao(EXTRAIR,2048)},     // experimental
 };
 // futuro (não implementado): 'fatura.ler' (visao), 'agro.perguntar' (texto, com ferramentas só de leitura controladas pela app),
 // 'voz.transcrever' (voz), 'financas.resumir' (texto). Qualquer escrita é uma PROPOSTA devolvida à app, que pede confirmação.
@@ -42,9 +54,10 @@ export async function verificar(token,env,f=fetch){
 }
 
 // ---- consumo ---------------------------------------------------------------------------------------------------
-const dia=()=>new Date().toISOString().slice(0,10),limite=env=>+(env.IA_NEURONS_DIA||7000);   // 10 000 gratuitos: margem de 30 %
+const dia=()=>new Date().toISOString().slice(0,10),limite=env=>Math.min(10000,+(env.IA_NEURONS_DIA||7000));   // nunca acima dos 10 000 gratuitos; por omissão 30 % de margem
 const lerUso=async env=>+(await env.USO.get('uso:'+dia()))||0,gravarUso=(env,n)=>env.USO.put('uso:'+dia(),String(Math.max(0,Math.round(n*10)/10)),{expirationTtl:172800});
-const neurons=u=>u?(u.prompt_tokens??u.input_tokens??0)*0.0273+(u.completion_tokens??u.output_tokens??0)*0.0909:0;
+// o consumo que o modelo comunica; sem ele, pelos tokens (Mistral Small 3.1: 0,351 e 0,555 $/M)
+const neurons=u=>u?u.neurons??(u.prompt_tokens??u.input_tokens??0)*0.0319+(u.completion_tokens??u.output_tokens??0)*0.0505:0;
 
 export default {
  async fetch(req,env,ctx,deps={}){
@@ -67,6 +80,7 @@ export default {
   try{r=await env.AI.run(t.modelo(env),t.montar(c))}
   catch(e){await gravarUso(env,usado);return erro(502,'modelo','O modelo não respondeu')}   // devolve a reserva
   const real=neurons(r?.usage)||t.custo;await gravarUso(env,(await lerUso(env))-t.custo+real);
-  return J({ok:true,tarefa:m[1],texto:typeof r==='string'?r:r?.answer??'',modelo:t.modelo(env),uso:{neurons:Math.round(real),neuronsHoje:Math.round(await lerUso(env)),limite:limite(env)}});
+  const esc=r?.choices?.[0];let texto=typeof r==='string'?r:esc?.message?.content??r?.response??'';if(typeof texto!=='string')texto=JSON.stringify(texto);
+  return J({ok:true,tarefa:m[1],texto,fim:esc?.finish_reason,modelo:t.modelo(env),uso:{neurons:Math.round(real),neuronsHoje:Math.round(await lerUso(env)),limite:limite(env)}});
  }
 };

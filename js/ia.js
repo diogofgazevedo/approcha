@@ -6,7 +6,8 @@ import {sessao} from './bd.js';
 
 // tarefas conhecidas pela app. `local`: nome da alternativa sem rede. Futuras (não implementadas): fatura.ler, agro.perguntar,
 // voz.transcrever, financas.resumir, meteo.explicar, fertilizacao.sugerir, operacao.registar.
-export const TAREFAS={'rotulo.ler':{tipo:'visao',rotulo:'Ler rótulo com IA',envia:'a fotografia',local:'tesseract'}};
+export const TAREFAS={'rotulo.ler':{tipo:'visao',rotulo:'Ler rótulo com IA',envia:'a fotografia',local:'tesseract'},
+ 'rotulo.json':{tipo:'visao',rotulo:'Ler rótulo com IA (JSON, experimental)',envia:'a fotografia',local:'tesseract'}};
 const LS=k=>{try{return localStorage.getItem(k)}catch{return null}};
 export const iaAtiva=()=>LS('ia_ativa')==='1';
 export const iaDisponivel=tarefa=>iaAtiva()&&!!TAREFAS[tarefa]&&(typeof navigator==='undefined'||navigator.onLine!==false);
@@ -33,7 +34,7 @@ export async function executar(tarefa,entrada={},{fetchFn=fetch,sessaoFn=sessao}
   const r=await fetchFn(base()+'/'+tarefa,{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+s.access_token},body:JSON.stringify(corpo)});
   const j=await r.json().catch(()=>({}));
   if(!r.ok||!j.ok)return cair({ok:false,codigo:j.codigo||'http_'+r.status,mensagem:j.mensagem||'A IA não respondeu'});
-  return {ok:true,texto:j.texto||'',modelo:j.modelo,uso:j.uso,origem:'ia'};
+  return {ok:true,texto:j.texto||'',fim:j.fim,modelo:j.modelo,uso:j.uso,origem:'ia'};
  }catch(e){return cair({ok:false,codigo:'rede',mensagem:'Sem ligação ao serviço de IA'})}
 }
 export async function consumo({fetchFn=fetch,sessaoFn=sessao}={}){

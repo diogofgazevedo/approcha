@@ -20,10 +20,23 @@ fertilização, produção, finanças e registo de operações depois). Hoje só
 4. A IA nunca acede à base de dados: recebe só o que a app lhe envia e devolve só dados. Perguntas ao assistente usarão ferramentas **só de leitura**
    definidas e executadas pela app. Escritas são `proposta(...)`: a app mostra o resumo e só grava após confirmação do utilizador.
 5. Nada é guardado no serviço (nem imagens, nem textos, nem registos com conteúdo). A imagem é reduzida e reencodada (sem metadados) no aparelho.
-6. O resultado da IA é sempre «a confirmar»; só passa a certo se a leitura local coincidir.
+6. O resultado de um só motor é sempre «a confirmar»; só é certo o que coincide com a leitura local (`js/cruzar.js`).
+
+**Leitor de rótulos** (modelo `@cf/mistralai/mistral-small-3.1-24b-instruct`, escolhido no servidor): `rotulo.ler` = transcrição
+(método principal; o texto passa pelo mesmo interpretador do Tesseract) e `rotulo.json` = extração direta, **experimental**,
+pedida nas instruções e validada na app (o modelo não tem «JSON mode»; o excerto não prova que o valor exista no rótulo).
+Consumo medido no ensaio: ~106 Neurons por fotografia (cerca de 65 por dia até ao limite de 7000). O Mistral pode inventar
+valores quando o texto não se lê: por isso a confirmação campo a campo é obrigatória. Moondream abandonado (respostas vazias).
 
 **Para acrescentar uma tarefa**: entrada em `TAREFAS` (cliente e servidor: tipo, modelo, custo reservado, limite de tamanho, montagem do pedido),
 alternativa local com `registarLocal`, e teste em `testes/ia.mjs`.
 
-**Por decidir antes de publicar** (escrita em produção, é do dono): ligar o Worker ao site ou publicá-lo à parte; criar a KV `USO`; preencher `IA_UTILIZADORES`;
-esquema do modelo já confirmado (confirmado pelo dono: task query, image Data URI base64, question, reasoning false, max_tokens 1024; resposta em result.answer).
+**Publicar (escrita em produção, só o dono)**
+1. Criar a KV: `npx wrangler kv namespace create USO`.
+2. No `wrangler.jsonc` do site juntar `main`, `ai`, `kv_namespaces`, `vars` e `assets.run_worker_first: ["/api/*"]`
+   (ver `worker/wrangler.exemplo.jsonc`); `IA_UTILIZADORES` = o seu id de utilizador do Supabase.
+3. Confirmar no painel que a conta está no plano gratuito (sem cobrança por excesso).
+4. Integrar na `main`. Na app: «Ler rótulo» › «IA opcional» › permitir.
+
+O pedido ao modelo foi testado pela API REST; a chamada pelo binding `env.AI` e o Worker publicado ainda não foram testados.
+A contagem na KV não é atómica: serve um utilizador; o limite real é o da conta no plano gratuito.

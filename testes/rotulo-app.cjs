@@ -6,7 +6,8 @@ const TXT2=['DURAMON LIQUIDO UNICA 15-5-5 NEUTRO\nFertinagro\nAzoto (N) total 15
 const db={parcelas:[{id:'a',nome:'N',area:1}],config:[{id:'geral',estacao:'e'}],estacoes:[{id:'e',nome:'S',lat:39,lon:-9}],meteo:[],
  insumos:[{id:'i1',nome:'Adubomax Solub 21',cat:'Adubo de solo',n:20}]};
 (async()=>{const b=await chromium.launch();const c=await b.newContext({viewport:{width:390,height:844},serviceWorkers:'block'});const p=await c.newPage();const erros=[];
- p.on('pageerror',e=>erros.push(e.message));p.on('console',m=>m.type()==='error'&&erros.push(m.text()));
+ p.on('pageerror',e=>erros.push(e.message));
+ const confirma=()=>p.evaluate(()=>{document.querySelectorAll('[data-ok]').forEach(x=>{x.checked=true;x.onchange()});document.querySelectorAll('[data-esc][data-v=""]').forEach(b=>b.click())});p.on('console',m=>m.type()==='error'&&erros.push(m.text()));
  await p.addInitScript(D=>{window.__FALSO={db:JSON.parse(D),sessao:true}},JSON.stringify(db));
  await p.route(/^https?:/,r=>{const u=new URL(r.request().url());
   if(u.hostname==='approcha.local'){const f=path.join(R,decodeURIComponent(u.pathname));return fs.existsSync(f)?r.fulfill({path:f,contentType:f.endsWith('.js')?'text/javascript':f.endsWith('.css')?'text/css':'text/html'}):r.fulfill({status:404,body:''})}
@@ -26,14 +27,17 @@ const db={parcelas:[{id:'a',nome:'N',area:1}],config:[{id:'geral',estacao:'e'}],
  assert.ok(await p.locator('[data-sub=n]').count());                                                          // N da ficha (20) ≠ 21: pede autorização
  assert.match(await p.locator('.rt-txt').first().textContent(),/ADUBOMAX/);
  assert.equal(await p.locator('[data-amb]').count(),1);
- await p.click('#fs');await p.waitForTimeout(300);                                                            // sem autorizar: N mantém-se
+ await p.click('#fs');await p.waitForTimeout(200);                                                            // por confirmar: não grava
+ assert.ok(await p.locator('#dlg[open]').count());assert.match(await p.locator('#rtPend').innerText(),/por confirmar/);
+ assert.equal(await p.evaluate(async()=>(await import('./js/dados.js')).S.insumos.get('i1').zn),undefined);
+ await confirma();await p.click('#fs');await p.waitForTimeout(300);                                            // sem autorizar: N mantém-se
  const r=await p.evaluate(async()=>{const {S}=await import('./js/dados.js');const i=S.insumos.get('i1');return {n:i.n,zn:i.zn,emb:i.emb,estado:i.estado,rot:!!i.rot,imgs:JSON.stringify(i).includes('blob:')}});
  assert.equal(r.n,20);assert.equal(r.zn,.5);assert.equal(r.emb,'25 kg');assert.equal(r.estado,'sólido');assert.ok(r.rot);assert.ok(!r.imgs);
  assert.ok(await p.evaluate(()=>{const d=document.querySelector('#dlg');return d.scrollWidth<=d.clientWidth+1}));   // sem scroll horizontal no telemóvel
  // segunda leitura: o N da ficha só muda com autorização expressa
  await p.evaluate(()=>{window.__reset(0)});await p.click('#bRot');
  await p.setInputFiles('#rtGal',[{name:'a.png',mimeType:'image/png',buffer:png}]);await p.click('#rtLer');await p.waitForSelector('#rtProd',{timeout:15000});
- await p.check('[data-sub=n]');await p.click('#fs');await p.waitForTimeout(300);
+ await p.check('[data-sub=n]');await confirma();await p.click('#fs');await p.waitForTimeout(300);
  assert.equal(await p.evaluate(async()=>(await import('./js/dados.js')).S.insumos.get('i1').n),21);
  // as faturas continuam a usar o mesmo OCR, com o seu texto de progresso
  const fat=await p.evaluate(async()=>{const {ocr}=await import('./js/stock.js');window.__reset(0);let vis='';const o=new MutationObserver(()=>{vis+=document.getElementById('stAv')?.textContent+'|'});o.observe(document.body,{subtree:true,childList:true,characterData:true});
@@ -56,7 +60,7 @@ const db={parcelas:[{id:'a',nome:'N',area:1}],config:[{id:'geral',estacao:'e'}],
  assert.equal(await p.evaluate(async()=>(await import('./js/dados.js')).S.insumos.size),antes);               // cancelar não grava
  await p.evaluate(()=>{window.__reset(2)});await p.click('#bRot');
  await p.setInputFiles('#rtGal',[{name:'c.png',mimeType:'image/png',buffer:png}]);await p.click('#rtLer');await p.waitForSelector('#rtProd',{timeout:15000});
- await p.locator('[name=rtCat]').first().check();await p.click('#fs');await p.waitForTimeout(300);
+ await p.locator('[name=rtCat]').first().check();await confirma();await p.click('#fs');await p.waitForTimeout(300);
  const nv=await p.evaluate(async()=>{const {S}=await import('./js/dados.js');return [...S.insumos.values()].find(i=>/duramon/i.test(i.nome))});
  assert.equal(nv.zn,.085);assert.equal(nv.n,15);assert.equal(nv.catalogo[0].mercado,'ES');assert.match(nv.catalogo[0].url,/^https:/);assert.equal(nv.teor,undefined);   // sem base: não se assume
  // importação do catálogo: simulação, gravar, segunda vez sem novidades, desfazer
@@ -101,7 +105,7 @@ const db={parcelas:[{id:'a',nome:'N',area:1}],config:[{id:'geral',estacao:'e'}],
   await p.setInputFiles('#rtGal',[{name:'d.png',mimeType:'image/png',buffer:png}]);await p.click('#rtLer');await p.waitForSelector('#rtProd',{timeout:15000});
   if(rep===1){assert.equal(await p.inputValue('#rtProd'),'');}
   if(rep===1){await p.fill('[data-c=nome]','Agromix Novo');await p.fill('[data-c=fab]','Marca Teste')}else assert.notEqual(await p.inputValue('#rtProd'),'');   // à segunda, o produto já existe e é reconhecido
-  await p.check('#rtEnr');await p.selectOption('#rtMerc','PT');await p.click('#fs');await p.waitForTimeout(400);
+  await p.check('#rtEnr');await p.selectOption('#rtMerc','PT');await confirma();await p.click('#fs');await p.waitForTimeout(400);
  }
  assert.equal(await nCat(),358);
  const rt=await p.evaluate(async()=>{const m=await import('./js/catfert.js');const f=(await m.fontesCatalogo()).find(x=>x.origem==='rotulo');const {S}=await import('./js/dados.js');return {f,n:[...S.insumos.values()].filter(i=>i.nome==='Agromix Novo').length,l:[...S.insumos.values()].find(i=>i.nome==='Agromix Novo')?.catalogo}});
@@ -112,12 +116,28 @@ const db={parcelas:[{id:'a',nome:'N',area:1}],config:[{id:'geral',estacao:'e'}],
  await p.fill('#rtTxtColado','PASTAMAX VERDE\nFertilizante líquido\nComposição (% m/v)\nAzoto (N) total 7,5 %\nÓxido de potássio (K2O) 3 %');await p.click('#rtColarOk');
  assert.equal(await p.locator('.rt-fotos img').count(),0);await p.click('#rtLer');await p.waitForSelector('#rtProd',{timeout:15000});
  assert.equal(await p.inputValue('[data-c=n]'),'7,5');assert.equal(await p.inputValue('[data-c=k]'),'3');assert.equal(await p.evaluate(()=>window.__term||0),0);
- // IA opcional (serviço simulado): desligada por omissão; ligada, o texto vem «a confirmar»
+ // IA opcional (serviço simulado): desligada por omissão; ligada, cruza com o aparelho campo a campo
  await p.evaluate(()=>{document.querySelectorAll('dialog[open]').forEach(d=>d.close())});await p.click('#bRot');
+ await p.route('**/api/ia/uso',r=>r.fulfill({contentType:'application/json',body:JSON.stringify({ok:true,neuronsHoje:0,limite:7000})}));
  assert.equal(await p.locator('#rtIA').count(),0);await p.click('summary:has-text("IA opcional")');await p.check('#rtIAOn');
- await p.route('**/api/ia/rotulo.ler',r=>r.fulfill({contentType:'application/json',body:JSON.stringify({ok:true,texto:'IAMAX 5\nAzoto (N) total 5,5 %\nÓxido de potássio (K2O) 2 %',modelo:'m',uso:{}})}));
- await p.setInputFiles('#rtGal',[{name:'ia.png',mimeType:'image/png',buffer:png}]);
- p.once('dialog',d=>d.accept());await p.click('#rtIA');await p.waitForSelector('text=Texto lido por IA');
- await p.click('#rtLer');await p.waitForSelector('#rtProd',{timeout:15000});
- assert.equal(await p.inputValue('[data-c=n]'),'5,5');assert.match(await p.locator('.rt-row:has([data-c=n])').innerText(),/confirmar/);
+ let textoIA='NOVOMIX\nFertilizante granulado\nComposição (% p/p)\nAzoto (N) total 9 %\nÓxido de potássio (K2O) 8 %\nÓxido de cálcio (CaO) 4 %';
+ await p.route('**/api/ia/rotulo.*',r=>r.fulfill({contentType:'application/json',body:JSON.stringify({ok:true,texto:textoIA,fim:'stop',modelo:'m',uso:{neurons:108,neuronsHoje:216,limite:7000}})}));
+ await p.evaluate(()=>window.__reset(3));await p.setInputFiles('#rtGal',[{name:'ia.png',mimeType:'image/png',buffer:png}]);
+ p.once('dialog',d=>d.accept());await p.click('#rtIA');await p.waitForSelector('#rtProd',{timeout:15000});
+ const linha=k=>p.locator(`.rt-row:has([data-c=${k}])`).innerText();
+ assert.match(await linha('n'),/coincidem · aparelho \+ IA/);assert.equal(await p.locator('[data-ok=n]').count(),0);
+ assert.match(await linha('ca'),/confirmar · IA/);assert.match(await linha('k'),/divergem/);assert.equal(await p.inputValue('[data-c=k]'),'');
+ assert.match(await p.locator('#frm').innerText(),/108 Neurons/);
+ await p.click('[data-esc=k][data-v="18"]');assert.equal(await p.inputValue('[data-c=k]'),'18');
+ assert.ok(await p.evaluate(()=>{const d=document.querySelector('#dlg');return d.scrollWidth<=d.clientWidth+1}));
+ // falha da IA: fica a leitura do aparelho; preenchimento à mão sem fotografia
+ await p.evaluate(()=>{document.querySelectorAll('dialog[open]').forEach(d=>d.close())});await p.unroute('**/api/ia/rotulo.*');
+ await p.route('**/api/ia/rotulo.*',r=>r.fulfill({status:429,contentType:'application/json',body:JSON.stringify({ok:false,codigo:'quota',mensagem:'Limite diário de IA atingido'})}));
+ await p.click('#bRot');await p.evaluate(()=>window.__reset(3));await p.setInputFiles('#rtGal',[{name:'q.png',mimeType:'image/png',buffer:png}]);
+ p.once('dialog',d=>d.accept());await p.click('#rtIA');await p.waitForSelector('#rtProd',{timeout:15000});
+ assert.match(await p.locator('#frm').innerText(),/Limite diário de IA atingido/);assert.equal(await p.inputValue('[data-c=k]'),'18');
+ await p.evaluate(()=>{document.querySelectorAll('dialog[open]').forEach(d=>d.close())});await p.click('#bRot');await p.click('#rtManual');
+ await p.fill('[data-c=nome]','Adubo à mão');await p.fill('[data-c=n]','12');await p.click('#fs');await p.waitForTimeout(300);
+ assert.equal(await p.evaluate(async()=>[...(await import('./js/dados.js')).S.insumos.values()].find(i=>i.nome==='Adubo à mão')?.n),12);
+ erros.splice(0,erros.length,...erros.filter(e=>!/429/.test(e)));
  assert.deepEqual(erros,[]);console.log('OK · Leitor de rótulos na app');await b.close()})().catch(e=>{console.error(e);process.exit(1)});
