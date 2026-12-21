@@ -3,7 +3,7 @@ import {$,ADJ_FIN,ADU_FIN,ALVOS,BBCH,fenNorm,MOD,addD,det,esc,fdate,fn,insAdj,nu
 import {DB,S,all,cfg,flt,put,putMany,stationOf} from './dados.js';
 import {eqList,setCurMod,uniAdu} from './registos.js';
 import {aOfT,aReal} from './parcelas.js';
-import {nutriente,porHectare} from './unidades.js';
+import {baseTeor,nutriente,porHectare} from './unidades.js';
 import {PV,prevAnalysis} from './meteo.js';
 import {emptyBox,pname,render,route,saveFile,toast} from './main.js';
 /* ---------- Tratamentos: caderno fitossanitário ---------- */
@@ -840,7 +840,7 @@ function openFert(rec={},copy=false){
  const opts=cur=>{const L=aduLib();return `<option value="">— escolher adubo (${L.length}) —</option>`+L.map(l=>`<option value="${esc(l.id)}" ${l.id===cur?'selected':''}>${esc(l.nome)}${l.comp?' — '+esc(l.comp):(l.n!=null||l.k!=null?` — ${fn(l.n||0)}-${fn(l.p||0)}-${fn(l.k||0)}`:'')}</option>`).join('')+`<option value="__novo" ${cur==='__novo'?'selected':''}>+ Novo adubo (escrever o nome)</option>`};
  const info=(a)=>{const l=insOf(a);if(!a.nome&&!a.pid)return '';const area=num($('#frm [name=area]')?.value)||+rec.area||0;
   if(!l)return `<span class="note">Adubo novo: fica guardado na base de dados ao gravar.${a.npk&&parseNPK(a.npk)?'':' Indique o N-P-K para calcular as unidades.'}</span>`;
-  const n=nutAdd({},l,kgHa(a.q,a.un,area)),t=fertTot(a,area);return `<span class="note">${esc(l.cat||'')}${l.comp?' · '+esc(l.comp):''}${t?' · total <b>'+fn(t.v,t.v<10?2:1)+' '+t.u+'</b>':''}${nutTxt(n)?' · por ha: '+nutTxt(n):''}${!NUT.some(([k])=>num(l[k])!=null)?' · <a href="#insumos">sem composição na base de dados</a>':''}</span>`};
+  const n=nutAdd({},l,kgHa(a.q,a.un,area)),t=fertTot(a,area);return `<span class="note">${esc(l.cat||'')}${l.comp?' · '+esc(l.comp):''}${t?' · total <b>'+fn(t.v,t.v<10?2:1)+' '+t.u+'</b>':''}${nutTxt(n)?' · por ha: '+nutTxt(n):''}${!NUT.some(([k])=>num(l[k])!=null)?' · <a href="#insumos">sem composição na base de dados</a>':!baseTeor(l)?' · <a href="#insumos">confirme na ficha se o teor é m/m ou m/v</a>':''}</span>`};
  const row=(a,i)=>{const l=insOf(a),cur=l?.id||(a.nome?'__novo':'');return `<div class="prow fr" data-i="${i}">
   <label class="pl2"><span class="lt">Adubo</span><select data-k="pid">${opts(cur)}</select>
    <span class="du" ${cur==='__novo'?'':'hidden'} style="margin-top:6px"><input data-k="nome" placeholder="Nome comercial" value="${esc(l?'':a.nome||'')}"><input data-k="npk" placeholder="N-P-K ex.: 15-5-30" value="${esc(a.npk||'')}" style="flex:0 1 150px"></span></label>
@@ -867,7 +867,7 @@ function openFert(rec={},copy=false){
  const parcSel=()=>[...F.querySelectorAll('input[name=parc]:checked')].map(e=>e.value);
  const calc=()=>{readA();const area=num(E.area.value)||0;$('#tarea').textContent=area?fn(area,2)+' ha':'';
   A.forEach((a,i)=>{const el=F.querySelector(`[data-info="${i}"]`);if(el)el.innerHTML=info(a)});
-  const tot={};let custo=0,hc=false;for(const a of A){let l=insOf(a);if(!l&&a.npk){const v=parseNPK(a.npk);if(v)l={...v,teor:'m/m'}}nutAdd(tot,l,kgHa(a.q,a.un,area));const L=insOf(a),t=fertTot(a,area);if(L&&num(L.preco)!=null&&t){custo+=t.v*num(L.preco);hc=true}}
+  const tot={};let custo=0,hc=false;for(const a of A){let l=insOf(a);if(!l&&a.npk){const v=parseNPK(a.npk);if(v)l=v}nutAdd(tot,l,kgHa(a.q,a.un,area));const L=insOf(a),t=fertTot(a,area);if(L&&num(L.preco)!=null&&t){custo+=t.v*num(L.preco);hc=true}}
   $('#tcalc').innerHTML=`<div class="tsum">${nutTxt(tot)?`<span>Por hectare: ${nutTxt(tot)}</span>`:`<span class="note" style="margin:0">${area?'Escolha os adubos e as quantidades':'Escolha as parcelas'}</span>`}${hc?`<span>Custo <b>${fn(custo,0)} €</b></span>`:''}</div>`};
  const sumArea=()=>{const a=sum(parcSel().map(id=>aReal(S.parcelas.get(id))));if(a)E.area.value=+a.toFixed(4);calc()};
  const redraw=()=>{$('#prows').innerHTML=A.map(row).join('');calc()};
@@ -883,7 +883,7 @@ function openFert(rec={},copy=false){
  const close=()=>{$('#dlg').close();render()};$('#fx').onclick=close;$('#fc').onclick=close;
  F.onsubmit=async e=>{e.preventDefault();if(!F.reportValidity())return;readA();
   for(const a of A.filter(a=>!a.pid&&a.nome)){const ex=insLib().find(l=>fold(l.nome)===fold(a.nome));if(ex){a.pid=ex.id;continue}
-   const v=parseNPK(a.npk)||{};const n=await put('insumos',{nome:a.nome,cat:'Adubo de fertirrega',...(a.npk?{comp:a.npk}:{}),...v,...(v.n!=null?{teor:'m/m'}:{}),un:FUN.slice(0,2).includes(a.un)?a.un:''});a.pid=n.id}
+   const v=parseNPK(a.npk)||{};const n=await put('insumos',{nome:a.nome,cat:'Adubo de fertirrega',...(a.npk?{comp:a.npk}:{}),...v,un:FUN.slice(0,2).includes(a.un)?a.un:''});a.pid=n.id}
   const ad=A.filter(a=>a.nome).map(a=>({pid:a.pid,nome:a.nome,q:num(a.q),un:a.un}));if(!ad.length){toast('Indique pelo menos um adubo');return}
   const parcs=parcSel(),o={...(copy?{}:rec)};
   Object.assign(o,{data:E.data.value,estado:E.plan.checked?'Planeado':'Realizado',parcelas:parcs,parcela:parcs[0]||'',area:num(E.area.value),adubos:ad,

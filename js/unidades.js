@@ -83,3 +83,22 @@ export function calcular(r,k,ficha,area){
  const a=area>0?area:null;
  return qt.ha?{ha:n.v,total:a?n.v*a:null,origem}:{ha:a?n.v/a:null,total:n.v,origem,...(a?{}:{motivo:'quantidade total sem área da parcela'})};
 }
+
+// Quantidade e unidade ditadas numa frase de adubação. `d` = {kgHa,lHa,kg,litros,total,parcelas}: o que a frase
+// disse por hectare (kg/ha, L/ha), em quilos ou litros soltos, se falou em «total», e quantas parcelas tem.
+// Uma dose por hectare é inequívoca. Um valor solto, vários valores ou um total para várias parcelas
+// (por parcela ou repartido?) são ambíguos: guarda-se o que é seguro e pede-se confirmação.
+export function quantidadeDitada(d){
+ const c=[];
+ if(d.kgHa!=null)c.push(['kg/ha',d.kgHa]);
+ if(d.lHa!=null)c.push(['L/ha',d.lHa]);
+ if(d.kg!=null&&d.kg!==d.kgHa)c.push(['kg',d.kg]);
+ if(d.litros!=null&&d.litros!==d.lHa)c.push(['L',d.litros]);
+ if(!c.length)return {};
+ if(c.length>1)return {pedir:'quantidade e unidade (a frase tem mais do que um valor)'};
+ const [un,qtd]=c[0],porHa=U[un][2];
+ if(porHa)return d.total?{qtd,pedir:'unidade (por hectare ou no total?)'}:{qtd,un};
+ if(!d.total)return {qtd,pedir:'unidade (por hectare ou no total?)'};
+ if((d.parcelas||0)>1)return {qtd,pedir:'unidade (total por parcela ou repartido pelas parcelas?)'};
+ return {qtd,un};
+}

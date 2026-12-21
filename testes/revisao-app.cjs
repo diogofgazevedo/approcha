@@ -99,6 +99,16 @@ const db={
   }),[10,30,2,3]);
   assert.equal(await stock('insumos:i'),500);
   await p.selectOption('#fa','');
+  // frase: a unidade ditada guarda-se; o que é ambíguo pede confirmação
+  const fr=await p.evaluate(async()=>{const {lerFrase}=await import('./js/frase.js');
+   const r=t=>{const x=lerFrase(t).find(y=>y.mid==='adubacoes');return x&&{qtd:x.campos.qtd,un:x.campos.un,falta:x.falta.filter(f=>f!=='adubo')}};
+   return {ha:r('adubei o Sul com 20 kg/ha de Exemplo'),lha:r('adubei o Sul com 50 litros por ha de Exemplo'),tot:r('adubei o Sul com 20 kg no total de Exemplo'),
+    solto:r('adubei o Sul com 20 kg de Exemplo'),totVarias:r('adubei o Sul e o Norte com 20 kg no total de Exemplo'),dois:r('adubei o Sul com 20 kg/ha e 5 litros de Exemplo')}});
+  assert.deepEqual(fr.ha,{qtd:20,un:'kg/ha',falta:[]});assert.deepEqual(fr.lha,{qtd:50,un:'L/ha',falta:[]});
+  assert.deepEqual(fr.tot,{qtd:20,un:'kg',falta:[]});
+  assert.equal(fr.solto.un,undefined);assert.match(fr.solto.falta[0],/por hectare ou no total/);
+  assert.equal(fr.totVarias.un,undefined);assert.match(fr.totVarias.falta[0],/repartido/);
+  assert.equal(fr.dois.qtd,undefined);assert.match(fr.dois.falta[0],/mais do que um valor/);
   console.log('OK · Adubações, fertirrega, exportação e stock');
   await abrir('tratamentos');
   await p.selectOption('#fcamp','2025');

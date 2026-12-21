@@ -3,6 +3,7 @@
 // catálogo DGAV, e isso chega para perceber frases como "hoje andei a gradar nas parcelas todas"
 // ou "fiz tratamento com Score e Captana". Funciona no pomar sem cobertura, não custa nada e
 // nunca inventa: o que não perceber fica por preencher e diz-se que ficou.
+import {quantidadeDitada} from './unidades.js';
 import {$,ALVOS,MOD,addD,esc,fdate,fn,num,pd,today,uid} from './util.js';
 import {S,all,put} from './dados.js';
 import {prodLib,prodSearch} from './tratamentos.js';
@@ -185,7 +186,11 @@ function umRegisto(txt,inteira,partida,hData,hIds){
   if(N.mm==null&&N.horas==null)falta.push('quantidade')}
  if(mid==='trabalhos'){campos.estado='Feito';
   if(N.horas)campos.horas=N.horas;if(N.pessoas)campos.pessoas=N.pessoas}
- if(mid==='adubacoes'){if(N.kg)campos.qtd=N.kg;falta.push('adubo')}
+ if(mid==='adubacoes'){
+  const f=fold(t),q=quantidadeDitada({kgHa:qtd(t,/([\d.,]+)\s*(?:kg|quilos?|kilos?)\s*(?:\/|por\s+)ha\b/),lHa:N.calda,kg:N.kg,litros:N.litros,
+   total:/\b(?:no total|ao todo|em total|total)\b/.test(f),parcelas:ids.length});
+  if(q.qtd!=null)campos.qtd=q.qtd;if(q.un)campos.un=q.un;if(q.pedir)falta.push(q.pedir);
+  falta.push('adubo')}
  if(mid==='fertirrega')falta.push('adubo e quantidade');
  if(mid==='producoes'){campos.kg=N.kg;}
  if(mid==='registos'){if(N.pc!=null)campos.nivel=N.pc;

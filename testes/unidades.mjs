@@ -1,7 +1,7 @@
 // Regressão das unidades dos fertilizantes (js/unidades.js e o balanço que as usa).
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {calcular,nutriente,porHectare,quantidade,unidadeDaNota,unidadeEfetiva} from '../js/unidades.js';
+import {quantidadeDitada,calcular,nutriente,porHectare,quantidade,unidadeDaNota,unidadeEfetiva} from '../js/unidades.js';
 import {balancoAdubacao} from '../js/balancos.js';
 
 const mv={n:6,teor:'m/v'},mm={n:6,teor:'m/m'};
@@ -68,4 +68,15 @@ test('Balanço: totais não se multiplicam pela área e as exclusões trazem o m
  assert.equal(b.valores.n.kg,24);assert.equal(b.valores.n.n,2);assert.equal(b.valores.n.faltam,2);
  assert.equal(b.valores.n.ha,24/5);assert.equal(b.valores.n.parcial,true);
  assert.deepEqual(b.valores.n.motivos,{'unidade não registada':1,'quilos sem densidade (teor m/v)':1});
+});
+test('Frase: dose por hectare é inequívoca; o resto pede confirmação',()=>{
+ assert.deepEqual(quantidadeDitada({kgHa:20,kg:20}),{qtd:20,un:'kg/ha'});
+ assert.deepEqual(quantidadeDitada({lHa:50,parcelas:3}),{qtd:50,un:'L/ha'});
+ assert.deepEqual(quantidadeDitada({litros:100,total:true,parcelas:1}),{qtd:100,un:'L'});
+ assert.match(quantidadeDitada({kg:20,parcelas:1}).pedir,/por hectare ou no total/);        // valor solto
+ assert.equal(quantidadeDitada({kg:20,parcelas:1}).un,undefined);
+ assert.match(quantidadeDitada({kg:20,total:true,parcelas:2}).pedir,/repartido/);          // total para várias parcelas
+ assert.match(quantidadeDitada({kgHa:20,kg:20,total:true,parcelas:1}).pedir,/hectare ou no total/);
+ assert.match(quantidadeDitada({kgHa:20,litros:5}).pedir,/mais do que um valor/);
+ assert.deepEqual(quantidadeDitada({}),{});
 });
