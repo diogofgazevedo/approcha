@@ -6,6 +6,8 @@ import {S,all,put} from './dados.js';
 import {ocr,ocrLibertar} from './stock.js';
 import {render,toast} from './main.js';
 import {lerTexto,consolidar,montarFicha,decidir,fold,ROTULOS,FORMAS} from './rotulo_ler.js';
+import {fontesCatalogo} from './catfert.js';
+import {sugerir,comparar,teorDaFonte,normalizar,NUT_FICHA} from './catalogo.js';
 
 // Grupos da ficha. Os campos são os da ficha do adubo (Adubos e adjuvantes); um futuro leitor de
 // fitofármacos acrescenta os seus grupos e a sua função de montar a ficha sem mexer no resto.
@@ -19,10 +21,12 @@ const GRUPOS=[
  ['Composição',[['comp','Como no rótulo (valores e unidades originais)','t']]]];
 const BADGE={ok:['rt-ok','lido'],duvidoso:['rt-duv','confirmar'],contraditorio:['rt-con','contraditório'],falta:['rt-fal','em falta']};
 const OX={p:'P₂O₅',k:'K₂O',ca:'CaO',mg:'MgO',so3:'SO₃'};
+const NUTK=Object.values(NUT_FICHA);
+const EST_CAT={igual:['rt-ok','igual'],igual_entre_varios:['rt-duv','igual a um de vários'],diferente:['rt-con','diferente'],so_rotulo:['rt-duv','só no rótulo'],so_catalogo:['rt-fal','só no catálogo']};
 const txt=v=>v==null||v===''?'':String(v).replace('.',',');
 
 export function openRotulo(){
- const fotos=[];let leit=[],cons=null,ficha=null,edit={},sel='',cat='Outro',atualEx=null;
+ const fotos=[];let leit=[],cons=null,ficha=null,edit={},sel='',cat='Outro',atualEx=null,cands=[],catSel='';
  const urls=new Set(),frm=$('#frm'),dlg=$('#dlg');
  const fecha=()=>{urls.forEach(u=>URL.revokeObjectURL(u));urls.clear();fotos.length=0;ocrLibertar()};
  dlg.addEventListener('close',fecha,{once:true});
@@ -59,15 +63,26 @@ export function openRotulo(){
   const ins=all('insumos');
   leit=fotos.map((f,i)=>lerTexto(f.texto,{insumos:ins,foto:i}));
   cons=consolidar(leit);ficha=montarFicha(cons);edit={};
-  sel=cons.candidatos[0]||'';atualEx=null;vFicha();
+  sel=cons.candidatos[0]||'';atualEx=null;catSel='';
+  try{
+   const teores=Object.fromEntries(Object.entries(ficha.campos).filter(([k,c])=>NUTK.includes(k)&&typeof c.valor==='number').map(([k,c])=>[k,c.valor]));
+   cands=sugerir(await fontesCatalogo(),fotos.map(f=>f.texto).join('\n'),{limite:5,teores,marcaPista:cons.fab}).map(c=>({...c,cmp:comparar(teores,c.fonte)}));
+  }catch(e){cands=[]}
+  vFicha();
  }
 
  // ---- 2. ficha editável ----
  const existente=()=>sel?S.insumos.get(sel)||all('insumos').find(x=>x.id===sel):null;
- function colher(){frm.querySelectorAll('[data-c]').forEach(i=>{edit[i.dataset.c]=i.value});
+ function colher(){frm.querySelectorAll('[data-c]').forEach(i=>{if(i.value!==''||i.dataset.t)edit[i.dataset.c]=i.value});   // vazio e não tocado: deixa o catálogo preencher
+  
   frm.querySelectorAll('[data-sub]').forEach(i=>{edit['sub:'+i.dataset.sub]=i.checked})}
  function linha([k,rot,t,opc],ex){
-  const c=ficha.campos[k],prop=edit[k]!==undefined?edit[k]:txt(c?.valor??''),atual=ex?ex[k]:undefined;
+  const fonte=catSel?cands.find(x=>x.fonte.id===catSel)?.fonte:null;
+  let c=ficha.campos[k];const cf=fonte&&NUTK.includes(k)?teorDaFonte(fonte,k):null;
+  if(!c&&cf)c=cf;
+  else if(!c&&fonte&&k==='fab')c={valor:fonte.marca,estado:'duvidoso',nota:'marca da fonte do catálogo',orig:''};
+  else if(c&&cf&&cf.valor!==''&&String(cf.valor)!==String(c.valor))c={...c,nota:(c.nota?c.nota+' · ':'')+'catálogo: '+txt(cf.valor)+' (o rótulo manda)'};
+  const prop=edit[k]!==undefined?edit[k]:txt(c?.valor??''),atual=ex?ex[k]:undefined;
   const vazio=atual===undefined||atual===null||atual==='';
   const igual=!vazio&&String(atual).replace(',','.')===String(c?.valor??'').replace(',','.');
   const conflito=!vazio&&c&&c.valor!==''&&!igual;
@@ -79,16 +94,25 @@ export function openRotulo(){
   const origem=c?.orig?`<span class="note rt-orig">«${esc(c.orig)}»${c.nota?' · '+esc(c.nota):''}</span>`:c?.nota?`<span class="note">${esc(c.nota)}</span>`:'';
   return `<div class="rt-row ${cl}"><label>${esc(rot)}${entrada}</label><span class="rt-b ${cl}">${tx}</span>${origem}${sub}</div>`;
  }
+
+ function seccaoCatalogo(){
+  const opc=cands.map(c=>{const f=c.fonte,[cl,tx]=[f.mercado==='PT'?'rt-ok':'rt-duv','edição '+f.mercado];
+   return `<label class="rt-cand"><input type="radio" name="rtCat" value="${esc(f.id)}" ${f.id===catSel?'checked':''}> <b>${esc(f.referencia)}</b> · ${esc(f.marca)} <span class="rt-b ${cl}">${tx}</span> <span class="note">nome encontrado ${Math.round(c.peso*100)} %${c.compat>0?' · teores compatíveis':c.compat<0?' · teores diferentes':''} · <a href="${esc(f.url)}" target="_blank" rel="noopener noreferrer">ficha ↗</a></span></label>`}).join('');
+  const sel=cands.find(c=>c.fonte.id===catSel);
+  const tab=sel?`<table class="tb rt-cmp"><thead><tr><th>Nutriente</th><th>Rótulo</th><th>Catálogo</th><th></th></tr></thead><tbody>${sel.cmp.map(x=>{const [cl,tx]=EST_CAT[x.estado];return `<tr><td>${esc(x.nutriente)}</td><td>${x.rotulo==null?'—':esc(txt(x.rotulo))}</td><td>${x.catalogo.length?esc(x.catalogo.map(txt).join(' / ')):'—'}${x.rever?' <span class="rt-b rt-duv">vários valores: rever</span>':''}</td><td><span class="rt-b ${cl}">${tx}</span></td></tr>`}).join('')}</tbody></table><p class="note">Os teores do catálogo não indicam a base (m/m ou m/v) e vêm de extração automática por rever. O mercado é o da edição consultada: confirme que o produto existe em Portugal. Os campos vazios ficam preenchidos como «confirmar»; nada é gravado sem o confirmar.</p>`:'';
+  return `<h3 class="rt-g">Catálogo de fertilizantes</h3>${cands.length?`<p class="note">Candidatos pelo nome lido no rótulo (não pelos nutrientes). Escolha o que corresponde, ou nenhum.</p>${opc}<label class="rt-cand"><input type="radio" name="rtCat" value="" ${catSel?'':'checked'}> Nenhum: produto sem catálogo</label>${tab}`:'<p class="note">Sem correspondência no catálogo: pode criar o produto com o que o rótulo diz.</p>'}`;
+ }
  function vFicha(){
-  const ex=existente(),cands=all('insumos');
+  const ex=existente(),insL=all('insumos');
   if(ex&&!edit.nome)edit.nome=ex.nome;
   if(!ex&&edit.nome===undefined)edit.nome=ficha.campos.nome?.valor||'';
   const sug=cons.sugestoes.map(s=>`<option value="${esc(s)}">`).join('');
   frm.innerHTML=`<div class="row" style="justify-content:space-between"><h2>Ficha lida do rótulo</h2><button type="button" class="btn sm" id="fx">Fechar</button></div>
   <p class="note">${cons.fotos} fotografia${cons.fotos>1?'s':''} lida${cons.fotos>1?'s':''}. <span class="rt-b rt-ok">lido</span> reconhecido · <span class="rt-b rt-duv">confirmar</span> duvidoso · <span class="rt-b rt-con">contraditório</span> não bate certo · <span class="rt-b rt-fal">em falta</span> não encontrado. Confirme no rótulo; o que já está na ficha só muda se o autorizar.</p>
   ${ficha.avisos.map(a=>`<p class="note rt-aviso">⚠ ${esc(a)}</p>`).join('')}
-  <label>Ficha do produto<select id="rtProd"><option value="">Novo produto</option>${cands.map(i=>`<option value="${esc(i.id)}" ${i.id===sel?'selected':''}>${esc(i.nome)}${cons.candidatos.includes(i.id)?' (reconhecido no rótulo)':''}</option>`).join('')}</select></label>
+  <label>Ficha do produto<select id="rtProd"><option value="">Novo produto</option>${insL.map(i=>`<option value="${esc(i.id)}" ${i.id===sel?'selected':''}>${esc(i.nome)}${cons.candidatos.includes(i.id)?' (reconhecido no rótulo)':''}</option>`).join('')}</select></label>
   <datalist id="rtSug">${sug}</datalist>
+  ${seccaoCatalogo()}
   ${GRUPOS.map(([g,L])=>`<h3 class="rt-g">${esc(g)}</h3>${L.filter(([k])=>!(k==='cat'&&ex)).map(f=>linha(f,ex)).join('')}`).join('')}
   ${ficha.amb.length?`<h3 class="rt-g">Por classificar</h3>${ficha.amb.map((a,i)=>`<div class="rt-row rt-duv"><label>${esc(a.orig)}<select data-amb="${i}"><option value="">Não aplicar</option>${OX[a.k]?`<option value="ox">É o óxido ${OX[a.k]}: aplicar ao campo</option>`:''}<option value="el">É o elemento: só fica no registo</option></select></label><span class="rt-b rt-duv">confirmar</span><span class="note">${esc(a.nota)}</span></div>`).join('')}`:''}
   ${ficha.soltos.length?`<h3 class="rt-g">Só no registo do rótulo (não entram nos balanços)</h3><p class="note">${ficha.soltos.map(i=>esc(i.v0+' '+i.un0+' '+(i.k.endsWith('_el')?'de '+i.k.slice(0,-3).toUpperCase()+' (elemento, não é o óxido)':(ROTULOS[i.k]||i.k)+' '+(FORMAS[i.forma]||i.forma)))).join(' · ')}</p>`:''}
@@ -97,8 +121,12 @@ export function openRotulo(){
   const nome=frm.querySelector('[data-c=nome]');nome&&nome.setAttribute('list','rtSug');
   $('#fx').onclick=$('#fc').onclick=()=>dlg.close();
   $('#rtProd').onchange=e=>{colher();sel=e.target.value;edit.nome=undefined;vFicha()};
+  frm.querySelectorAll('[name=rtCat]').forEach(r=>r.onchange=()=>{colher();catSel=r.value;const f=cands.find(x=>x.fonte.id===catSel)?.fonte;
+   if(f&&!existente()){const par=all('insumos').find(i=>normalizar(i.nome)===normalizar(f.referencia));
+    if(par){sel=par.id;edit.nome=undefined;toast('Já existe a ficha «'+par.nome+'»: vai ser completada')}else if(!String(edit.nome||'').trim())edit.nome=f.referencia}
+   vFicha()});
   $('#rtMais').onclick=()=>{colher();vFotos()};
-  frm.querySelectorAll('[data-c]').forEach(i=>i.oninput=()=>{const s=frm.querySelector(`[data-sub="${i.dataset.c}"]`);if(s)s.checked=true});
+  frm.querySelectorAll('[data-c]').forEach(i=>i.oninput=i.onchange=()=>{i.dataset.t=1;const s=frm.querySelector(`[data-sub="${i.dataset.c}"]`);if(s)s.checked=true});
   frm.querySelectorAll('[data-amb]').forEach(s=>s.onchange=()=>{const a=ficha.amb[+s.dataset.amb];if(s.value!=='ox')return;
    const inp=frm.querySelector(`[data-c="${a.k}"]`);if(inp&&!inp.value)inp.value=txt(a.valor);else toast('O campo já tem valor: confirme-o à mão')});
   frm.onsubmit=e=>{e.preventDefault();guardar()};
@@ -120,9 +148,11 @@ export function openRotulo(){
    const igual=all('insumos').find(i=>fold(i.nome)===fold(nome));
    if(igual){toast('Já existe uma ficha com este nome: escolha-a em cima para a completar');return}
   }
-  if(!Object.keys(novo).length&&ex){toast('Nada novo para guardar nesta ficha');return}
+  if(!Object.keys(novo).length&&ex&&!(catSel&&!(ex.catalogo||[]).some(x=>x.id===catSel))){toast('Nada novo para guardar nesta ficha');return}
   const rot={itens:cons.itens.map(i=>({k:i.k,forma:i.forma||'',v0:i.v0??null,un0:i.un0??null,base:i.base??null,orig:i.orig||'',estado:i.estado})),fotos:cons.fotos,data:today()};
   const rec={...(ex||{nome,cat:edit.cat||cat}),...novo};
+  const fc=catSel?cands.find(x=>x.fonte.id===catSel)?.fonte:null;
+  if(fc&&!(rec.catalogo||[]).some(x=>x.id===fc.id))rec.catalogo=[...(rec.catalogo||[]),{id:fc.id,referencia:fc.referencia,marca:fc.marca,mercado:fc.mercado,url:fc.url,consulta:fc.consulta}];
   if(!rec.rot)rec.rot=rot;   // o registo de uma leitura anterior não se substitui
   try{await put('insumos',rec)}catch(e){toast('Não foi possível guardar');return}
   toast(ex?'Ficha completada':'Ficha criada');dlg.close();render();

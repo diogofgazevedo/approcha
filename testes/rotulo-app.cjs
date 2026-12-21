@@ -2,6 +2,7 @@
 const {chromium}=require('playwright'),fs=require('fs'),path=require('path'),assert=require('node:assert/strict');
 const R=require('path').resolve(__dirname,'..'),png=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==','base64');
 const TXT=[`ADUBOMAX SOLUB 21\nFertilizante granulado\nComposição (% p/p)\nAzoto (N) total 21 %\nAzoto amoniacal 21 %\nZinco (Zn) 0,5 %\nCont. líquido: 25 kg`,`Azoto (N) total 21 %\nTrióxido de enxofre (SO3) solúvel em água 60 %\nCálcio 3 %`];
+const TXT2=['DURAMON LIQUIDO UNICA 15-5-5 NEUTRO\nFertinagro\nAzoto (N) total 15,0 %'];
 const db={parcelas:[{id:'a',nome:'N',area:1}],config:[{id:'geral',estacao:'e'}],estacoes:[{id:'e',nome:'S',lat:39,lon:-9}],meteo:[],
  insumos:[{id:'i1',nome:'Adubomax Solub 21',cat:'Adubo de solo',n:20}]};
 (async()=>{const b=await chromium.launch();const c=await b.newContext({viewport:{width:390,height:844},serviceWorkers:'block'});const p=await c.newPage();const erros=[];
@@ -10,7 +11,7 @@ const db={parcelas:[{id:'a',nome:'N',area:1}],config:[{id:'geral',estacao:'e'}],
  await p.route(/^https?:/,r=>{const u=new URL(r.request().url());
   if(u.hostname==='approcha.local'){const f=path.join(R,decodeURIComponent(u.pathname));return fs.existsSync(f)?r.fulfill({path:f,contentType:f.endsWith('.js')?'text/javascript':f.endsWith('.css')?'text/css':'text/html'}):r.fulfill({status:404,body:''})}
   if(u.pathname.includes('@supabase/supabase-js'))return r.fulfill({path:path.join(__dirname,'supabase_falso.js'),contentType:'text/javascript'});
-  if(/tesseract/.test(u.href))return r.fulfill({contentType:'text/javascript',body:`window.__T=${JSON.stringify(TXT)};window.__N=0;window.Tesseract={createWorker:async(l,n,o)=>({recognize:async()=>{o.logger({status:'recognizing text',progress:.5});return {data:{text:window.__T[window.__N++]}}},terminate:async()=>{window.__term=1}})}`});
+  if(/tesseract/.test(u.href))return r.fulfill({contentType:'text/javascript',body:`window.__T=${JSON.stringify(TXT.concat(TXT2))};window.__N=0;window.Tesseract={createWorker:async(l,n,o)=>({recognize:async()=>{o.logger({status:'recognizing text',progress:.5});return {data:{text:window.__T[window.__N++]}}},terminate:async()=>{window.__term=1}})}`});
   if(u.pathname.endsWith('/chart.umd.js'))return process.env.CHART_JS?r.fulfill({path:process.env.CHART_JS,contentType:'text/javascript'}):r.fulfill({body:'',contentType:'text/javascript'});
   return r.fulfill({status:200,body:''})});
  await p.goto('http://approcha.local/index.html#painel');await p.waitForFunction(()=>document.body.textContent.includes('Dados: base de dados partilhada'));
@@ -39,4 +40,32 @@ const db={parcelas:[{id:'a',nome:'N',area:1}],config:[{id:'geral',estacao:'e'}],
   const bmp=await (await fetch('data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==')).blob();
   const t=await ocr(bmp);await new Promise(r=>setTimeout(r,50));return {t:t.slice(0,8),vis}});
  assert.equal(fat.t,'ADUBOMAX');assert.match(fat.vis,/A ler a fatura… 50 %/);
+ // catálogo: candidatos pelo nome, comparação, sugestões a confirmar, ligação à fonte; cancelar não grava
+ const antes=await p.evaluate(async()=>(await import('./js/dados.js')).S.insumos.size);
+ await p.evaluate(()=>{window.__N=2});await p.click('#bRot');
+ await p.setInputFiles('#rtGal',[{name:'c.png',mimeType:'image/png',buffer:png}]);await p.click('#rtLer');await p.waitForSelector('#rtProd',{timeout:15000});
+ assert.equal(await p.inputValue('#rtProd'),'');                                                            // produto desconhecido: criar novo
+ assert.ok(await p.locator('[name=rtCat]').count()>=2);
+ assert.match(await p.locator('.rt-cand').first().innerText(),/Duramon Liquido Unica 15-5-5-Neutro/);
+ assert.equal(await p.inputValue('[data-c=zn]'),'');                                                         // nada preenchido antes de escolher
+ await p.locator('[name=rtCat]').first().check();
+ assert.equal(await p.inputValue('[data-c=zn]'),'0,085');assert.equal(await p.inputValue('[data-c=nome]'),'Duramon Liquido Unica 15-5-5-Neutro');
+ assert.match(await p.locator('.rt-row:has([data-c=zn])').innerText(),/confirmar/);
+ assert.match(await p.locator('.rt-cmp').innerText(),/igual/);
+ await p.click('#fc');await p.waitForTimeout(100);
+ assert.equal(await p.evaluate(async()=>(await import('./js/dados.js')).S.insumos.size),antes);               // cancelar não grava
+ await p.evaluate(()=>{window.__N=2});await p.click('#bRot');
+ await p.setInputFiles('#rtGal',[{name:'c.png',mimeType:'image/png',buffer:png}]);await p.click('#rtLer');await p.waitForSelector('#rtProd',{timeout:15000});
+ await p.locator('[name=rtCat]').first().check();await p.click('#fs');await p.waitForTimeout(300);
+ const nv=await p.evaluate(async()=>{const {S}=await import('./js/dados.js');return [...S.insumos.values()].find(i=>/Duramon/.test(i.nome))});
+ assert.equal(nv.zn,.085);assert.equal(nv.n,15);assert.equal(nv.catalogo[0].mercado,'ES');assert.match(nv.catalogo[0].url,/^https:/);assert.equal(nv.teor,undefined);   // sem base: não se assume
+ // importação do catálogo: simulação, gravar, segunda vez sem novidades, desfazer
+ await p.evaluate(()=>location.hash='definicoes');await p.waitForSelector('#bCatF');await p.click('#bCatF');await p.waitForSelector('#ccImp');
+ const conta=async()=>(await p.locator('#frm table').innerText()).replace(/\s+/g,' ');
+ assert.match(await conta(),/Novas 357/);
+ await p.click('#ccImp');await p.waitForFunction(()=>/Novas 0/.test(document.querySelector('#frm table').innerText.replace(/\s+/g,' ')),null,{timeout:15000});
+ assert.match(await conta(),/Já na base \(ignoradas\) 357/);assert.equal(await p.locator('#ccImp').isDisabled(),true);   // segunda corrida: nada a fazer
+ assert.equal(await p.evaluate(async()=>(await import('./js/dados.js')).S.insumos.size),antes+1);                // não toca em Adubos e adjuvantes
+ await p.click('#ccDes');await p.waitForFunction(()=>/Novas 357/.test(document.querySelector('#frm table').innerText.replace(/\s+/g,' ')),null,{timeout:15000});
+ await p.click('#fc');
  assert.deepEqual(erros,[]);console.log('OK · Leitor de rótulos na app');await b.close()})().catch(e=>{console.error(e);process.exit(1)});

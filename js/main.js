@@ -130,6 +130,10 @@ function vDef(){
   <div class="row" style="margin-top:14px"><button class="btn" id="bBk">Exportar cópia de segurança (JSON)</button><button class="btn" id="bRs">Restaurar cópia</button>${SUPA?'<button class="btn" id="bSair">Terminar sessão</button>':''}${all('meteo').some(d=>d.demo)?'<button class="btn x" id="bDemoX">Apagar dados meteorológicos de exemplo</button>':''}</div>
   <input type="file" id="rsF" accept=".json" hidden>
  </div>
+ <div class="card sec"><h2>Catálogo de fertilizantes</h2>
+  <p class="note" style="margin-bottom:10px">357 fichas técnicas (COMPO EXPERT, TIMAC AGRO, Fertinagro, Asfertglobal) para ajudar a reconhecer rótulos. Mostra primeiro o que vai criar, não repete nem altera as fichas já importadas e pode ser desfeito.</p>
+  <div class="row"><button class="btn" id="bCatF">Ver o que há para importar</button></div>
+ </div>
  <div class="card sec"><h2>Importar o caderno de campo</h2>
   <p class="note" style="margin-bottom:10px">Os Excel de 2016 a 2026: tratamentos, calibres e produções (as entregas de fruta e os totais por ano). Mostra primeiro o que vai criar, não repete o que já está na app e pode-se carregar as vezes que for preciso.</p>
   <div class="row"><button class="btn" id="bHist">Ver o que há para importar</button></div>
@@ -197,6 +201,7 @@ function after(r){
  $('#cfgF').addEventListener('input',cfgSuja);$('#cfgF').addEventListener('change',cfgSuja);
  $('#cfgF').onsubmit=async e=>{e.preventDefault();const o={...cfg(),id:'geral'};for(const el of e.target.elements)if(el.name)o[el.name]=el.value;
   $('#cfgSalvar')?.classList.remove('suja');await put('config',o);toast('Definições guardadas')};
+  $('#bCatF')&&($('#bCatF').onclick=()=>import('./catfert.js').then(m=>m.openCatFert()));
   $('#bHist')&&($('#bHist').onclick=()=>import('./historico.js').then(m=>m.openHist()));
   $('#bBk').onclick=()=>saveFile('pomar-backup-'+today()+'.json',JSON.stringify(Object.fromEntries(COLS.map(c=>[c,all(c)]))),'application/json');
   $('#bRs').onclick=()=>$('#rsF').click();

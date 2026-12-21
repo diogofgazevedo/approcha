@@ -38,6 +38,12 @@
 - Produto existente detetado pelo nome: preenche o que está vazio e só substitui o que o utilizador autorizar.
 - Testes: `testes/rotulo.mjs` (texto) e `testes/rotulo-app.cjs` (app).
 
+## Catálogo de fertilizantes (21-12, branch `claude/rotulos-fertilizantes`)
+- `dados/catalogo_fertilizantes.json`: 357 fontes documentais (COMPO EXPERT 182, Fertinagro 89, TIMAC AGRO 69, Asfertglobal 17; 240 ES e 117 PT) com 1295 observações de teores. **Fontes, não produtos**: coleção própria `catfert`, nunca mexe em «Adubos e adjuvantes».
+- Importação (Definições › Catálogo de fertilizantes, `js/catfert.js`): simulação com contagens (novas, ignoradas, a atualizar, preservadas, repetidas por URL, inválidas, pendentes), idempotente por `id` + `hash`, versão anterior guardada, reversão automática se falhar a meio e «Desfazer o último lote». Validadas pelo utilizador (`revisao`) nunca se alteram. **Ainda não importada em produção** (escrita na base real é sua).
+- Leitor de rótulos: depois do OCR sugere até 5 fontes pelo **nome** (nunca pelos nutrientes; 213, 213-S e 213 Leñosos distinguem-se), compara teores (rótulo vs catálogo), pré-preenche só campos vazios como «confirmar» (um valor; vários valores ficam por escolher; Mg≠MgO, S≠SO₃; zero explícito ≠ ausente), liga a ficha à fonte (`catalogo`) e só grava ao confirmar. Edição ES/PT = edição consultada, não disponibilidade em Portugal.
+- Testado só com simulação (Tesseract falso, texto sintético, Supabase falso). **Falta**: Tesseract real, rótulos reais, iPhone/PWA, importação na base real, 39 fontes (63 pares nutriente) com valores distintos por rever.
+
 ## Ações do utilizador
 - Correr a importação (completa o `teor` do Novatec e do sulfato) e decidir quando executar `sync/migrar_unidades.mjs --aplicar --confirmo`.
 - Documentar densidade e base do teor do Excelis (rótulo da Timac) na ficha.

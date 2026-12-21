@@ -652,3 +652,4 @@ tr.best td:first-child{box-shadow:inset 3px 0 0 var(--ok)}
 .rt-orig{font-style:italic;word-break:break-word}.rt-sub{grid-column:1/-1;font-size:13px}.rt-aviso{color:var(--amber)}
 .rt-txt{white-space:pre-wrap;font-size:12px;max-height:220px;overflow:auto;background:var(--bg);padding:8px;border-radius:8px}
 #rtBar{width:100%}
+.rt-cand{display:block;padding:6px 0;font-size:14px}.rt-cand input{margin-right:6px}.rt-cmp{width:100%;font-size:13px;border-collapse:collapse}.rt-cmp th,.rt-cmp td{padding:3px 6px;text-align:left;border-bottom:1px solid var(--line)}
