@@ -7,16 +7,19 @@ fertilização, produção, finanças e registo de operações depois). Hoje só
 - `js/ia.js` (cliente): `TAREFAS` (nome → tipo visão/texto/voz, o que se envia, alternativa local), `executar(tarefa, entrada)`,
   `registarLocal`, `consumo`, `proposta`. Desligada por omissão (`localStorage.ia_ativa`). Se estiver desligada, sem rede, sem sessão
   ou sem quota, devolve a alternativa local (Tesseract no caso dos rótulos).
-- `worker/ia.mjs` (servidor, **não publicado**; exemplo de configuração em `worker/wrangler.exemplo.jsonc`): rotas `POST /api/ia/<tarefa>`
-  e `GET /api/ia/uso`. O servidor escolhe o modelo por tarefa (`TAREFAS`); o cliente não o pode impor.
+- `worker/ia.mjs` (servidor, configurado em `wrangler.jsonc`, **por integrar na main**): rotas `POST /api/ia/<tarefa>` e
+  `GET /api/ia/uso`; o resto dos pedidos são os ficheiros do site. O servidor escolhe o modelo pelo tipo da tarefa
+  (`IA_MODELO_VISAO`; `IA_MODELO_CONVERSA` reservado para o Virgulino).
+- `worker/consumo.mjs`: Durable Object com o único contador diário de Neurons, comum a todos os módulos.
 - `sw.js` nunca guarda `/api/*` em cache.
 
 **Regras**
 1. Autenticação: JWT do Supabase validado por JWKS (`/auth/v1/.well-known/jwks.json`: ES256/RS256, `iss`, `aud`, `exp`) ou, para projetos sem
    chaves assimétricas, pelo servidor Auth (`IA_AUTH=servidor`). O segredo de assinatura nunca é partilhado. Só os utilizadores em `IA_UTILIZADORES`.
 2. Sem chaves: o modelo corre pelo binding `env.AI` (conta do Worker). Nada de segredos no navegador, no repositório ou no chat.
-3. Consumo central: reserva-se o custo da tarefa antes da chamada, acerta-se com o consumo real, e para-se em `IA_NEURONS_DIA` (por omissão 7000,
-   30 % abaixo dos 10 000 gratuitos). No plano gratuito não há cobrança por excesso; confirme no painel que a conta não tem plano pago.
+3. Consumo central: a reserva é atómica (um Durable Object), acerta-se com o consumo real e, se o modelo falhar, a reserva
+   fica. Limite `IA_NEURONS_DIA` (7000; nunca acima de 10 000). O contador só vê os pedidos deste Worker: as
+   pré-visualizações têm contador próprio (1000) e gastam a mesma quota da conta. No plano gratuito não há cobrança por excesso.
 4. A IA nunca acede à base de dados: recebe só o que a app lhe envia e devolve só dados. Perguntas ao assistente usarão ferramentas **só de leitura**
    definidas e executadas pela app. Escritas são `proposta(...)`: a app mostra o resumo e só grava após confirmação do utilizador.
 5. Nada é guardado no serviço (nem imagens, nem textos, nem registos com conteúdo). A imagem é reduzida e reencodada (sem metadados) no aparelho.
@@ -31,12 +34,14 @@ valores quando o texto não se lê: por isso a confirmação campo a campo é ob
 **Para acrescentar uma tarefa**: entrada em `TAREFAS` (cliente e servidor: tipo, modelo, custo reservado, limite de tamanho, montagem do pedido),
 alternativa local com `registarLocal`, e teste em `testes/ia.mjs`.
 
-**Publicar (escrita em produção, só o dono)**
-1. Criar a KV: `npx wrangler kv namespace create USO`.
-2. No `wrangler.jsonc` do site juntar `main`, `ai`, `kv_namespaces`, `vars` e `assets.run_worker_first: ["/api/*"]`
-   (ver `worker/wrangler.exemplo.jsonc`); `IA_UTILIZADORES` = o seu id de utilizador do Supabase.
-3. Confirmar no painel que a conta está no plano gratuito (sem cobrança por excesso).
-4. Integrar na `main`. Na app: «Ler rótulo» › «IA opcional» › permitir.
+**Publicar (só o dono)**
+1. No Worker `approcha` (painel › Settings › Variables and Secrets) criar o segredo `IA_UTILIZADORES` = o seu id em
+   Supabase › Authentication › Users. 2. Confirmar o plano gratuito. 3. Integrar na `main`.
 
-O pedido ao modelo foi testado pela API REST; a chamada pelo binding `env.AI` e o Worker publicado ainda não foram testados.
-A contagem na KV não é atómica: serve um utilizador; o limite real é o da conta no plano gratuito.
+**Ensaiar numa pré-visualização (sem tocar na produção)**
+1. Criar um segundo projeto Supabase, correr `docs/supabase_esquema.sql` e criar um utilizador.
+2. Escrever o URL e a chave publicável desse projeto em `wrangler.jsonc` › `previews.vars`.
+3. `npx wrangler preview base-config secret put IA_UTILIZADORES` (id do utilizador de ensaio).
+4. Empurrar o ramo. `publicar.sh` troca o `js/config.js` fora da `main`.
+
+A chamada pelo binding `env.AI` e o Worker publicado ainda não foram testados.

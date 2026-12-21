@@ -1,9 +1,9 @@
-// Serviço central de IA da AppRocha (Cloudflare Worker). NÃO está publicado nem ligado ao wrangler.jsonc do site:
-// ver worker/wrangler.exemplo.jsonc e docs/IA.md. Princípios:
+// Serviço central de IA da AppRocha (Cloudflare Worker), configurado em wrangler.jsonc: só recebe /api/*; o resto são
+// os ficheiros do site. Serve o leitor de rótulos e, depois, o assistente Virgulino. Ver docs/IA.md. Princípios:
 //  · autenticação do Supabase por JWKS (ou pelo servidor Auth); nunca se partilha o segredo de assinatura;
 //  · sem chaves: o modelo é chamado pelo binding env.AI (conta do próprio Worker);
 //  · o servidor escolhe o modelo por tarefa; o cliente só diz a tarefa;
-//  · controlo central de consumo (reserva antes, acerto depois) com limite diário abaixo da quota gratuita;
+//  · um só limite diário de Neurons para todos os módulos (worker/consumo.mjs): reserva atómica antes, acerto depois;
 //  · a IA NÃO tem acesso à base de dados: só recebe o que a app lhe envia e só devolve dados (texto/JSON);
 //  · nada é guardado: nem a imagem, nem o texto, nem registos com o conteúdo.
 const b64u=s=>Uint8Array.from(atob(s.replace(/-/g,'+').replace(/_/g,'/').padEnd(Math.ceil(s.length/4)*4,'=')),c=>c.charCodeAt(0));
@@ -12,7 +12,12 @@ const erro=(status,codigo,mensagem)=>J({ok:false,codigo,mensagem},status);
 
 // ---- tarefas: a única parte que cresce quando a IA servir mais módulos --------------------------------------
 // tipo: visao | texto | voz. `custo`: Neurons reservados antes da chamada (acertados com o consumo real).
-const MISTRAL='@cf/mistralai/mistral-small-3.1-24b-instruct';
+// um modelo por tipo de tarefa, trocável por variável (IA_MODELO_VISAO, IA_MODELO_CONVERSA). «conversa» fica
+// reservada para o Virgulino: ainda não há nenhuma tarefa que a use.
+export const MODELOS={visao:'@cf/mistralai/mistral-small-3.1-24b-instruct',conversa:'@cf/meta/llama-3.3-70b-instruct-fp8-fast'};
+export const modeloDe=(env,tipo)=>env['IA_MODELO_'+tipo.toUpperCase()]||MODELOS[tipo];
+// Neurons por token (entrada, saída), só para quando o modelo não comunica o consumo
+const TAXAS={[MODELOS.visao]:[0.0319,0.0505]};
 const visao=(prompt,max)=>c=>({messages:[{role:'user',content:[{type:'text',text:prompt},{type:'image_url',image_url:{url:c.imagem.startsWith('data:')?c.imagem:'data:image/jpeg;base64,'+c.imagem}}]}],max_tokens:max,temperature:0});
 const TRANSCREVER='Transcreva fielmente o texto deste rótulo de fertilizante, linha a linha, incluindo o nome do produto, o fabricante e a tabela de composição com cada nutriente seguido do seu valor e unidade (por exemplo «Azoto (N) total: 6 %»). Não interprete nem corrija valores. Se uma linha for ilegível, escreva «[ilegível]». Responda só com o texto.';
 const EXTRAIR=`Lê o rótulo de fertilizante da fotografia e devolve APENAS um objeto JSON, sem texto antes ou depois.
@@ -26,8 +31,8 @@ Regras:
 4. Não calcules, não convertas, não arredondes e não deduzas teores da fórmula comercial do título.
 5. Nos teores, "valor" é o número como está impresso e "unidade" a unidade impressa.`;
 export const TAREFAS={
- 'rotulo.ler':{tipo:'visao',modelo:env=>env.IA_MODELO_ROTULO||MISTRAL,custo:200,maxBase64:2_500_000,montar:visao(TRANSCREVER,1024)},   // método principal
- 'rotulo.json':{tipo:'visao',modelo:env=>env.IA_MODELO_ROTULO||MISTRAL,custo:200,maxBase64:2_500_000,montar:visao(EXTRAIR,2048)},     // experimental
+ 'rotulo.ler':{tipo:'visao',modelo:env=>modeloDe(env,'visao'),custo:200,maxBase64:2_500_000,montar:visao(TRANSCREVER,1024)},   // método principal
+ 'rotulo.json':{tipo:'visao',modelo:env=>modeloDe(env,'visao'),custo:200,maxBase64:2_500_000,montar:visao(EXTRAIR,2048)},     // experimental
 };
 // futuro (não implementado): 'fatura.ler' (visao), 'agro.perguntar' (texto, com ferramentas só de leitura controladas pela app),
 // 'voz.transcrever' (voz), 'financas.resumir' (texto). Qualquer escrita é uma PROPOSTA devolvida à app, que pede confirmação.
@@ -55,32 +60,35 @@ export async function verificar(token,env,f=fetch){
 
 // ---- consumo ---------------------------------------------------------------------------------------------------
 const dia=()=>new Date().toISOString().slice(0,10),limite=env=>Math.min(10000,+(env.IA_NEURONS_DIA||7000));   // nunca acima dos 10 000 gratuitos; por omissão 30 % de margem
-const lerUso=async env=>+(await env.USO.get('uso:'+dia()))||0,gravarUso=(env,n)=>env.USO.put('uso:'+dia(),String(Math.max(0,Math.round(n*10)/10)),{expirationTtl:172800});
-// o consumo que o modelo comunica; sem ele, pelos tokens (Mistral Small 3.1: 0,351 e 0,555 $/M)
-const neurons=u=>u?u.neurons??(u.prompt_tokens??u.input_tokens??0)*0.0319+(u.completion_tokens??u.output_tokens??0)*0.0505:0;
+const contador=async(env,o)=>(await env.CONSUMO.get(env.CONSUMO.idFromName('global')).fetch('https://consumo/',{method:'POST',body:JSON.stringify(o)})).json();
+// o consumo que o modelo comunica; sem ele, pelos tokens; sem uma coisa nem outra, fica a reserva
+const neurons=(modelo,u)=>{if(u?.neurons!=null)return u.neurons;const t=TAXAS[modelo],i=u?.prompt_tokens??u?.input_tokens,o=u?.completion_tokens??u?.output_tokens;return t&&(i!=null||o!=null)?(i||0)*t[0]+(o||0)*t[1]:null};
+
+export {Consumo} from './consumo.mjs';
 
 export default {
  async fetch(req,env,ctx,deps={}){
   const url=new URL(req.url),f=deps.fetch||fetch;
+  if(!url.pathname.startsWith('/api/'))return env.ASSETS?env.ASSETS.fetch(req):erro(404,'nao_existe','Rota inexistente');
   if(!url.pathname.startsWith('/api/ia'))return erro(404,'nao_existe','Rota inexistente');
   if(req.headers.get('origin')&&env.IA_ORIGEM&&req.headers.get('origin')!==env.IA_ORIGEM)return erro(403,'origem','Origem não autorizada');
   const tk=(req.headers.get('authorization')||'').replace(/^Bearer /,''),cl=await verificar(tk,env,f);
   if(!cl)return erro(401,'sem_sessao','Sessão inválida ou expirada');
   if(!String(env.IA_UTILIZADORES||'').split(',').map(x=>x.trim()).filter(Boolean).includes(cl.sub))return erro(403,'sem_permissao','Utilizador sem acesso à IA');
-  if(url.pathname==='/api/ia/uso'&&req.method==='GET'){const u=await lerUso(env);return J({ok:true,neuronsHoje:Math.round(u),limite:limite(env),tarefas:Object.keys(TAREFAS)})}
+  if(!env.CONSUMO)return erro(503,'configuracao','Serviço de IA por configurar');   // sem contador não se chama o modelo
+  if(url.pathname==='/api/ia/uso'&&req.method==='GET'){const u=(await contador(env,{op:'ler',dia:dia()})).n;return J({ok:true,neuronsHoje:Math.round(u),limite:limite(env),tarefas:Object.keys(TAREFAS)})}
   const m=url.pathname.match(/^\/api\/ia\/([a-z]+\.[a-z]+)$/),t=m&&TAREFAS[m[1]];
   if(req.method!=='POST'||!t)return erro(404,'tarefa','Tarefa desconhecida');
   let c;try{c=await req.json()}catch{return erro(400,'corpo','Pedido inválido')}
   if(t.tipo==='visao'&&(typeof c.imagem!=='string'||!c.imagem))return erro(400,'imagem','Falta a imagem');
   if((c.imagem||'').length>t.maxBase64)return erro(413,'tamanho','Imagem demasiado grande');
-  const usado=await lerUso(env);
-  if(usado+t.custo>limite(env))return erro(429,'quota','Limite diário de IA atingido: use a leitura local');
-  await gravarUso(env,usado+t.custo);                        // reserva antes da chamada
+  const d=dia(),modelo=t.modelo(env);
+  if(!(await contador(env,{op:'reservar',dia:d,custo:t.custo,limite:limite(env)})).ok)return erro(429,'quota','Limite diário de IA atingido: use a leitura local');
   let r;
-  try{r=await env.AI.run(t.modelo(env),t.montar(c))}
-  catch(e){await gravarUso(env,usado);return erro(502,'modelo','O modelo não respondeu')}   // devolve a reserva
-  const real=neurons(r?.usage)||t.custo;await gravarUso(env,(await lerUso(env))-t.custo+real);
+  try{r=await env.AI.run(modelo,t.montar(c))}
+  catch(e){return erro(502,'modelo','O modelo não respondeu')}   // a reserva fica: não se sabe se houve consumo
+  const real=neurons(modelo,r?.usage)??t.custo,total=(await contador(env,{op:'acertar',dia:d,custo:t.custo,real})).n;
   const esc=r?.choices?.[0];let texto=typeof r==='string'?r:esc?.message?.content??r?.response??'';if(typeof texto!=='string')texto=JSON.stringify(texto);
-  return J({ok:true,tarefa:m[1],texto,fim:esc?.finish_reason,modelo:t.modelo(env),uso:{neurons:Math.round(real),neuronsHoje:Math.round(await lerUso(env)),limite:limite(env)}});
+  return J({ok:true,tarefa:m[1],texto,fim:esc?.finish_reason,modelo,uso:{neurons:Math.round(real),neuronsHoje:Math.round(total),limite:limite(env)}});
  }
 };

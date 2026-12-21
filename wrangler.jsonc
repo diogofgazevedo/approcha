@@ -1,10 +1,31 @@
-// Cloudflare Workers (só ficheiros estáticos): o próprio "wrangler deploy" corre publicar.sh,
-// que copia para publica/ só os ficheiros do site. Não é preciso comando de build no painel.
+// Cloudflare Workers: o "wrangler deploy" corre publicar.sh, que copia para publica/ só os ficheiros do site.
+// O Worker (worker/ia.mjs) só recebe /api/*; tudo o resto continua a ser servido como ficheiros estáticos.
+// Segredo a criar no painel (não é escrito aqui): IA_UTILIZADORES. Sem ele a IA recusa todos os pedidos.
 {
   "name": "approcha",
+  "main": "worker/ia.mjs",
   "compatibility_date": "2025-06-01",
   "build": { "command": "bash publicar.sh" },
-  "assets": { "directory": "./publica" },
-  // obrigatório para as publicações de ensaio dos ramos (npx wrangler preview); pode ficar vazio
-  "previews": {}
+  "assets": { "directory": "./publica", "binding": "ASSETS", "run_worker_first": ["/api/*"] },
+  "ai": { "binding": "AI" },
+  "durable_objects": { "bindings": [{ "name": "CONSUMO", "class_name": "Consumo" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Consumo"] }],
+  "vars": {
+    "SUPABASE_URL": "https://tyhbdpkaxyixbafcgwbn.supabase.co",
+    "IA_NEURONS_DIA": "7000",
+    "IA_MODELO_VISAO": "@cf/mistralai/mistral-small-3.1-24b-instruct",
+    "IA_MODELO_CONVERSA": "@cf/meta/llama-3.3-70b-instruct-fp8-fast"
+  },
+  // pré-visualizações dos ramos: variáveis e ligações próprias (não se herdam), contador próprio e Supabase de ensaio
+  "previews": {
+    "vars": {
+      "SUPABASE_URL": "",
+      "SUPABASE_PUBLISHABLE": "",
+      "IA_NEURONS_DIA": "1000",
+      "IA_MODELO_VISAO": "@cf/mistralai/mistral-small-3.1-24b-instruct",
+      "IA_MODELO_CONVERSA": "@cf/meta/llama-3.3-70b-instruct-fp8-fast"
+    },
+    "ai": { "binding": "AI" },
+    "durable_objects": { "bindings": [{ "name": "CONSUMO", "class_name": "Consumo" }] }
+  }
 }
