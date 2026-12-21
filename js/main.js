@@ -124,7 +124,7 @@ function vDef(){
   <label for="c_bio">Biofix do bichado (1.ª captura contínua)<input id="c_bio" type="date" name="biofix" value="${esc(c.biofix||'')}"></label>
   <label for="c_fri">Início da contagem de frio (dia-mês)<input id="c_fri" name="frioIni" placeholder="15-10" value="${esc(c.frioIni||'15-10')}"></label>
   ${CHILL.map(m=>`<label for="c_n_${m.k}">Necessidade · ${m.t} (${m.u})<input id="c_n_${m.k}" type="number" step="any" name="nec_${m.k}" value="${esc(c['nec_'+m.k]||'')}" placeholder="${m.def} (referência)"></label>`).join('')}
- </div><button class="btn p">Guardar definições</button></form>
+ </div><div class="salvar" id="cfgSalvar"><button class="btn p">Guardar definições</button><span class="av">Por guardar</span></div></form>
  <div class="card sec"><h2>Dados guardados</h2><p class="note" style="margin-bottom:10px">${SUPA?'Guardados no Supabase: ficam disponíveis em qualquer dispositivo onde entre com a sua conta.':DB?'Guardados na base de dados da aplicação: ficam disponíveis em qualquer dispositivo e para quem partilhar a aplicação com permissão de edição.':'A base de dados partilhada não está disponível nesta vista: os dados ficam apenas neste navegador.'}</p>
   <div class="grid k4">${counts.map(([k,n])=>`<div class="kpi"><div class="l">${MOD[k]?.t||'Dias meteorológicos'}</div><div class="v" style="font-size:24px">${n}</div></div>`).join('')}</div>
   <div class="row" style="margin-top:14px"><button class="btn" id="bBk">Exportar cópia de segurança (JSON)</button><button class="btn" id="bRs">Restaurar cópia</button>${SUPA?'<button class="btn" id="bSair">Terminar sessão</button>':''}${all('meteo').some(d=>d.demo)?'<button class="btn x" id="bDemoX">Apagar dados meteorológicos de exemplo</button>':''}</div>
@@ -191,7 +191,11 @@ function after(r){
   if(r==='fertirrega')afterFert();
  }
  if(r==='definicoes'){
-  $('#cfgF').onsubmit=async e=>{e.preventDefault();const o={...cfg(),id:'geral'};for(const el of e.target.elements)if(el.name)o[el.name]=el.value;await put('config',o);toast('Definições guardadas')};
+  // o formulário é longo: avisa que há alterações por guardar enquanto a barra anda colada ao fundo
+ const cfgSuja=()=>$('#cfgSalvar')?.classList.add('suja');
+ $('#cfgF').addEventListener('input',cfgSuja);$('#cfgF').addEventListener('change',cfgSuja);
+ $('#cfgF').onsubmit=async e=>{e.preventDefault();const o={...cfg(),id:'geral'};for(const el of e.target.elements)if(el.name)o[el.name]=el.value;
+  $('#cfgSalvar')?.classList.remove('suja');await put('config',o);toast('Definições guardadas')};
   $('#bHist')&&($('#bHist').onclick=()=>import('./historico.js').then(m=>m.openHist()));
   $('#bBk').onclick=()=>saveFile('pomar-backup-'+today()+'.json',JSON.stringify(Object.fromEntries(COLS.map(c=>[c,all(c)]))),'application/json');
   $('#bRs').onclick=()=>$('#rsF').click();
