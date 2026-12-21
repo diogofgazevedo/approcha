@@ -18,8 +18,8 @@
 - Tmin do ERA5 +0,96 °C na ILAMAS7: repetir a validação cruzada com 58 000 h.
 
 ## Pendente (por ordem recomendada)
-1. **Bloco B** (correções) do documento ChatGPT (`/root/.claude/uploads/…/AppRocha.zip`, diffs separados em `scratchpad/zip2`, se ainda existirem; senão pedir o zip outra vez). Críticas já feitas: `fasePainel` sem guarda no render, `unidade()` assume 1 kg/L, regra de 72 h (já corrigida no C).
-2. **Bloco A** (painel sazonal). Conflito conhecido em `css/estilo.css`.
+1. ~~Bloco B~~ **integrado a 21-12** (`aplicacoes.js`, `balancos.js`, `resultadoObservado`, testes `revisao.*`). Ajuste meu: `unidade()` devolve null para litros sem densidade (não assume 1 kg/L). Falta confirmar na app com dados reais as contagens por produto e os balanços.
+2. **Bloco A** (painel sazonal; diffs no zip do ChatGPT). Conflito em `css/estilo.css`. Crítica por resolver: `fasePainel` sem guarda no render do Painel.
 3. Leitor de rótulos por foto (`js/rotulo.js`): desenhado, nunca escrito.
 4. Cartão «Frio e colheita» calibrado a 300-350 h (não 550 h); outros cartões de análise.
 5. Calibrar vento/rajada/radiação do ERA5.

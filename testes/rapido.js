@@ -45,7 +45,7 @@ for(const f of fs.readdirSync(DB).filter(f=>f.endsWith('.jsonl')))
    const graf=()=>p.evaluate(()=>window.Chart?[...document.querySelectorAll('#main canvas')].filter(c=>Chart.getChart(c)).length:-1);
    // Painel
    await p.waitForFunction(()=>/Dados: (base de dados partilhada|neste navegador)/.test(document.body.innerText),null,{timeout:10000}).catch(()=>erros.push('Dados: não acabaram de carregar'));
-   const painel=await p.evaluate(()=>{const t=document.querySelector('#main')?.innerText||'';return{carregou:!/A carregar o pomar/.test(t)&&t.length>200,alertas:/Alertas (de tratamento|em pausa)/.test(t),riscos:/Riscos/.test(t)&&/Pedrado/.test(t)}});
+   const painel=await p.evaluate(()=>{const t=document.querySelector('#main')?.innerText||'';return{carregou:!/A carregar o pomar/.test(t)&&t.length>200,alertas:[...document.querySelectorAll('#main .alc h2')].some(h=>/^(Sem alertas de tratamento|Alertas de tratamento|Alertas em pausa)\b/.test(h.innerText.trim())),riscos:/Riscos/.test(t)&&/Pedrado/.test(t)}});
    if(!painel.carregou)erros.push('Painel: não carregou');
    if(!painel.alertas)erros.push('Painel: falta o cartão de alertas');
    if(!painel.riscos)erros.push('Painel: falta o resumo dos riscos');

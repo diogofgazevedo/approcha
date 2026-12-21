@@ -1,0 +1,104 @@
+// Cálculos de apresentação. Uma linha incompleta nunca é substituída por um zero.
+import {num,year} from './util.js';
+
+export function receitaLote(lote){
+ const kg=num(lote.kg),preco=num(lote.preco);
+ return kg!=null&&kg>=0&&preco!=null&&preco>=0?kg*preco:null;
+}
+
+export function receita(lotes){
+ let total=0,comPreco=0,kgSemPreco=0;
+ for(const lote of lotes){
+  const v=receitaLote(lote);
+  if(v==null)kgSemPreco+=num(lote.kg)||0;
+  else{total+=v;comPreco++}
+ }
+ return {total:comPreco?total:null,comPreco,kgSemPreco,emFalta:lotes.length-comPreco};
+}
+
+// Conta a área uma vez por parcela e ano. Uma parcela sem área conhecida
+// impede o cálculo de uma produtividade fiável, mesmo com quilos registados.
+export function porAno(lotes,areaDe){
+ const anos=new Map();
+ for(const x of lotes){
+  const a=year(x.data);
+  if(!a)continue;
+  if(!anos.has(a))anos.set(a,{ano:a,kg:0,n:0,ent:0,tot:0,parc:new Map()});
+  const o=anos.get(a),kg=num(x.kg)||0;
+  o.kg+=kg;o.n++;
+  if(x.tot||/^Produção total/.test(x.notas||''))o.tot++;else o.ent++;
+  o.parc.set(x.parcela,(o.parc.get(x.parcela)||0)+kg);
+ }
+ const serie=[...anos.values()].sort((a,b)=>a.ano.localeCompare(b.ano));
+ for(const [i,o] of serie.entries()){
+  const areas=[...o.parc.keys()].map(areaDe);
+  o.area=areas.every(v=>v>0)?areas.reduce((a,b)=>a+b,0):null;
+  o.tha=o.area?o.kg/1000/o.area:null;
+  const anterior=serie[i-1];
+  if(anterior?.kg&&+o.ano===+anterior.ano+1)o.var=(o.kg-anterior.kg)/anterior.kg;
+ }
+ return serie;
+}
+
+// Sem arredondamentos intermédios. Uma unidade explícita prevalece sobre a ficha.
+export function unidade(r,k,ficha){
+ const v=num(r[k]);
+ if(v!=null)return v;
+ const q=num(r.qtd),pc=num(ficha?.[k]);
+ if(q==null||pc==null)return null;
+ const litros=/^L\b/i.test(r.un||ficha.un||'');
+ // Em litros, sem densidade na ficha do adubo, não se sabe quantos kg são: devolve null para o balanço
+ // dizer que está incompleto, em vez de assumir 1 kg/L e subestimar em silêncio o N, P e K.
+ const dens=litros?num(ficha.dens):1;
+ if(dens==null||dens<=0)return null;
+ return q*dens*pc/100;
+}
+
+export function balancoAdubacao(linhas,chaves,areaDe,unidadeDe){
+ const areas=new Map();
+ const valores=Object.fromEntries(chaves.map(k=>[k,{kg:0,n:0,faltam:0}]));
+ let semArea=0;
+ for(const r of linhas){
+  const a=areaDe(r.parcela),ano=year(r.data);
+  if(!(a>0)||!ano){semArea++;continue}
+  areas.set(ano+'|'+r.parcela,a);
+  for(const k of chaves){
+   const v=unidadeDe(r,k),b=valores[k];
+   if(v==null){b.faltam++;continue}
+   b.n++;b.kg+=v*a;
+  }
+ }
+ const area=[...areas.values()].reduce((s,v)=>s+v,0);
+ for(const b of Object.values(valores)){
+  if(!b.n)b.kg=null;
+  b.ha=b.kg==null||!area?null:b.kg/area;
+  b.parcial=!!(b.faltam||semArea);
+ }
+ return {valores,area,semArea,anos:new Set(linhas.map(x=>year(x.data))).size};
+}
+
+export function origemTempo(dias){
+ let estacao=false,era=false;
+ for(const d of dias){
+  const fonte=String(d.fonte||'').trim();
+  if(d.era5||/ERA5/i.test(fonte))era=true;
+  if(!/^ERA5/i.test(fonte)&&(!d.era5||fonte||d.era5<(d.h||[]).filter(Boolean).length))estacao=true;
+ }
+ return era?(estacao?'Estação + ERA5':'ERA5'):'Estação';
+}
+
+// O quadro de Produções termina em fevereiro. O módulo de frio vai até abril.
+export function frioHistorico(dias){
+ let h=0,n=0,cobertos=0;
+ for(const dia of dias){
+  const antes=n;
+  for(const leitura of dia.h||[]){
+   const t=num(leitura?.t);
+   if(t==null)continue;
+   n++;
+   if(t<7.2)h++;
+  }
+  if(n>antes)cobertos++;
+ }
+ return {valor:cobertos>100&&n>1500?h:null,dias:cobertos,horas:n,origem:origemTempo(dias)};
+}

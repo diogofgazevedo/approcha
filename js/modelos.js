@@ -1,4 +1,4 @@
-import {$,ALVOS,addD,det,ds,esc,fdate,fn,pad,pd,sum,today,year} from './util.js';
+import {$,ALVOS,resultadoObservado,addD,det,ds,esc,fdate,fn,pad,pd,sum,today,year} from './util.js';
 import {S,WMIN,all,canalMedido,cfg,days,lastDay,stationOf,wet} from './dados.js';
 import {tratAll} from './tratamentos.js';
 import {PV} from './meteo.js';
@@ -509,7 +509,7 @@ function lembretes(est){
  const t0=today(),ini=addD(t0,-(Math.max(...Object.values(INCUB).map(x=>x[1]))+LEMBF));
  const dias=[];for(let d=ini;d<=t0;d=addD(d,1))dias.push(d);
  let eps={};try{eps=episodios(est,dias)}catch(e){console.warn('lembretes',e);return[]}
- const visto=new Set(cfg().lembVisto||[]),obs=all('registos').filter(r=>r.data&&r.alvo),out=[];
+ const visto=new Set(cfg().lembVisto||[]),obs=all('registos').filter(r=>r.data&&r.alvo&&resultadoObservado(r)!=null),out=[];
  for(const [k,nome,re] of DOEN){const [i0,i1]=INCUB[k];
   for(const e of eps[k]||[]){
    const de=(k==='fogo'&&e.sint)||addD(e.ini,i0),ate=k==='fogo'&&e.sint?addD(e.sint,10):addD(e.fim,i1);
@@ -524,12 +524,12 @@ function confObs(est,y){
  const t0=today(),ini=y+'-01-01',fim=(y<t0.slice(0,4)?y+'-12-31':t0);
  const dias=[];for(let d=ini;d<=fim;d=addD(d,1))dias.push(d);
  let eps={};try{eps=episodios(est,dias)}catch(e){console.warn('confObs',e);return[]}
- const obs=all('registos').filter(r=>r.data&&r.alvo);
+ const obs=all('registos').filter(r=>r.data&&r.alvo&&resultadoObservado(r)!=null);
  return DOEN.map(([k,nome,re])=>{const [i0,i1]=INCUB[k];let sim=0,limpo=0,por=0,n=0;
   for(const e of eps[k]||[]){const de=(k==='fogo'&&e.sint)||addD(e.ini,i0),ate=k==='fogo'&&e.sint?addD(e.sint,10):addD(e.fim,i1);
    if(t0<=ate)continue;// janela ainda aberta: ainda não conta
    n++;const dentro=obs.filter(r=>re.test(r.alvo)&&r.data>=addD(de,-2)&&r.data<=addD(ate,LEMBF));
-   if(!dentro.length)por++;else if(dentro.some(r=>(+r.nivel||0)>0||r.limiar==='Sim'))sim++;else limpo++}
+   if(!dentro.length)por++;else if(dentro.some(resultadoObservado))sim++;else limpo++}
   return{k,nome,n,sim,limpo,por}})}
 /* ---------- Alertas de tratamento (Painel, atalho Tratar e notificações no telemóvel) ---------- */
 P.trat={epoca:['03-01','08-31'],prot:10,lavagem:20,janela:14};// dias de proteção de um tratamento; mm de chuva que o lavam; dias em que se vigia a lavagem

@@ -1,0 +1,170 @@
+// Ensaio isolado num telemóvel. Todas as respostas são locais, incluindo as do Supabase.
+// CHROMIUM e CHART_JS permitem indicar os caminhos locais do navegador e de Chart.js.
+const {chromium}=require('playwright');
+const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path');
+const raiz=path.resolve(__dirname,'..');
+const meteo=Array.from({length:137},(_,i)=>{
+ const data=new Date(Date.parse('2025-10-15')+86400000*i).toISOString().slice(0,10);
+ return {id:'e_'+data,est:'e',data,tmin:5,tmax:5,tmed:5,hr:60,chuva:0,molh:0,
+  ...(i===1?{fonte:'ERA5 (estimado)',era5:24}:{}),
+  h:Array.from({length:24},(_,h)=>({h,t:5,hr:60,p:0,w:0,v:4,g:5}))};
+});
+const db={
+ parcelas:[{id:'a',nome:'Norte',area:1},{id:'b',nome:'Sul',area:3}],
+ config:[{id:'geral',estacao:'e'}],estacoes:[{id:'e',nome:'Simulada',lat:39,lon:-9}],meteo,
+ producoes:[{id:'c1',data:'2025-08-03',parcela:'a',kg:3000,preco:0},
+  {id:'c2',data:'2026-08-03',parcela:'a',kg:3000},{id:'c3',data:'2026-08-04',parcela:'b',kg:5000,preco:null}],
+ insumos:[{id:'i',nome:'Exemplo',n:10,un:'kg/ha'}],
+ adubacoes:[{id:'ad1',data:'2023-06-07',parcela:'a',tipo:'Fertirrega',adubo:'Exemplo',qtd:100},
+  {id:'ad2',data:'2023-06-07',parcela:'b',tipo:'Fertirrega',adubo:'Exemplo',qtd:300}],
+ entradas:[{id:'en',tipo:'entrada',data:'2023-01-01',linhas:[{ref:'insumos:i',u:'kg',q:1500},{ref:'produtos:x',u:'L',q:50}]}],
+ produtos:[{id:'x',nome:'Produto A',un:'L/ha',maxap:1,preco:5}],
+ tratamentos:['2026-03-16','2026-03-23'].map((data,i)=>({id:'x'+(i+1),data,hist:1,parcela:'a',parcelas:['a','b'],
+  area:4,estado:'Realizado',calda:1000,alvo:'Outro',notas:'Nota a conservar',
+  produtos:[{nome:'Produto A',pid:'x',hist:1,nota:'Manter a nota',dose:1,un:'L/ha',ini:'Outro'},{nome:'Produto B',dose:1,un:'kg/ha',ini:'Outro'}]}))
+};
+(async()=>{
+ const b=await chromium.launch(process.env.CHROMIUM?{executablePath:process.env.CHROMIUM}:{});
+ try{
+  const c=await b.newContext({locale:'pt-PT',timezoneId:'Europe/Lisbon',serviceWorkers:'block',reducedMotion:'reduce',viewport:{width:390,height:844}});
+  const p=await c.newPage(),erros=[];
+  p.setDefaultTimeout(5000);
+  p.on('pageerror',e=>{erros.push(e.message);console.error(e.stack||e.message)});
+  await p.clock.setFixedTime(new Date('2026-12-17T10:00:00Z'));
+  await p.addInitScript(db=>{window.__FALSO={sessao:true,db}},db);
+  await p.route('**/*',r=>{
+   const u=new URL(r.request().url()),js='text/javascript';
+   if(u.hostname==='approcha.local'){
+    const f=path.resolve(raiz,'.'+decodeURIComponent(u.pathname));
+    if(!f.startsWith(raiz+path.sep)||!fs.existsSync(f)||!fs.statSync(f).isFile())return r.fulfill({status:404,body:''});
+    const mime={'.js':js,'.css':'text/css','.html':'text/html','.json':'application/json','.png':'image/png'};
+    return r.fulfill({path:f,contentType:mime[path.extname(f)]||'application/octet-stream'});
+   }
+   if(u.pathname.includes('@supabase/supabase-js'))return r.fulfill({path:path.join(__dirname,'supabase_falso.js'),contentType:js});
+   if(u.pathname.endsWith('/chart.umd.js'))return process.env.CHART_JS?
+    r.fulfill({path:process.env.CHART_JS,contentType:js}):r.fulfill({body:'',contentType:js});
+   return r.fulfill({status:200,body:'',contentType:'text/plain'});
+  });
+  const abrir=async id=>{
+   await p.evaluate(id=>location.hash=id,id);
+   await p.locator('button[data-new="'+id+'"]').first().waitFor();
+  };
+  const texto=async(sel='body')=>(await p.locator(sel).innerText()).replace(/\s+/g,' ');
+  const resumo=()=>texto('.resumo-registos');
+  const stock=key=>p.evaluate(async k=>(await import('./js/stock.js')).stockTudo().find(x=>x.k===k)?.q,key);
+  const foto=async nome=>{
+   if(process.env.CAPTURAS)await p.screenshot({path:path.join(process.env.CAPTURAS,nome+'.png')});
+  };
+  await p.goto('http://approcha.local/index.html#painel');
+  await p.waitForFunction(()=>document.body.textContent.includes('Dados: base de dados partilhada'));
+  await abrir('producoes');
+  await foto('producoes');
+  assert.match(await resumo(),/11,0 t.*2026.*2 t\/ha.*Receita parcial/i);
+  await p.getByText('O que havia à volta de cada ano',{exact:true}).click();
+  assert.match(await texto(),/3 ?288 h · Estação \+ ERA5/);
+  assert.ok(await p.evaluate(()=>document.querySelector('[data-l="Ano"]').compareDocumentPosition(document.querySelector('[data-edit="c1"]'))&4));
+  await p.selectOption('#fa','2026');
+  assert.match(await resumo(),/8,0 t.*2 t\/ha.*Por apurar/i);
+  await p.selectOption('#fa','2025');
+  assert.match(await resumo(),/3,0 t.*3 t\/ha.*0 €/i);
+  await p.selectOption('#fa','');
+  await p.selectOption('#fp','b');
+  assert.match(await resumo(),/5,0 t.*1,7 t\/ha/i);
+  await p.selectOption('#fp','');
+  const periodos=await p.evaluate(async()=>{
+   const {S}=await import('./js/dados.js'),{prodParc}=await import('./js/registos.js');
+   const res=[];
+   for(const ano of [2024,2023,2022,2020,2021]){
+    const id='extra'+ano;
+    S.producoes.set(id,{id,data:ano+'-08-03',parcela:'a',kg:3000});
+    res.push(prodParc().includes('Últimos 3 anos'));
+   }
+   for(const ano of [2024,2023,2022,2020,2021])S.producoes.delete('extra'+ano);
+   return res;
+  });
+  assert.deepEqual(periodos,[false,false,false,false,true]);
+  console.log('OK · Produção anual, comparação de dois triénios, receitas e frio');
+  await abrir('adubacoes');
+  await foto('adubacoes');
+  assert.match(await resumo(),/25 kg\/ha.*100 kg · 4 ha/);
+  assert.equal(await stock('insumos:i'),500);
+  await abrir('fertirrega');
+  await p.selectOption('#fa','2023');
+  await foto('fertirrega');
+  assert.equal(await p.locator('td a[href="#adubacoes"]').count(),2);
+  assert.equal(await p.locator('td button[data-edit]').count(),0);
+  assert.deepEqual(await p.evaluate(async()=>{
+   const t=await import('./js/tratamentos.js'),n=t.nutParc('2023');
+   return [n.a.fr.n,n.b.fr.n,t.fertRows().length,t.csvFert().trim().split('\n').length];
+  }),[10,30,2,3]);
+  assert.equal(await stock('insumos:i'),500);
+  await p.selectOption('#fa','');
+  console.log('OK · Adubações, fertirrega, exportação e stock');
+  await abrir('tratamentos');
+  await p.selectOption('#fcamp','2025');
+  await foto('tratamentos');
+  assert.match(await texto(),/possível excesso/i);
+  assert.equal(await p.evaluate(()=>window.__FALSO.escritas||0),0);
+  const delimitar=async(id,excluir)=>{
+   await p.click('[data-edit="'+id+'"]');
+   const caixa=p.locator('#dlg .amb-prod').first();
+   await caixa.locator('summary').click();
+   await caixa.locator('[data-amb][value="'+excluir+'"]').uncheck();
+   await foto(id);
+   await p.click('#fs');
+   await p.locator('#dlg').waitFor({state:'hidden'});
+   await p.waitForFunction(async id=>(await import('./js/dados.js')).S.tratamentos.get(id).produtos[0].parcelas?.length===1,id);
+  };
+  await delimitar('x1','b');
+  assert.match(await texto(),/possível excesso/i);
+  await delimitar('x2','a');
+  assert.doesNotMatch(await texto(),/possível excesso|limite ultrapassado/i);
+  assert.equal(await stock('produtos:x'),46);
+  const alterados=await p.evaluate(async()=>{
+   const {S}=await import('./js/dados.js');
+   return ['x1','x2'].map(id=>{const {_upd,...r}=S.tratamentos.get(id);return r});
+  });
+  assert.deepEqual(alterados,db.tratamentos.map((x,i)=>({...x,produtos:[{...x.produtos[0],parcelas:[i?'b':'a']},x.produtos[1]]})));
+  const conta=await p.evaluate(async()=>{
+   const t=await import('./js/tratamentos.js'),{S}=await import('./js/dados.js');
+   const info=id=>t.tratStats(2025,id).prod.x;
+   const impresso=new DOMParser().parseFromString(t.cadernoHtml(),'text/html');
+   return {total:info().passagens,n:info().n,a:info('a').n,b:info('b').n,notas:S.tratamentos.get('x1').notas,
+    linhas:t.csvTrat().split('\n').filter(l=>l.includes('Produto A')).map(l=>l.split(';').slice(5,7)).sort(),
+    papel:[...impresso.querySelectorAll('tr')].filter(l=>l.textContent.includes('Produto A')).map(l=>l.cells[2].textContent).sort()};
+  });
+  assert.deepEqual(conta,{total:2,n:1,a:1,b:1,notas:'Nota a conservar',linhas:[['Norte','1'],['Sul','3']],papel:['Norte','Sul']});
+  await p.selectOption('#fp','b');
+  assert.equal(await p.evaluate(async()=>(await import('./js/tratamentos.js')).csvTrat().split('\n').filter(l=>l.includes('Produto A')).length),1);
+  await p.selectOption('#fp','');
+  await p.click('[data-edit="x1"]');
+  const amb=p.locator('#dlg .amb-prod').first();
+  await amb.locator('summary').click();
+  assert.equal(await amb.locator('[data-amb][value="b"]').isChecked(),false);
+  await amb.locator('[data-amb][value="a"]').uncheck();
+  await p.click('#fs');
+  assert.equal(await p.locator('#dlg').isVisible(),true);
+  await p.click('#fc');
+  console.log('OK · Âmbito por produto, avisos, quantidades, CSV e caderno');
+  await abrir('registos');
+  for(const valor of ['Não vi sintomas','Vi sintomas','Não observado']){
+   await p.click('button[data-new="registos"]');
+   await p.check('#dlg input[name=parcela][value="a"]');
+   await p.selectOption('#f_alvo','Pedrado (Venturia pirina)');
+   assert.equal(await p.locator('#dlg [name=sintomas]:checked').count(),0);
+   await p.check('#dlg [name=sintomas][value="'+valor+'"]');
+   if(valor==='Não vi sintomas'){
+    await foto('registo');
+    await p.fill('#f_nivel','4');
+    await p.click('#fs');
+    assert.ok(await p.locator('#dlg').isVisible());
+    await p.fill('#f_nivel','');
+   }
+   await p.click('#fs');
+   await p.locator('#dlg').waitFor({state:'hidden'});
+   await p.waitForFunction(async v=>(await import('./js/dados.js')).all('registos').some(r=>r.sintomas===v&&r.parcela==='a'&&r.data==='2026-12-17'),valor);
+  }
+  assert.deepEqual(erros,[]);
+  console.log('OK · Observações com data e parcela e validação de contradições');
+ }finally{await b.close()}
+})().catch(err=>{console.error(err);process.exitCode=1});

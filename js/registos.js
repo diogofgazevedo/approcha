@@ -1,5 +1,7 @@
-import {$,BBCH,MOD,addD,det,esc,fdate,fenNorm,fn,novo,num,pd,sum,today,year} from './util.js';
+import {resultadoObservado,$,BBCH,MOD,addD,det,esc,fdate,fenNorm,fn,novo,num,pd,sum,today,year} from './util.js';
 import {S,all,cfg,days,flt,put,stationOf} from './dados.js';
+import {seasonStart} from './meteo.js';
+import {balancoAdubacao,frioHistorico,origemTempo,porAno,receita,receitaLote,unidade} from './balancos.js';
 import {P,col,fen} from './modelos.js';
 import {openFert,openTrat} from './tratamentos.js';
 import {openFrase} from './frase.js';
@@ -7,10 +9,14 @@ import {aOf,aReal,mapCard} from './parcelas.js';
 import {ename,pname,render,toast} from './main.js';
 let curMod=null;
 function cellVal(m,r,k){
+ if(k==='sintomas'&&m.id==='registos'){
+  const visto=resultadoObservado(r);
+  return visto==null?'Não observado':visto?'Vi sintomas':'Não vi sintomas';
+ }
  if(k==='_sig')return r.areaSig??null;
  if(m.id==='adubacoes'&&(k==='n'||k==='p'||k==='k'||k==='ca'))return uniAdu(r,k);
  if(k==='_isfim')return r.is&&r.data?addD(r.data,+r.is):'';
- if(k==='_receita')return r.kg&&r.preco?r.kg*r.preco:null;
+ if(k==='_receita')return receitaLote(r);
  if(k==='_dose')return r.dose;
  if(k==='_n'||k==='_dmed'||k==='_pmed'){const c=calStats(r);return c?{_n:c.n,_dmed:c.dmed,_pmed:c.pmed}[k]:null}
  return r[k];
@@ -21,16 +27,13 @@ function cellVal(m,r,k){
 // composição uma vez em cada adubo para as 178 adubações do caderno darem unidades.
 const _fd=x=>String(x||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/\s+/g,' ').trim();
 function uniAdu(r,k){
- const v=r[k];if(v!==''&&v!=null&&!Number.isNaN(+v))return +v;
- if(!r.qtd)return null;
- const i=all('insumos').find(x=>_fd(x.nome)===_fd(r.adubo));
- const pc=i?+i[k]:0;
- return pc?+(r.qtd*pc/100).toFixed(1):null;
+ const ficha=(r.pid&&S.insumos.get(r.pid))||all('insumos').find(x=>_fd(x.nome)===_fd(r.adubo));
+ return unidade(r,k,ficha);
 }
 function cellHtml(m,r,k){
  const v=cellVal(m,r,k);const fdef=m.f.find(x=>x[0]===k);
  if(k==='_isfim'){if(!v)return '';const on=v>=today();return `<span class="tag ${on?'t2':'t0'}">${on?'até ':''}${fdate(v)}</span>`}
- if(k==='_receita')return v==null?'':fn(v,0)+' €';
+ if(k==='_receita')return v==null?'Por apurar':fn(v,2)+' €';
  if(k==='_dose')return v==null||v===''?'':fn(v,2)+' '+esc(r.un||'');
  if(k==='preco'&&(m.id==='produtos'||m.id==='insumos'))return v==null||v===''?'':fn(v,2)+' €';
  if(k==='_n')return v==null?'':fn(v,0);if(k==='_dmed')return v==null?'':fn(v,1)+' mm';if(k==='_pmed')return v==null?'':fn(v,0)+' g';
@@ -56,15 +59,37 @@ function rowsOf(m){
  r.sort((a,b)=>{let x=cellVal(m,a,k),y=cellVal(m,b,k);if(k==='parcela'){x=pname(x);y=pname(y)}if(typeof x==='number'||typeof y==='number')return ((+x||0)-(+y||0))*flt.dir;return String(x??'').localeCompare(String(y??''),'pt')*flt.dir});
  return r;
 }
+const areaParcela=id=>aReal(S.parcelas.get(id));
+function resumoAdubacoes(r){
+ const nutrientes=[['n','N'],['p','P₂O₅'],['k','K₂O'],['ca','CaO'],['mg','MgO']];
+ const b=balancoAdubacao(r,nutrientes.map(([k])=>k),areaParcela,uniAdu);
+ const base=b.anos>1?'Média anual ponderada':fn(b.area,2)+' ha';
+ return nutrientes.filter(([k])=>b.valores[k].n||['n','p','k'].includes(k)).map(([k,nome])=>{
+  const v=b.valores[k];
+  const nota=v.n?fn(v.kg,1)+' kg · '+base+(v.faltam?' · '+v.faltam+' sem valor':'')+(b.semArea?' · '+b.semArea+' sem área ou ano':''):'Sem valores disponíveis';
+  return [nome+(v.parcial&&v.n?' · parcial':''),v.ha==null?'—':fn(v.ha,1)+' kg/ha',nota];
+ });
+}
+const toneladas=kg=>(kg/1000).toLocaleString('pt-PT',{minimumFractionDigits:1,maximumFractionDigits:1})+' t';
+function resumoColheita(r){
+ const anos=prodAnos(r),ult=anos.at(-1),varios=anos.length>1;
+ const v=receita(r);
+ const kg=sum(r.map(x=>num(x.kg)));
+ return [
+  [varios?'Produção acumulada':'Produção'+(ult?' · '+ult.ano:''),r.length?toneladas(kg):'—',varios?anos.length+' campanhas':''],
+  ['Produtividade'+(ult?' · '+ult.ano:''),ult?.tha==null?'—':fn(ult.tha,1)+' t/ha',ult?.area?fn(ult.area,2)+' ha em produção':ult?'Área incompleta':''],
+  [v.emFalta&&v.comPreco?'Receita parcial':varios?'Receita acumulada':'Receita',!r.length?'—':v.total==null?'Por apurar':fn(v.total,2)+' €',
+   v.emFalta?fn(v.kgSemPreco,1)+' kg sem preço · '+v.comPreco+' de '+r.length+' registos com preço':'']
+ ];
+}
 function summaryOf(m,r){
- const area=sum(all('parcelas').map(aReal));
  if(m.id==='parcelas')return [['Área total (P3)',fn(sum(r.map(aOf)),2)+' ha'],['Árvores',fn(sum(r.map(x=>x.arvores)),0)],['Parcelas',r.length]];
  if(m.id==='tratamentos'){const by={};r.forEach(x=>by[x.alvo]=(by[x.alvo]||0)+1);const top=Object.entries(by).sort((a,b)=>b[1]-a[1])[0];return [['Tratamentos',r.length],['Mais frequente',top?top[0].split(' (')[0]+' ('+top[1]+')':'–'],['IS ativos',r.filter(x=>x.is&&addD(x.data,+x.is)>=today()).length]]}
  if(m.id==='regas')return [['Regas',r.length],['Dotação total',fn(sum(r.map(x=>x.mm)),0)+' mm'],['Volume total',fn(sum(r.map(x=>x.m3)),0)+' m³']];
- if(m.id==='adubacoes')return [['N',fn(sum(r.map(x=>uniAdu(x,'n'))),0)+' kg/ha'],['P₂O₅',fn(sum(r.map(x=>uniAdu(x,'p'))),0)+' kg/ha'],['K₂O',fn(sum(r.map(x=>uniAdu(x,'k'))),0)+' kg/ha']];
+ if(m.id==='adubacoes')return resumoAdubacoes(r);
  if(m.id==='trabalhos')return [['Horas',fn(sum(r.map(x=>x.horas)),0)+' h'],['Custo',fn(sum(r.map(x=>x.custo)),0)+' €'],['Planeados',r.filter(x=>x.estado==='Planeado').length]];
  if(m.id==='registos')return [['Observações',r.length],['Acima do NEA',r.filter(x=>x.limiar==='Sim').length],['Capturas',fn(sum(r.map(x=>x.armadilha)),0)]];
- if(m.id==='producoes'){const kg=sum(r.map(x=>x.kg));const pa=flt.parcela?aReal(S.parcelas.get(flt.parcela)):area;return [['Produção',fn(kg/1000,1)+' t'],['Produtividade',pa?fn(kg/1000/pa,1)+' t/ha':'–'],['Receita',fn(sum(r.map(x=>(+x.kg||0)*(+x.preco||0))),0)+' €']]}
+ if(m.id==='producoes')return resumoColheita(r);
  if(m.id==='calibres'){const cs=r.map(calStats).filter(Boolean);return [['Medições',r.length],['Frutos medidos',fn(sum(cs.map(c=>c.n)),0)],['Última média',cs.length?fn(calStats(r.slice().sort((a,b)=>a.data<b.data?1:-1).find(calStats)).pmed,0)+' g':'–']]}
  return [];
 }
@@ -73,22 +98,25 @@ function vMod(m){
  const anos=m.date?[...new Set(all(m.id).map(x=>year(x[m.date])).filter(Boolean))].sort().reverse():[];
  const heads=m.cols.map(k=>k==='_isfim'?'Fim do IS':k==='_receita'?'Receita':k==='_sig'?'Área real (mapa)':k==='_dose'?'Dose':k==='_n'?'Frutos':k==='_dmed'?'Diâmetro médio':k==='_pmed'?'Peso médio (estimado)':m.f.find(f=>f[0]===k)[1]);
  const sm=summaryOf(m,r);
+ const filtros=`<div class="row" style="margin-bottom:10px"><input id="fq" type="search" placeholder="Pesquisar…" value="${esc(flt.q)}" style="flex:2 1 200px">
+  ${hasP?`<select id="fp" style="flex:1 1 150px"><option value="">Todas as parcelas</option>${all('parcelas').map(p=>`<option value="${esc(p.id)}" ${p.id===flt.parcela?'selected':''}>${esc(p.nome)}</option>`).join('')}</select>`:''}
+  ${anos.length?`<select id="fa" style="flex:1 1 120px"><option value="">Todos os anos</option>${anos.map(a=>`<option ${a===flt.ano?'selected':''}>${a}</option>`).join('')}</select>`:''}</div>`;
  const intro={calibres:'Diâmetro dos frutos ao longo do crescimento: peso estimado e previsão do calibre à colheita',parcelas:'Unidades de gestão do pomar',estacoes:'Estações meteorológicas da exploração',equipamentos:'Tratores, pulverizadores e alfaias. As datas da inspeção, do seguro e da revisão aparecem no Painel 30 dias antes de caducarem; os nomes são sugeridos nas fichas de tratamento e de trabalho',tratamentos:'Caderno de campo fitossanitário com intervalos de segurança',insumos:'A sua base de dados de adubos e adjuvantes. Registe aqui ou escreva um nome novo na ficha de tratamento ou de fertirrega: na primeira vez que o usar fica guardado para as próximas. Com a composição (% de N, P₂O₅, K₂O…) a aplicação calcula as unidades fertilizantes.',produtos:'Biblioteca dos produtos que usa: dose, intervalo de segurança, limite de aplicações, grupo de resistência e preço. Confirme sempre o rótulo e o SIFITO (DGAV).',regas:'Registo de regas por parcela',adubacoes:'Fertilização e unidades fertilizantes',trabalhos:'Operações culturais feitas e planeadas',registos:'Estimativa de risco, armadilhas e estados fenológicos',producoes:'Colheitas, calibres e valorização'}[m.id];
  return `<div class="top"><div><h1>${m.t}</h1><p>${intro}</p></div><div class="row">${m.id==='parcelas'?'<button class="btn" id="bPU">Importar do P3 / parcelário</button>':''}${m.id==='insumos'?'<a class="btn" href="#fertirrega">Fertirrega</a><a class="btn" href="#tratamentos">Tratamentos</a>':''}<button class="btn" id="bCsv">Exportar CSV</button><button class="btn p" data-new="${m.id}">+ ${novo(m)}</button></div></div>
- ${sm.length?`<div class="grid k4" style="margin-bottom:16px">${sm.map(([l,v])=>`<div class="card kpi"><div class="l">${l}</div><div class="v">${esc(v)}</div></div>`).join('')}</div>`:''}
+ ${m.id==='producoes'?filtros:''}
+ ${sm.length?`<div class="grid k4${['adubacoes','producoes'].includes(m.id)?' resumo-registos':''}" style="margin-bottom:16px">${sm.map(([l,v,nota])=>`<div class="card kpi"><div class="l">${esc(l)}</div><div class="v">${esc(v)}</div>${nota?`<div class="s">${esc(nota)}</div>`:''}</div>`).join('')}</div>`:''}
  ${m.id==='parcelas'?mapCard():''}
+ ${m.id==='producoes'?prodCards():''}
  <div class="card">
-  <div class="row" style="margin-bottom:10px"><input id="fq" type="search" placeholder="Pesquisar…" value="${esc(flt.q)}" style="flex:2 1 200px">
-  ${hasP?`<select id="fp" style="flex:1 1 150px"><option value="">Todas as parcelas</option>${all('parcelas').map(p=>`<option value="${esc(p.id)}" ${p.id===flt.parcela?'selected':''}>${esc(p.nome)}</option>`).join('')}</select>`:''}
-  ${anos.length?`<select id="fa" style="flex:1 1 120px"><option value="">Todos os anos</option>${anos.map(a=>`<option ${a===flt.ano?'selected':''}>${a}</option>`).join('')}</select>`:''}</div>
+  ${m.id==='producoes'?'':filtros}
   ${r.length?`<div class="scroll"><table class="stack"><thead><tr>${m.cols.map((k,i)=>`<th data-sort="${k}">${heads[i]}${(flt.sort||m.date||m.cols[0])===k?(flt.dir<0?' ↓':' ↑'):''}</th>`).join('')}<th></th></tr></thead>
   <tbody>${r.map(x=>`<tr>${m.cols.map(k=>`<td>${cellHtml(m,x,k)}</td>`).join('')}<td style="white-space:nowrap"><button class="btn sm" data-edit="${esc(x.id)}">Editar</button> <button class="btn sm" data-copy="${esc(x.id)}" title="Duplicar">Duplicar</button> <button class="btn sm x" data-del="${esc(x.id)}">Apagar</button></td></tr>`).join('')}</tbody></table></div>`
   :`<div class="empty"><h3>${all(m.id).length?'Nenhum resultado com estes filtros':'Ainda não há registos'}</h3><p>${all(m.id).length?'Altere a pesquisa ou os filtros.':'Clique em «+ '+novo(m)+'» para começar.'}</p></div>`}
  </div>
  ${m.id==='parcelas'&&all('producoes').length?prodParc():''}
  ${m.id==='calibres'?calibreCard():''}
- ${m.id==='producoes'&&all('producoes').length?prodCards()+`<div class="card sec"><h2>Produtividade por parcela e ano (t/ha)</h2><div class="chart"><canvas id="chProd"></canvas></div></div>`:''}
- ${m.id==='adubacoes'&&all('adubacoes').length?`<div class="card sec"><h2>Unidades fertilizantes por parcela (${flt.ano||'todos os anos'})</h2><div class="chart"><canvas id="chAdu"></canvas></div></div>`:''}`;
+ ${m.id==='producoes'&&all('producoes').length?`<div class="card sec"><h2>Produtividade por parcela e ano (t/ha)</h2><div class="chart"><canvas id="chProd"></canvas></div></div>`:''}
+ ${m.id==='adubacoes'&&all('adubacoes').length?`<div class="card sec"><h2>Unidades por hectare e parcela · ${flt.ano||'acumulado de todos os anos'}</h2><div class="chart"><canvas id="chAdu"></canvas></div></div>`:''}`;
 }
 
 /* ---------- Produções: o que cada ano deu, e o que havia à volta ---------- */
@@ -96,37 +124,24 @@ function vMod(m){
 // enganava os primeiros anos, em que metade do pomar ainda era de plantação nova.
 // Um registo pode ser uma entrega de fruta (uma guia, com palotes e recibo) ou o total de um ano
 // vindo do mapa de produção — os totais antigos chegaram assim, sem o detalhe das entregas.
-const ehTotal=x=>!!x.tot||/^Produção total/.test(x.notas||'');
-function prodAnos(){
- const A=new Map();
- for(const x of all('producoes')){const a=year(x.data);if(!a)continue;
-  let o=A.get(a);if(!o)A.set(a,o={ano:a,kg:0,n:0,ent:0,tot:0,parc:new Map()});
-  o.kg+=+x.kg||0;o.n++;if(ehTotal(x))o.tot++;else o.ent++;
-  o.parc.set(x.parcela,(o.parc.get(x.parcela)||0)+(+x.kg||0))}
- const out=[...A.values()].sort((a,b)=>a.ano<b.ano?-1:1);
- for(const o of out){
-  o.area=sum([...o.parc.keys()].map(id=>aReal(S.parcelas.get(id))||0));
-  o.tha=o.area?o.kg/1000/o.area:null}
- for(let i=1;i<out.length;i++){const a=out[i-1].kg;if(a)out[i].var=(out[i].kg-a)/a}
- return out}
+function prodAnos(lotes=all('producoes')){
+ return porAno(lotes,areaParcela);
+}
+const serieProducoes=()=>prodAnos(all('producoes').filter(x=>!flt.parcela||x.parcela===flt.parcela));
 // O que acompanhou o ano: as voltas de tratamento, a chuva do ciclo (set–ago) e as horas abaixo
 // de 7,2 °C no repouso anterior. Não explica nada sozinho — é o que havia à volta, para comparar.
 function prodCtx(anos){
  const est=stationOf()?.id;
- const T=all('tratamentos').filter(x=>x.estado!=='Planeado');
- const[fd,fm]=(cfg().frioIni||'15-10').split('-').map(Number);
+ const T=all('tratamentos').filter(x=>x.estado!=='Planeado'&&(!flt.parcela||x.parcelas?.includes(flt.parcela)||x.parcela===flt.parcela));
  return anos.map(o=>{
   const y=+o.ano;
   const volt=new Set(T.filter(x=>x.data&&+x.data.slice(0,4)===y&&+x.data.slice(5,7)<=8).map(x=>x.data)).size;
-  let chuva=null,frio=null;
-  if(est){
-   const D=days(est,(y-1)+'-09-01',y+'-08-31');
-   if(D.length>300)chuva=sum(D.map(d=>+d.chuva||0));
-   const F=days(est,(y-1)+'-'+pd(fm||10)+'-'+pd(fd||15),y+'-02-28');
-   if(F.length>100){let h=0,n=0;for(const d of F)for(const x of (d.h||[])){if(!x||x.t==null)continue;n++;if(x.t<7.2)h++}
-    if(n>1500)frio=h}
-  }
-  return {...o,volt,chuva,frio}})}
+  const chuvaDias=est?days(est,(y-1)+'-09-01',y+'-08-31').filter(d=>num(d.chuva)!=null):[];
+  const chuva=chuvaDias.length>300?sum(chuvaDias.map(d=>num(d.chuva))):null;
+  const F=frioHistorico(est?days(est,seasonStart(y-1),y+'-02-28'):[]);
+  return {...o,volt,chuva,origemChuva:origemTempo(chuvaDias),frio:F.valor,origemFrio:F.origem,cobertura:F.dias};
+ });
+}
 /* ---------- A produção de cada parcela (página Parcelas) ---------- */
 // Cada pomar com a sua história: as barras são os t/ha de cada ano, à mesma escala em todas as
 // parcelas, para se poderem comparar de relance. Ordenadas pela produtividade do último ano, que é
@@ -150,7 +165,7 @@ function prodParc(){
     :`<rect x="${i*10+1}" y="98" width="8" height="2" fill="var(--line)"><title>${s.ano}: sem colheita</title></rect>`}).join('');
   const L=[];
   if(mel&&mel.ano!==u.ano&&mel.tha)L.push(`Melhor ano: <b>${mel.ano}</b>, com ${fn(mel.tha,1)} t/ha`);
-  if(x.comF.length>=5){const a3=med(x.comF.slice(-3)),b3=med(x.comF.slice(-6,-3));
+  if(x.comF.length>=6&&+u.ano-Number(x.comF.at(-6).ano)===5){const a3=med(x.comF.slice(-3)),b3=med(x.comF.slice(-6,-3));
    if(a3&&b3){const v=(a3-b3)/b3;L.push(`Últimos 3 anos: ${fn(a3,1)} t/ha, ${Math.abs(v)<0.03?'o mesmo que':(v>0?'mais ':'menos ')+fn(Math.abs(v)*100,0)+' % do que'} nos 3 anteriores`)}}
   if(x.comF[0].ano!==anos[0])L.push(`Primeira colheita em <b>${x.comF[0].ano}</b>`);
   if(u.ano===ultA&&totU)L.push(`${fn(u.kg/totU*100,0)} % da colheita de ${ultA}`);
@@ -167,12 +182,12 @@ function prodParc(){
 }
 
 function prodCards(){
- const A=prodAnos();if(A.length<2)return '';
+ const A=serieProducoes();if(!A.length)return '';
  const C=prodCtx(A),ult=C[C.length-1];
  const PL=all('parcelas').filter(p=>A.some(o=>o.parc.get(p.id)));
  const anosT=A.map(o=>o.ano);
  const tab=`<div class="scroll"><table class="stack"><thead><tr><th>Ano</th><th class="n">Produção</th><th class="n">Área em produção</th><th class="n">t/ha</th><th class="n">Variação</th><th class="n">Registos</th></tr></thead><tbody>
-  ${A.slice().reverse().map(o=>`<tr><td data-l="Ano"><b>${o.ano}</b></td><td class="n" data-l="Produção">${fn(o.kg/1000,1)} t</td>
+  ${A.slice().reverse().map(o=>`<tr><td data-l="Ano"><b>${o.ano}</b></td><td class="n" data-l="Produção">${toneladas(o.kg)}</td>
    <td class="n" data-l="Área">${o.area?fn(o.area,2)+' ha':'–'}</td><td class="n" data-l="t/ha">${o.tha!=null?fn(o.tha,1):'–'}</td>
    <td class="n" data-l="Variação">${o.var!=null?`<span class="tag ${o.var>=0?'t0':'t2'}">${o.var>0?'+':''}${fn(o.var*100,Math.abs(o.var)<0.1?1:0)} %</span>`:''}</td>
    <td class="n" data-l="Registos">${o.ent?o.ent+(o.ent>1?' entregas':' entrega')+(o.tot?' + total do ano':''):'total do ano'}</td></tr>`).join('')}
@@ -182,18 +197,19 @@ function prodCards(){
    ${A.map(o=>{const kg=o.parc.get(p.id);return `<td class="n">${kg?fn(kg/1000,1):'<span class="note">–</span>'}</td>`}).join('')}</tr>`}).join('')}
   <tr><td><b>Total</b></td><td class="n"><b>${fn(sum(PL.map(aReal)),2)}</b></td>${A.map(o=>`<td class="n"><b>${fn(o.kg/1000,1)}</b></td>`).join('')}</tr>
   </tbody></table></div><p class="note">Toneladas por parcela. O Montes Claros está dentro do Barroncão, como no resto da app.</p>`;
- const temCtx=C.some(o=>o.chuva!=null||o.frio!=null);
+ const temCtx=!!stationOf();
  const ctx=`<div class="scroll"><table class="stack"><thead><tr><th>Ano</th><th class="n">t/ha</th><th class="n">Voltas de tratamento</th><th class="n">Chuva do ciclo</th><th class="n">Horas &lt; 7,2 °C</th></tr></thead><tbody>
   ${C.slice().reverse().map(o=>`<tr><td data-l="Ano"><b>${o.ano}</b></td><td class="n" data-l="t/ha">${o.tha!=null?fn(o.tha,1):'–'}</td>
-   <td class="n" data-l="Voltas">${o.volt||'–'}</td><td class="n" data-l="Chuva">${o.chuva!=null?fn(o.chuva,0)+' mm':'<span class="note">sem dados</span>'}</td>
-   <td class="n" data-l="Frio">${o.frio!=null?fn(o.frio,0)+' h':'<span class="note">sem dados</span>'}</td></tr>`).join('')}
-  </tbody></table></div><p class="note">As voltas são os dias com tratamento até agosto. A chuva é de 1 de setembro do ano anterior a 31 de agosto. As horas de frio contam-se da data de início do frio (Definições) a 28 de fevereiro, e só aparecem nos anos com estação a funcionar. Isto não explica a colheita sozinho — põe lado a lado o que havia à volta.</p>`;
- return `<div class="card sec"><h2 style="margin-bottom:4px">Produção por ano</h2>
-  <p class="note" style="margin:0 0 10px">${A.length} anos de colheita, de ${A[0].ano} a ${ult.ano}. ${ult.tha!=null?'Em '+ult.ano+' foram <b>'+fn(ult.kg/1000,1)+' t</b> ('+fn(ult.tha,1)+' t/ha)'+(ult.var==null?'':Math.abs(ult.var)<0.005?', praticamente o mesmo que em '+A[A.length-2].ano:', '+(ult.var>=0?'mais':'menos')+' '+fn(Math.abs(ult.var)*100,Math.abs(ult.var)<0.1?1:0)+' % do que em '+A[A.length-2].ano)+'.':''}</p>
+   <td class="n" data-l="Voltas">${o.volt||'–'}</td><td class="n" data-l="Chuva">${o.chuva!=null?fn(o.chuva,0)+' mm · '+o.origemChuva:'<span class="note">sem dados</span>'}</td>
+   <td class="n" data-l="Frio">${o.frio!=null?fn(o.frio,0)+' h · '+o.origemFrio:'<span class="note">'+(o.cobertura?'Cobertura insuficiente':'Sem dados')+'</span>'}</td></tr>`).join('')}
+  </tbody></table></div><p class="note">As voltas são os dias com tratamento até agosto. A chuva é de 1 de setembro do ano anterior a 31 de agosto. As horas de frio contam-se da data de início do frio (Definições) a 28 de fevereiro, com mais de 100 dias e 1500 horas válidas. A indicação ERA5 identifica valores reconstruídos ou complementados por estimativas.</p>`;
+ return `<div class="card sec"><h2 style="margin-bottom:4px">Produção por ano · ${flt.parcela?esc(pname(flt.parcela)):"Toda a exploração"}</h2>
+  <p class="note" style="margin:0 0 10px">${A.length>1?A.length+' campanhas de '+A[0].ano+' a '+ult.ano+'. ':''}${ult.tha!=null?'Em '+ult.ano+' foram <b>'+toneladas(ult.kg)+'</b> ('+fn(ult.tha,1)+' t/ha)'+(ult.var==null?'':Math.abs(ult.var)<0.005?', praticamente o mesmo que em '+A[A.length-2].ano:', '+(ult.var>=0?'mais':'menos')+' '+fn(Math.abs(ult.var)*100,Math.abs(ult.var)<0.1?1:0)+' % do que em '+A[A.length-2].ano)+'.':''}</p>
   <div class="chart"><canvas id="chAno"></canvas></div>
   ${det('prodAno','Os números por ano',tab)}
   ${det('prodPar','Produção de cada parcela, ano a ano',mat)}
   ${temCtx?det('prodCtx','O que havia à volta de cada ano',ctx):''}
+  <p class="note">A comparação abrange todos os anos da seleção de parcelas. O filtro de ano e a pesquisa aplicam-se aos indicadores de topo e à lista.</p>
  </div>`;
 }
 
@@ -230,7 +246,7 @@ function calibreCard(){const y=String(new Date().getFullYear()),col=fen('col',y)
 // sugestões dos equipamentos registados (texto livre continua a ser aceite)
 const eqList=()=>`<datalist id="eqlist">${all('equipamentos').sort((a,b)=>String(a.nome).localeCompare(String(b.nome),'pt')).map(x=>`<option value="${esc(x.nome)}">${esc(x.tipo||'')}</option>`).join('')}</datalist>`;
 function field(f,rec){
- const[k,l,ty,req,opt]=f;const v=rec[k]??(ty==='date'&&req?today():typeof opt==='string'||typeof opt==='number'?opt:'');
+ const[k,l,ty,req,opt]=f;let v=rec[k]??(ty==='date'&&req?today():typeof opt==='string'||typeof opt==='number'?opt:'');
  const id='f_'+k,rq=req?'required':'';
  if(ty==='textarea')return `<label class="w" for="${id}">${l}<textarea id="${id}" name="${k}">${esc(v)}</textarea></label>`;
  if(ty==='select'){const o=Array.isArray(opt)?opt:[];if(o===BBCH)v=fenNorm(v);return `<label for="${id}">${l}<select id="${id}" name="${k}" ${rq}>${req?'':'<option value=""></option>'}${o.map(x=>`<option ${x===v?'selected':''}>${esc(x)}</option>`).join('')}</select></label>`}
@@ -241,9 +257,9 @@ function field(f,rec){
 // tamanho das amostras para estimar o risco (Clemente, 2001, proteção integrada da pereira Rocha no Oeste)
 const AMOST=[[/psila/i,'Psila: observar 100 lançamentos e fazer a técnica das pancadas em 50 ramos.'],[/bichado/i,'Bichado: armadilha sexual (contar pelo menos 1 vez por semana) e observar 1000 frutos.'],[/afíd/i,'Afídeos: observar 100 lançamentos.'],[/aranhiço/i,'Aranhiço vermelho: observar 100 folhas.'],[/cochonilha/i,'Cochonilha de S. José: observação dirigida.'],[/hoplocampa/i,'Hoplocampa: observar 100 corimbos e usar armadilha cromotrópica.'],[/mosca/i,'Mosca do Mediterrâneo: armadilha sexual.'],[/zeuzera/i,'Zeuzera (broca): observar 100 árvores.']];
 // registo rápido: campos essenciais à vista, o resto em "Mais detalhes"; lembra os últimos valores
-const QUICK={regas:['horas','mm'],adubacoes:['adubo','tipo','qtd'],trabalhos:['tipo','estado','pessoas','horas'],registos:['estado','alvo','nivel'],calibres:['diam'],producoes:['kg','calibre','categoria']};
+const QUICK={regas:['horas','mm'],adubacoes:['adubo','tipo','qtd'],trabalhos:['tipo','estado','pessoas','horas'],registos:['estado','alvo','sintomas','nivel'],calibres:['diam'],producoes:['kg','calibre','categoria']};
 const MULTI=new Set(['regas','adubacoes','trabalhos','registos']); // um registo por parcela escolhida
-const NOMEM=new Set(['data','notas','diam','kg','nivel','armadilha','mm','m3','qtd']);
+const NOMEM=new Set(['data','notas','diam','kg','nivel','sintomas','limiar','armadilha','mm','m3','qtd']);
 const ultGet=mid=>{try{return JSON.parse(localStorage.getItem('ar_ult')||'{}')[mid]||{}}catch(e){return {}}};
 const ultSet=(mid,o)=>{try{const a=JSON.parse(localStorage.getItem('ar_ult')||'{}');a[mid]=o;localStorage.setItem('ar_ult',JSON.stringify(a))}catch(e){}};
 function qField(f,rec,multi){
@@ -264,6 +280,12 @@ function openForm(mid,rec={},copy=false){
  const multi=novoR&&MULTI.has(mid)&&m.f.some(f=>f[2]==='parcela');
  if(!rec.id&&!copy&&!Object.keys(rec).length){const u=ultGet(mid);rec={...u};if(multi)rec._parcs=u._parcs||(u.parcela?[u.parcela]:[])}
  else if(multi)rec._parcs=rec.parcela?[rec.parcela]:[];
+ if(mid==='registos'){
+  rec={...rec};
+  if(novoR&&copy){delete rec.nivel;delete rec.limiar;delete rec.sintomas}
+  if(novoR&&!copy&&rec.nivel==null&&!rec.sintomas)delete rec.limiar;
+  if(!rec.sintomas&&resultadoObservado(rec)!=null)rec.sintomas=resultadoObservado(rec)?'Vi sintomas':'Não vi sintomas';
+ }
  const q=QUICK[mid],ess=f=>!q||f[3]||f[2]==='date'||f[2]==='parcela'||q.includes(f[0]);
  const A=m.f.filter(ess),B=m.f.filter(f=>!ess(f));
  $('#frm').innerHTML=`<div class="row" style="justify-content:space-between"><h2>${rec.id?'Editar '+m.sing:novo(m)}</h2><button type="button" class="btn sm" id="fx" aria-label="Fechar">Fechar</button></div>
@@ -281,6 +303,15 @@ function openForm(mid,rec={},copy=false){
   if(multi&&!parcs.length){toast('Escolha pelo menos uma parcela');return}
   const o={...(copy?{}:rec)};delete o._parcs;
   for(const f of m.f){if(f[2]==='parcela'&&multi)continue;const el=F.elements[f[0]];if(!el)continue;const v=el.value??'';o[f[0]]=f[2]==='number'?num(v):String(v).trim()}
+  if(mid==='registos'){
+   const reportado=o.sintomas==='Vi sintomas'||o.sintomas==='Não vi sintomas';
+   if(reportado&&(!o.alvo||o.alvo==='—')){toast('Indique o que observou.');return}
+   if((o.sintomas==='Não observado'&&(o.nivel!=null||o.limiar==='Sim'))||
+      (o.sintomas==='Não vi sintomas'&&(o.nivel>0||o.limiar==='Sim'))||
+      (o.sintomas==='Vi sintomas'&&o.nivel===0)){
+    toast('Confira a observação, o nível e o limiar antes de guardar.');return;
+   }
+  }
   const u={};for(const f of m.f)if(!NOMEM.has(f[0])&&f[2]!=='parcela'&&o[f[0]]!=null&&o[f[0]]!=='')u[f[0]]=o[f[0]];
   if(mid==='trabalhos')delete u.estado;if(multi)u._parcs=parcs;else if(o.parcela)u.parcela=o.parcela;ultSet(mid,u);
   $('#dlg').close();
@@ -313,4 +344,4 @@ function openQuick(NIC){
  $('#dlg').showModal();
 }
 const setCurMod=v=>(curMod=v);
-export {eqList,curMod,cellVal,uniAdu,cellHtml,rowsOf,summaryOf,vMod,prodAnos,prodParc,CAL,pesoD,diamP,calStats,calPrev,calibreCard,field,AMOST,openForm,openQuick,setCurMod};
+export {eqList,curMod,cellVal,uniAdu,cellHtml,rowsOf,summaryOf,vMod,prodAnos,serieProducoes,prodParc,CAL,pesoD,diamP,calStats,calPrev,calibreCard,field,AMOST,openForm,openQuick,setCurMod};

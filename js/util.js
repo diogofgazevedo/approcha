@@ -60,8 +60,8 @@ const MODS=[
  f:[['data','Data','date',1],['parcela','Parcela','parcela',1],['tipo','Trabalho','select',1,TRAB],['estado','Estado','select',0,['Feito','Planeado']],['pessoas','N.º de pessoas','number'],['horas','Horas (total)','number'],['maquina','Máquina / alfaia','equip'],['custo','Custo (€)','number'],['notas','Notas','textarea']],
  cols:['data','parcela','tipo','estado','pessoas','horas','custo']},
 {id:'registos',t:'Observações',sing:'observação',grp:'Caderno de campo',ic:'M4 4h16v16H4zM8 9h8M8 13h8M8 17h5',date:'data',
- f:[['data','Data','date',1],['parcela','Parcela','parcela',1],['estado','Estado fenológico','select',0,BBCH],['alvo','Praga / doença observada','select',0,['—',...ALVOS]],['nivel','Nível / % órgãos atacados','number'],['armadilha','Capturas na armadilha','number'],['limiar','Acima do nível económico?','select',0,['Não','Sim']],['notas','Notas','textarea']],
- cols:['data','parcela','estado','alvo','nivel','armadilha','limiar']},
+ f:[['data','Data','date',1],['parcela','Parcela','parcela',1],['estado','Estado fenológico','select',0,BBCH],['alvo','Praga / doença observada','select',0,['—',...ALVOS]],['sintomas','Observação no campo','select',0,['Vi sintomas','Não vi sintomas','Não observado']],['nivel','Nível / % órgãos atacados','number'],['armadilha','Capturas na armadilha','number'],['limiar','Acima do nível económico?','select',0,['Não','Sim']],['notas','Notas','textarea']],
+ cols:['data','parcela','estado','alvo','sintomas','nivel','armadilha','limiar']},
 {id:'calibres',t:'Calibre dos frutos',sing:'medição',grp:'Caderno de campo',ic:'M12 4a8 8 0 1 0 0 16a8 8 0 0 0 0-16zM4 12h16M8 7v10M16 7v10',date:'data',
  f:[['data','Data','date',1],['parcela','Parcela','parcela',1],['diam','Diâmetros dos frutos (mm), separados por espaços','textarea'],['notas','Notas','textarea']],
  cols:['data','parcela','_n','_dmed','_pmed']},
@@ -81,3 +81,12 @@ const det=(id,tit,html,sub)=>`<details class="vt" data-det="${esc(id)}"${ABERTO.
 const detSet=(id,ab)=>{ab?ABERTO.add(id):ABERTO.delete(id)};
 
 export {$,esc,pad,ds,today,pd,addD,fdate,num,fn,uid,sum,year,INS_CAT,insAdj,ADU_FIN,ADJ_FIN,ALVOS,BBCH,fenNorm,EQT,TRAB,MODS,MOD,novo,COLS,det,detSet};
+
+// Compatibilidade com registos anteriores. Só zero explícito indica ausência.
+export function resultadoObservado(r){
+ if(r.sintomas==='Não observado')return null;
+ const n=num(r.nivel);
+ if(r.sintomas==='Vi sintomas'||n>0||r.limiar==='Sim')return true;
+ if(r.sintomas==='Não vi sintomas'||n===0)return false;
+ return null;
+}

@@ -1,9 +1,9 @@
-import {$,addD,ds,pad,pd,sum,year} from './util.js';
+import {$,MOD,addD,ds,pad,pd,sum,year} from './util.js';
 import {S,all,days,flt,lastDay,stationOf} from './dados.js';
 import {P,F4C,interp,models} from './modelos.js';
 import {aReal} from './parcelas.js';
 import {CH,chuvaDados,chuvaAbrir,CHILL,CP,PV,chillSeason,compData,diaDados,frEst,frMod,frioData,metDays,metEst,necOf,seasonStart} from './meteo.js';
-import {prodAnos,uniAdu} from './registos.js';
+import {serieProducoes,uniAdu,rowsOf} from './registos.js';
 import {PN,last24,riscos} from './painel.js';
 import {charts,css} from './main.js';
 
@@ -188,7 +188,7 @@ function drawMod(m){tema();
  const o={responsive:true,maintainAspectRatio:false,plugins:{legend:{labels:{color:mu,boxWidth:12}}},scales:{x:{ticks:{color:mu},grid:{display:false}},y:{ticks:{color:mu},grid:{color:g},beginAtZero:true}}};
  const pal=[css('--leaf'),'#a8c824','#2b88b8','#e8642f','#8a6bbf','#f0b20a','#2fa39a'];
  if(m.id==='producoes'&&$('#chAno')){
-  const A=prodAnos();
+  const A=serieProducoes();
   charts.push(new Chart($('#chAno'),{data:{labels:A.map(o=>o.ano),datasets:[
    {type:'bar',label:'Produção (t)',data:A.map(o=>+(o.kg/1000).toFixed(1)),backgroundColor:pal[0],yAxisID:'y',order:2},
    {type:'line',label:'t/ha',data:A.map(o=>o.tha!=null?+o.tha.toFixed(1):null),borderColor:pal[3],borderWidth:2,pointRadius:3,tension:.25,yAxisID:'y1',order:1}]},
@@ -196,12 +196,12 @@ function drawMod(m){tema();
     y1:{position:'right',grid:{drawOnChartArea:false},title:{display:true,text:'t/ha'}}}}}));
  }
  if(m.id==='producoes'&&$('#chProd')){
-  const ps=all('parcelas'),anos=[...new Set(all('producoes').map(x=>year(x.data)))].sort();
-  charts.push(new Chart($('#chProd'),{type:'bar',data:{labels:anos,datasets:ps.map((p,i)=>({label:p.nome,backgroundColor:pal[i%7],data:anos.map(a=>aReal(p)?sum(all('producoes').filter(x=>x.parcela===p.id&&year(x.data)===a).map(x=>x.kg))/1000/aReal(p):0)}))},options:o}));
+  const ps=all('parcelas').filter(p=>!flt.parcela||p.id===flt.parcela),A=serieProducoes(),anos=A.map(o=>o.ano);
+  charts.push(new Chart($('#chProd'),{type:'bar',data:{labels:anos,datasets:ps.map((p,i)=>({label:p.nome,backgroundColor:pal[i%7],data:A.map(a=>aReal(p)&&a.parc.has(p.id)?a.parc.get(p.id)/1000/aReal(p):null)}))},options:o}));
  }
  if(m.id==='adubacoes'&&$('#chAdu')){
-  const ps=all('parcelas'),r=all('adubacoes').filter(x=>!flt.ano||year(x.data)===flt.ano);
-  charts.push(new Chart($('#chAdu'),{type:'bar',data:{labels:ps.map(p=>p.nome),datasets:[['n','N'],['p','P₂O₅'],['k','K₂O'],['ca','CaO']].map(([k,l],i)=>({label:l,backgroundColor:pal[i],data:ps.map(p=>sum(r.filter(x=>x.parcela===p.id).map(x=>uniAdu(x,k))))}))},options:o}));
+  const r=rowsOf(MOD.adubacoes),ps=all('parcelas').filter(p=>r.some(x=>x.parcela===p.id));
+  charts.push(new Chart($('#chAdu'),{type:'bar',data:{labels:ps.map(p=>p.nome),datasets:[['n','N'],['p','P₂O₅'],['k','K₂O'],['ca','CaO']].map(([k,l],i)=>({label:l,backgroundColor:pal[i],data:ps.map(p=>{const a=r.filter(x=>x.parcela===p.id).map(x=>uniAdu(x,k)).filter(x=>x!=null);return a.length?sum(a):null})}))},options:o}));
  }
 }
 export {drawPainel,drawMeteo,drawChuva,drawDia,drawModelos,drawHero,drawFrioAll,drawFrio,drawPrev,drawComp,drawMod};

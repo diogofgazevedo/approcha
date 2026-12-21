@@ -3,8 +3,8 @@
 // Saídas: calculadas dos tratamentos, fertirregas e adubações realizados, a partir da primeira entrada de cada produto.
 import {$,esc,fdate,fn,num,today} from './util.js';
 import {S,all,put,del} from './dados.js';
-import {TN,FN,libOf,insOf,qtyOf,fertTot,fold,campOf,campLbl,campNow,CAT,loadCat,libFromCat,prodLib,insLib} from './tratamentos.js';
-import {aOfT,aReal,pdfLines,loadJs,numPT} from './parcelas.js';
+import {areaProduto,TN,FN,libOf,insOf,qtyOf,fertTot,fold,campOf,campLbl,campNow,CAT,loadCat,libFromCat,prodLib,insLib} from './tratamentos.js';
+import {aReal,pdfLines,loadJs,numPT} from './parcelas.js';
 import {render,toast,emptyBox} from './main.js';
 import {setCurMod} from './registos.js';
 import {MOD} from './util.js';
@@ -21,8 +21,8 @@ function conv(v,de,para,k){if(de===para||!para)return v;const d=num(libDe(k)?.de
 function movimentos(){
  const M=[];
  for(const e of all('entradas'))for(const l of e.linhas||[])if(l.ref&&num(l.q)!=null)M.push({k:l.ref,d:e.data,q:num(l.q),u:l.u||'un',tipo:e.tipo==='acerto'?'acerto':'entrada',preco:num(l.preco),id:e.id});
- for(const x0 of all('tratamentos')){const x=TN(x0);if(x.estado!=='Realizado')continue;const area=aOfT(x)||0,calda=+x.calda||0;
-  for(const p of x.produtos){const l=libOf(p);if(!l)continue;const q=qtyOf(p,area,calda);if(q)M.push({k:(p.tp?'insumos:':'produtos:')+l.id,d:x.data,q:-q.v,u:q.u,tipo:'saida',src:'Tratamento'})}}
+ for(const x0 of all('tratamentos')){const x=TN(x0);if(x.estado!=='Realizado')continue;const calda=+x.calda||0;
+  for(const p of x.produtos){const l=libOf(p);if(!l)continue;const q=qtyOf(p,areaProduto(x,p),calda);if(q)M.push({k:(p.tp?'insumos:':'produtos:')+l.id,d:x.data,q:-q.v,u:q.u,tipo:'saida',src:'Tratamento'})}}
  for(const x0 of all('fertirrega')){const x=FN(x0);if(x.estado!=='Realizado')continue;
   for(const a of x.adubos){const l=insOf(a),t=fertTot(a,+x.area||0);if(l&&t)M.push({k:'insumos:'+l.id,d:x.data,q:-t.v,u:t.u,tipo:'saida',src:'Fertirrega'})}}
  for(const x of all('adubacoes')){const l=insLib().find(i=>fold(i.nome)===fold(x.adubo));const q=num(x.qtd),a=aReal(S.parcelas.get(x.parcela));
