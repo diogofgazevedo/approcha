@@ -5,6 +5,7 @@ import {$,MOD,esc,num,today} from './util.js';
 import {S,all,put} from './dados.js';
 import {ocrLibertar} from './stock.js';
 import {lerFoto} from './rotulo_ocr.js';
+import {iaAtiva,iaDisponivel,executar as iaExecutar} from './ia.js';
 import {render,toast} from './main.js';
 import {lerTexto,consolidar,montarFicha,decidir,fold,ROTULOS,FORMAS} from './rotulo_ler.js';
 import {fontesCatalogo,enriquecerCatalogo,catalogoImportado,gravarFonte} from './catfert.js';
@@ -27,6 +28,7 @@ const NUTK=Object.values(NUT_FICHA);
 const EST_CAT={igual:['rt-ok','igual'],igual_entre_varios:['rt-duv','igual a um de vários'],diferente:['rt-con','diferente'],so_rotulo:['rt-duv','só no rótulo'],so_catalogo:['rt-fal','só no catálogo']};
 const txt=v=>v==null||v===''?'':String(v).replace('.',',');
 
+const LAYOUT=()=>{try{return localStorage.getItem('rotulo_layout')==='1'}catch{return false}};   // experimental: sem ganho medido nas 19 fotografias
 export function openRotulo(){
  const fotos=[];let leit=[],cons=null,ficha=null,edit={},sel='',cat='Outro',atualEx=null,cands=[],catSel='';
  const urls=new Set(),frm=$('#frm'),dlg=$('#dlg');
@@ -40,9 +42,14 @@ export function openRotulo(){
   <p class="note">Tire uma ou mais fotografias do mesmo produto (frente, tabela de composição, instruções) ou escolha-as da galeria. A leitura faz-se neste aparelho: as fotografias não são guardadas nem enviadas.</p>
   <div class="row" style="gap:8px;flex-wrap:wrap;margin:10px 0">
    <label class="btn p"><input type="file" accept="image/*" capture="environment" id="rtCam" hidden>Tirar fotografia</label>
-   <label class="btn"><input type="file" accept="image/*" multiple id="rtGal" hidden>Escolher da galeria</label></div>
-  <div class="rt-fotos">${fotos.map((f,i)=>`<figure><img src="${f.url}" alt="Fotografia ${i+1}" style="transform:rotate(${f.rot??f.rotAuto??0}deg)"><button type="button" class="btn sm" data-rm="${i}" aria-label="Tirar a fotografia ${i+1}">✕</button>${f.texto!=null?'<span class="rt-b rt-ok">lida</span>':''}
-   <div class="rt-acoes"><button type="button" class="btn sm" data-rot="${i}" aria-label="Rodar a fotografia ${i+1} 90°">↻ 90°</button><button type="button" class="btn sm" data-crop="${i}">${f.crop?'Recorte ✓':'Recortar'}</button>${f.texto!=null?`<button type="button" class="btn sm" data-rel="${i}">Ler de novo</button>`:''}</div>
+   <label class="btn"><input type="file" accept="image/*" multiple id="rtGal" hidden>Escolher da galeria</label>
+   <button type="button" class="btn" id="rtColar">Colar texto (iPhone)</button></div>
+  <details class="note" ${iaAtiva()?"open":""}><summary>IA opcional (desligada por omissão)</summary><label><input type="checkbox" id="rtIAOn" ${iaAtiva()?'checked':''}> Permitir a leitura por IA: a fotografia reduzida é enviada ao serviço da AppRocha, sem ser guardada. O resultado é sempre «a confirmar».</label>
+   ${iaDisponivel('rotulo.ler')&&fotos.some(f=>f.file)?'<button type="button" class="btn sm" id="rtIA">Ler com IA</button>':''}</details>
+  <div id="rtColarBox" hidden><p class="note">No iPhone: abra a fotografia, toque no texto (Texto em direto), «Selecionar tudo», «Copiar» e cole aqui. Passa pelo mesmo leitor, sem imagem.</p>
+   <textarea id="rtTxtColado" rows="6" style="width:100%" placeholder="Cole aqui o texto do rótulo" aria-label="Texto do rótulo"></textarea><button type="button" class="btn sm" id="rtColarOk">Usar este texto</button></div>
+  <div class="rt-fotos">${fotos.map((f,i)=>`<figure>${f.colado?`<div class="note">${f.ia?'Texto lido por IA':'Texto colado'} (${f.texto.length} caracteres)</div>`:`<img src="${f.url}" alt="Fotografia ${i+1}" style="transform:rotate(${f.rot??f.rotAuto??0}deg)">`}<button type="button" class="btn sm" data-rm="${i}" aria-label="Tirar a fotografia ${i+1}">✕</button>${f.texto!=null?'<span class="rt-b rt-ok">lida</span>':''}
+   <div class="rt-acoes">${f.colado?'':`<button type="button" class="btn sm" data-rot="${i}" aria-label="Rodar a fotografia ${i+1} 90°">↻ 90°</button><button type="button" class="btn sm" data-crop="${i}">${f.crop?'Recorte ✓':'Recortar'}</button>${f.texto!=null?`<button type="button" class="btn sm" data-rel="${i}">Ler de novo</button>`:''}`}</div>
    ${f.info?`<span class="note rt-info">orientação ${f.rot!=null?f.rot+'° (manual)':(f.rotAuto||0)+'° (automática)'} · ${f.info.tentativas.length} leitura${f.info.tentativas.length>1?'s':''} · ${Math.round(f.info.ms/100)/10} s</span>`:''}
    ${f.cropAberto?`<div class="rt-crop">${[['x','Esquerda'],['y','Topo'],['w','Largura'],['h','Altura']].map(([k,r])=>`<label>${r}<input type="range" min="${k==='w'||k==='h'?10:0}" max="${k==='w'||k==='h'?100:90}" value="${Math.round((f.crop?.[k]??(k==='w'||k==='h'?1:0))*100)}" data-cr="${i}:${k}"></label>`).join('')}<button type="button" class="btn sm" data-cok="${i}">Aplicar</button><button type="button" class="btn sm" data-cx="${i}">Sem recorte</button></div>`:''}</figure>`).join('')}</div>
   <div id="rtProg" class="note" role="status" aria-live="polite"></div><progress id="rtBar" max="100" value="0" hidden></progress>
@@ -50,7 +57,16 @@ export function openRotulo(){
   $('#fx').onclick=$('#fc').onclick=()=>dlg.close();
   const junta=l=>{for(const file of l){const url=URL.createObjectURL(file);urls.add(url);fotos.push({file,url,texto:null})}vFotos()};
   $('#rtCam').onchange=e=>junta([...e.target.files]);$('#rtGal').onchange=e=>junta([...e.target.files]);
-  frm.querySelectorAll('[data-rm]').forEach(b=>b.onclick=()=>{const [f]=fotos.splice(+b.dataset.rm,1);URL.revokeObjectURL(f.url);urls.delete(f.url);cons=null;leit=[];vFotos()});
+  frm.querySelectorAll('[data-rm]').forEach(b=>b.onclick=()=>{const [f]=fotos.splice(+b.dataset.rm,1);if(f.url){URL.revokeObjectURL(f.url);urls.delete(f.url)}cons=null;leit=[];vFotos()});
+  $('#rtColar').onclick=()=>{$('#rtColarBox').hidden=false;$('#rtTxtColado').focus()};
+  $('#rtColarOk').onclick=()=>{const t=$('#rtTxtColado').value.trim();if(t.length<10){toast('Cole o texto do rótulo');return}fotos.push({file:null,url:null,texto:t,colado:true});cons=null;leit=[];vFotos()};
+  $('#rtIAOn').onchange=e=>{try{localStorage.setItem('ia_ativa',e.target.checked?'1':'0')}catch{}vFotos()};
+  $('#rtIA')&&($('#rtIA').onclick=async()=>{
+   if(!confirm('Enviar a(s) fotografia(s) reduzida(s) ao serviço de IA da AppRocha? Não são guardadas.'))return;
+   $('#rtProg').textContent='A ler com IA…';let n=0;
+   for(const f of fotos.filter(f=>f.file&&!f.iaFeita)){const r=await iaExecutar('rotulo.ler',{imagem:f.file});
+    if(r.ok&&r.texto){f.iaFeita=true;fotos.push({file:null,url:null,texto:r.texto,colado:true,ia:true});n++}else{toast((r.mensagem||'A IA não respondeu')+' — use a leitura local');break}}
+   cons=null;leit=[];if(n)toast('IA: '+n+' leitura(s) acrescentada(s), a confirmar');vFotos()});
   $('#rtVolta')&&($('#rtVolta').onclick=vFicha);
   const refaz=i=>{fotos[i].texto=null;fotos[i].info=null;cons=null;leit=[]};
   frm.querySelectorAll('[data-rot]').forEach(b=>b.onclick=()=>{const f=fotos[+b.dataset.rot];f.rot=(((f.rot??f.rotAuto??0)+90)%360);refaz(+b.dataset.rot);vFotos()});
@@ -68,13 +84,13 @@ export function openRotulo(){
    for(const [i,f] of fotos.entries()){
     if(f.texto!=null)continue;
     const r=await lerFoto(f.file,{rot:f.rot??undefined,crop:f.crop,etq:'o rótulo',pre:'Foto '+(i+1)+' de '+fotos.length+' · ',prog:(t,p)=>{prog.textContent=t;if(p!=null)bar.value=p}});
-    f.texto=r.texto;f.info=r;f.rotAuto=r.rot;
+    f.texto=r.texto;f.linhas=r.linhas;f.info=r;f.rotAuto=r.rot;
     await new Promise(r=>setTimeout(r,30));
    }
   }catch(e){toast('Não consegui ler a fotografia: '+(e?.message||'erro'));vFotos();return}
   await ocrLibertar();
   const ins=all('insumos');
-  leit=fotos.map((f,i)=>lerTexto(f.texto,{insumos:ins,foto:i}));
+  leit=fotos.map((f,i)=>lerTexto(f.texto,{insumos:ins,foto:i,extra:LAYOUT()?f.linhas:[],origem:f.ia?'ia':''}));
   cons=consolidar(leit);ficha=montarFicha(cons);edit={};
   sel=cons.candidatos[0]||'';atualEx=null;catSel='';
   try{

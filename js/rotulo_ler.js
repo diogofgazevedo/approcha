@@ -13,6 +13,25 @@ const num=s=>{const v=parseFloat(String(s).replace(',','.'));return Number.isFin
 const igual=(a,b)=>typeof a==='number'&&typeof b==='number'?Math.abs(a-b)<=1e-9*Math.max(1,Math.abs(a)):a===b;
 const arred=v=>Math.round(v*1e9)/1e9;
 
+
+// ---- coordenadas: linhas reconstruídas a partir das caixas das palavras ------------------------------------
+// O OCR separa por vezes a coluna dos nomes da dos valores. Agrupam-se as palavras pela posição vertical (mesma
+// linha de tabela) e juntam-se da esquerda para a direita. Palavras: {t,x0,y0,x1,y1,c}. Só devolve linhas que
+// juntam palavras de mais de um bloco do texto simples; a associação por posição fica sempre «a confirmar».
+export function reconstruirLinhas(palavras,{confMin=25}={}){
+ const P=(palavras||[]).filter(w=>w&&String(w.t||'').trim()&&(w.c==null||w.c>=confMin)&&w.x1>w.x0&&w.y1>w.y0);
+ if(P.length<4)return [];
+ const alt=P.map(w=>w.y1-w.y0).sort((a,b)=>a-b),h=alt[Math.floor(alt.length/2)]||10;
+ const cy=w=>(w.y0+w.y1)/2,linhas=[];
+ for(const w of [...P].sort((a,b)=>cy(a)-cy(b))){
+  const l=linhas.find(l=>Math.abs(l.cy-cy(w))<=.55*Math.max(h,w.y1-w.y0)*(w.y1-w.y0>2.2*h?2:1));
+  if(l){l.p.push(w);l.cy=l.p.reduce((t,x)=>t+cy(x),0)/l.p.length}else linhas.push({cy:cy(w),p:[w]});
+ }
+ return linhas.map(l=>{const p=l.p.sort((a,b)=>a.x0-b.x0);let t='';p.forEach((w,i)=>{t+=(i?(w.x0-p[i-1].x1>2.5*h?'   ':' '):'')+w.t});return t.trim()})
+  .filter(t=>(t.match(/\d+(?:[.,]\d+)?\s*%/g)||[]).length===1&&/[a-zà-ÿ]{3}/i.test(t));   // uma linha de tabela = um valor
+}
+const RXTESTE=/\d+(?:[.,]\d+)?\s*%/;
+
 // ---- nutrientes -------------------------------------------------------------
 const OXIDOS=[['p',/\bp\s*[2,]\s?(?:o|0)\s?[5,]|pentoxido de fosforo|anidrido fosforico/],['k',/\bk\s*[2,]\s?(?:o|0(?![\d.,]))|oxido de potassio/],
  ['ca',/\bca\s*(?:o|0(?![\d.,]))(?![a-z])|oxido de calcio/],['mg',/\bmg\s*(?:o|0(?![\d.,]))(?![a-z])|oxido de magnesio/],
@@ -64,7 +83,7 @@ function forma(k,janela){
 }
 
 // ---- um texto → achados -----------------------------------------------------
-export function lerTexto(texto,{insumos=[],foto=0}={}){
+export function lerTexto(texto,{insumos=[],foto=0,extra=[],origem=''}={}){
  const bruto=String(texto||'').split('\n'),L=bruto.map(prep),T=L.join('\n');
  const achados=[],add=a=>achados.push({foto,...a});
  const marcas=new Set([...T.matchAll(/(?:p|m|w)\s*\/\s*(p|m|v|w)\b/g)].map(m=>m[1]==='v'?'m/v':'m/m'));
@@ -112,6 +131,13 @@ export function lerTexto(texto,{insumos=[],foto=0}={}){
  else if(liq&&sol)add({k:'estado',valor:'',estado:'contraditorio',nota:'o texto fala em líquido e em sólido',orig:''});
  const e=T.match(/(?:conteudo|peso|volume|cont\.?|net|embalagem|capacidade|quantidade)\s*(?:liquido|liq\.?|net\w*|total)?\s*[:.]?\s*(\d+(?:[.,]\d+)?)\s*(kg|litros?|l|ml|g)\b|℮\s*(\d+(?:[.,]\d+)?)\s*(kg|litros?|l|ml|g)\b/);
  if(e){const v=e[1]||e[3],u=(e[2]||e[4]).toLowerCase();add({k:'emb',valor:v.replace('.',',')+' '+(u==='ml'?'mL':/^l/.test(u)?'L':u),estado:'ok',orig:e[0].trim()})}
+ // linhas reconstruídas por coordenadas: só entram valores novos ou iguais; vêm sempre a confirmar
+ if(extra?.length){const ja=new Set(achados.map(a=>a.k+'|'+(a.forma||'')+'|'+a.valor)),pk=new Set(achados.filter(a=>a.fonte==='tabela').map(a=>a.k));
+  const lx=lerTexto(extra.join('\n'),{foto}).achados.filter(a=>a.fonte==='tabela'&&!ja.has(a.k+'|'+(a.forma||'')+'|'+a.valor)&&!pk.has(a.k));
+  for(const a of lx)achados.push({...a,estado:a.estado==='contraditorio'?a.estado:'duvidoso',layout:true,nota:(a.nota?a.nota+' · ':'')+'associado pela posição na mesma linha da tabela'});
+ }
+ // texto vindo de IA: nunca «certo» por si só; só passa a ok se outra leitura (OCR) coincidir
+ if(origem==='ia')achados.forEach(a=>{if(a.estado==='ok')a.estado='duvidoso';a.nota=(a.nota?a.nota+' · ':'')+'lido por IA: confirme';a.ia=true});
  return {achados,nomes:nomeComercial(texto,{insumos}),...encontrar(texto,insumos)};
 }
 
@@ -226,9 +252,13 @@ export function montarFicha(cons){
  for(const k of CAMPOS_NUT){const c=campos[k];if(!c||typeof c.valor!=='number')continue;
   if(HAB[k]&&c.valor>HAB[k])duv(c,'acima do habitual para '+SIMB[k]+' ('+HAB[k]+' %): confirme a leitura, a vírgula pode ter-se perdido (não corrigido)');
  }
- const dec=['n','p','k','ca','mg','so3','b','cu','fe','mn','mo','zn'].map(k=>campos[k]).filter(c=>c&&typeof c.valor==='number'&&!c.deduzido&&c.base!=='m/v');
- const somaDec=dec.reduce((t,c)=>t+c.valor,0);
- if(dec.length>1&&somaDec>100)dec.forEach(c=>duv(c,'os teores lidos somam '+arred(somaDec)+' % (>100 %): alguma leitura está errada'));
+ // soma entre nutrientes distintos: só limite de plausibilidade, e só entre componentes comparáveis (mesma base,
+ // declarados como total, sem frações, matéria orgânica, equivalentes nem valores deduzidos da fórmula). Um N total
+ // sozinho é válido. O aviso recai no maior valor, não em todos.
+ const comp=['n','p','k','ca','mg','so3','b','cu','fe','mn','mo','zn'].map(k=>[k,campos[k]]).filter(([,c])=>c&&typeof c.valor==='number'&&!c.deduzido&&c.estado!=='contraditorio'&&!(c.forma&&c.forma!=='total'));
+ const bs=new Set(comp.map(([,c])=>c.base||'m/m'));
+ if(comp.length>1&&bs.size===1&&!bs.has('m/v')){const soma=comp.reduce((t,[,c])=>t+c.valor,0);
+  if(soma>100){const [,mx]=comp.reduce((m,x)=>x[1].valor>m[1].valor?x:m);duv(mx,'os teores totais lidos somam '+arred(soma)+' % (>100 %): este é o maior; confirme a leitura')}}
  if(campos.n&&typeof campos.n.valor==='number'&&!campos.n.deduzido){const fr=Object.values(FRAC_N).map(k=>campos[k]).filter(c=>c&&typeof c.valor==='number');
   if(fr.length&&fr.some(c=>c.valor>campos.n.valor*1.02+.05))campos.n.estado='contraditorio'}
  // base do teor: só se estiver escrita (ou herdada de um cabeçalho do próprio rótulo) e for a mesma em todos os campos

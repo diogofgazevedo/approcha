@@ -107,4 +107,17 @@ const db={parcelas:[{id:'a',nome:'N',area:1}],config:[{id:'geral',estacao:'e'}],
  const rt=await p.evaluate(async()=>{const m=await import('./js/catfert.js');const f=(await m.fontesCatalogo()).find(x=>x.origem==='rotulo');const {S}=await import('./js/dados.js');return {f,n:[...S.insumos.values()].filter(i=>i.nome==='Agromix Novo').length,l:[...S.insumos.values()].find(i=>i.nome==='Agromix Novo')?.catalogo}});
  assert.equal(rt.f.revisao,'validada');assert.equal(rt.f.mercado,'PT');assert.equal(rt.f.url,null);assert.deepEqual(rt.f.teores.map(t=>[t.nutriente,t.percentagem,t.estado]).sort(),[['K2O',18,'validado'],['N',9,'validado']]);
  assert.ok(!JSON.stringify(rt.f).match(/blob:|data:image/));assert.equal(rt.l[0].id,rt.f.id);assert.ok(rt.n>=1);
+ // texto colado (Texto em direto do iPhone): mesmo leitor, sem imagem nem motor de OCR
+ await p.evaluate(()=>{window.__term=0});await p.evaluate(()=>{document.querySelectorAll('dialog[open]').forEach(d=>d.close())});await p.click('#bRot');await p.click('#rtColar');
+ await p.fill('#rtTxtColado','PASTAMAX VERDE\nFertilizante líquido\nComposição (% m/v)\nAzoto (N) total 7,5 %\nÓxido de potássio (K2O) 3 %');await p.click('#rtColarOk');
+ assert.equal(await p.locator('.rt-fotos img').count(),0);await p.click('#rtLer');await p.waitForSelector('#rtProd',{timeout:15000});
+ assert.equal(await p.inputValue('[data-c=n]'),'7,5');assert.equal(await p.inputValue('[data-c=k]'),'3');assert.equal(await p.evaluate(()=>window.__term||0),0);
+ // IA opcional (serviço simulado): desligada por omissão; ligada, o texto vem «a confirmar»
+ await p.evaluate(()=>{document.querySelectorAll('dialog[open]').forEach(d=>d.close())});await p.click('#bRot');
+ assert.equal(await p.locator('#rtIA').count(),0);await p.click('summary:has-text("IA opcional")');await p.check('#rtIAOn');
+ await p.route('**/api/ia/rotulo.ler',r=>r.fulfill({contentType:'application/json',body:JSON.stringify({ok:true,texto:'IAMAX 5\nAzoto (N) total 5,5 %\nÓxido de potássio (K2O) 2 %',modelo:'m',uso:{}})}));
+ await p.setInputFiles('#rtGal',[{name:'ia.png',mimeType:'image/png',buffer:png}]);
+ p.once('dialog',d=>d.accept());await p.click('#rtIA');await p.waitForSelector('text=Texto lido por IA');
+ await p.click('#rtLer');await p.waitForSelector('#rtProd',{timeout:15000});
+ assert.equal(await p.inputValue('[data-c=n]'),'5,5');assert.match(await p.locator('.rt-row:has([data-c=n])').innerText(),/confirmar/);
  assert.deepEqual(erros,[]);console.log('OK · Leitor de rótulos na app');await b.close()})().catch(e=>{console.error(e);process.exit(1)});

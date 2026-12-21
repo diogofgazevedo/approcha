@@ -2,7 +2,7 @@
 // Os rótulos são sintéticos (não são de produtos reais); incluem os erros típicos do OCR (P205, K20, vírgulas).
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {lerTexto,consolidar,montarFicha,decidir} from '../js/rotulo_ler.js';
+import {lerTexto,consolidar,montarFicha,decidir,reconstruirLinhas} from '../js/rotulo_ler.js';
 import {calcular} from '../js/unidades.js';
 
 const ficha=(...textos)=>{const c=consolidar(textos.map((t,i)=>lerTexto(t,{foto:i})));return {c,...montarFicha(c)}};
@@ -105,7 +105,10 @@ test('Frações coerentes com o total; fórmula comercial nunca é aceite sozinh
 test('Plausibilidade por nutriente e soma; vírgulas ambíguas não se corrigem',()=>{
  const f=ficha('Azoto total (N) 20,5 %\nÓxido de magnésio (MgO) 98 %\nTrióxido de enxofre (SO3) 28 %');
  assert.equal(f.campos.mg.valor,98);assert.notEqual(f.campos.mg.estado,'ok');assert.match(f.campos.mg.nota,/não corrigido|somam/);
- assert.notEqual(f.campos.n.estado,'ok');                                                       // soma > 100 %: nenhum teor fica «certo»
+ assert.equal(f.campos.n.estado,'ok');                                                          // o aviso fica só no maior valor
+ assert.equal(ficha('Azoto total (N) 20,5 %').campos.n.estado,'ok');                              // N total sem frações é válido
+ assert.equal(ficha('Azoto total (N) 20 %\nAzoto nítrico 5 %\nAzoto amoniacal 7 %').campos.n.estado,'ok');   // frações parciais: soma ≤ total
+ assert.equal(ficha('Azoto total (N) 20 %\nÓxido de potássio (K2O) 60 %\nÓxido de fósforo (P2O5) 30 %').campos.k.estado,'duvidoso');
  assert.equal(ficha('Boro (B) 8 %\nMolibdénio (Mo) 2 %').campos.b.estado,'ok');                  // 8 % B não é «invulgar»
 });
 test('Elemento ≠ óxido, equivalente fora dos campos, OCR sem subscritos',()=>{
@@ -123,4 +126,26 @@ test('Nome comercial sem catálogo: título, «é um produto», repetição; nad
  const n=lerTexto(t).nomes;assert.equal(n[0].nome.toLowerCase().startsWith('foliamax'),true);assert.ok(n[0].pontos>=3);
  assert.equal(ficha(t).campos.nome.estado,'duvidoso');
  assert.equal(ficha('Composição\nAzoto (N) 10 %\nFertilizante CE').campos.nome,undefined);       // sem título nem nome: não se inventa
+});
+
+test('Coordenadas: nomes e valores em blocos separados voltam a juntar-se na mesma linha, sempre a confirmar',()=>{
+ const w=(t,x0,y0)=>({t,x0,x1:x0+t.length*10,y0,y1:y0+14,c:90});
+ const P=[w('Azoto',10,10),w('(N)',70,10),w('total',110,10),w('4,2',400,11),w('%',440,11),
+  w('Óxido',10,40),w('de',70,40),w('potássio',100,40),w('(K2O)',190,40),w('2,8',400,41),w('%',440,41),w('Humidade',10,70)];
+ const L=reconstruirLinhas(P);assert.equal(L.length,2);assert.match(L[0],/Azoto \(N\) total\s+4,2 %/);
+ const texto='Azoto (N) total\nÓxido de potássio (K2O)\n\n4,2 %\n2,8 %';                  // texto simples: nomes e números separados
+ assert.equal(lerTexto(texto).achados.filter(a=>a.fonte==='tabela').length,0);
+ const f=montarFicha(consolidar([lerTexto(texto,{extra:L})]));
+ assert.equal(f.campos.n.valor,4.2);assert.equal(f.campos.n.estado,'duvidoso');assert.match(f.campos.n.nota,/posição/);
+ assert.equal(f.campos.k.valor,2.8);
+ const g=montarFicha(consolidar([lerTexto('Azoto (N) total 5 %',{extra:['Azoto (N) total   9 %']})]));
+ assert.equal(g.campos.n.valor,5);assert.equal(g.campos.n.estado,'ok');             // a linha simples nunca é contrariada pela reconstruída
+});
+
+test('Texto de IA nunca é «certo» sozinho; coincidência com o OCR confirma',()=>{
+ const t='Azoto (N) total 6 %\nFósforo (P2O5) 12 %';
+ const ia=montarFicha(consolidar([lerTexto(t,{origem:'ia'})])).campos;
+ assert.equal(ia.n.estado,'duvidoso');assert.match(ia.n.nota,/IA/);
+ const ambos=montarFicha(consolidar([lerTexto(t),lerTexto(t,{origem:'ia',foto:1})])).campos;assert.equal(ambos.n.estado,'ok');
+ const dif=montarFicha(consolidar([lerTexto(t),lerTexto('Azoto (N) total 9 %',{origem:'ia',foto:1})])).campos;assert.equal(dif.n.estado,'contraditorio');
 });

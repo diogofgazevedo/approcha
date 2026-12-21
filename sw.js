@@ -3,7 +3,7 @@
 // Bibliotecas do jsdelivr e letras do Google: primeiro a cópia (os endereços têm versão fixa).
 const V='approcha-v1';
 const APP=['./','index.html','css/estilo.css','manifest.webmanifest','img/icon.png','img/icon512.png','img/logo.png','img/apple.png',
- ...['main','util','aplicacoes','balancos','unidades','rotulo','rotulo_ler','rotulo_ocr','catalogo','catfert','dados','bd','config','modelos','alertas','epocas','painel','meteo','registos','tratamentos','parcelas','concelho','graficos','stock','frase','orcamentos'].map(f=>'js/'+f+'.js')];
+ ...['main','util','aplicacoes','balancos','unidades','rotulo','rotulo_ler','rotulo_ocr','ia','catalogo','catfert','dados','bd','config','modelos','alertas','epocas','painel','meteo','registos','tratamentos','parcelas','concelho','graficos','stock','frase','orcamentos'].map(f=>'js/'+f+'.js')];
 const CDN=['https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.js','https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/+esm'];
 // o supabase-js do jsdelivr importa outros módulos (/npm/...): guardar também esses
 async function guardarCDN(c,url,vistos){
@@ -19,6 +19,7 @@ self.addEventListener('install',e=>{self.skipWaiting();e.waitUntil((async()=>{co
 self.addEventListener('activate',e=>e.waitUntil((async()=>{for(const k of await caches.keys())if(k!==V)await caches.delete(k);await self.clients.claim()})()));
 self.addEventListener('fetch',e=>{
  const r=e.request;if(r.method!=='GET')return;const u=new URL(r.url);
+ if(u.origin===location.origin&&u.pathname.startsWith('/api/'))return;   // serviço de IA: nunca em cache
  if(u.origin===location.origin){
   e.respondWith((async()=>{const c=await caches.open(V);
    try{const n=await fetch(r);if(n.ok&&!u.pathname.startsWith('/orto/'))c.put(r.mode==='navigate'?'index.html':r,n.clone());return n}

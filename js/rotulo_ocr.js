@@ -1,7 +1,7 @@
 // Leitura de uma fotografia de rótulo: orientação por análise preliminar reduzida, recorte e rotação manuais e,
 // se a leitura falhar, outro contraste/segmentação. Só devolve texto; a imagem fica na memória e é descartada.
 import {ocrMotor,ocrEtiqueta} from './stock.js';
-import {pontuar} from './rotulo_ler.js';
+import {pontuar,reconstruirLinhas} from './rotulo_ler.js';
 
 const BOM=40;      // pontos a partir dos quais a leitura se dá por boa (palavras plausíveis + 6 por teor)
 // imagem → canvas: rodada (graus, sentido horário), recortada (frações do enquadramento já rodado) e escalada
@@ -24,7 +24,8 @@ async function passo(w,img,o,psm){
  await w.setParameters({tessedit_pageseg_mode:String(psm||3)});
  const {data}=await w.recognize(c);libertar(c);
  const texto=data.text||'',pt=pontuar(texto);
- return {texto,...pt,rot:o.rot||0,psm:psm||3,contraste:o.limiar?'binário':o.contraste??1.15,ms:Math.round(performance.now()-t0),lado:o.lado};
+ const palavras=(data.words||[]).map(w=>({t:w.text,x0:w.bbox.x0,y0:w.bbox.y0,x1:w.bbox.x1,y1:w.bbox.y1,c:w.confidence}));
+ return {texto,palavras:pt.palavras,pal:palavras,...pt,rot:o.rot||0,psm:psm||3,contraste:o.limiar?'binário':o.contraste??1.15,ms:Math.round(performance.now()-t0),lado:o.lado};
 }
 // opcoes: rot (número = manual; indefinido = automático), crop, pre, prog, etq
 // devolve {texto,rot,auto,tentativas[],ms}
@@ -45,5 +46,5 @@ export async function lerFoto(img,{rot,crop=null,pre='',prog=null,etq='o rótulo
   const alt=[[{contraste:1.5},11],[{limiar:true},6]];
   for(const [o,psm] of alt){ocrEtiqueta(pre+'Leitura difícil: outro modo…');const q=reg(await passo(w,img,{rot,crop,...o},psm));if(q.pontos>melhor.pontos)melhor=q;if(melhor.pontos>=BOM)break}
  }
- return {texto:melhor.texto,rot,auto,pontos:melhor.pontos,tentativas:tent,ms:Math.round(performance.now()-t0)};
+ return {texto:melhor.texto,linhas:reconstruirLinhas(melhor.pal),rot,auto,pontos:melhor.pontos,tentativas:tent,ms:Math.round(performance.now()-t0)};
 }

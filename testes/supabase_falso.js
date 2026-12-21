@@ -2,7 +2,7 @@
 // Lê os dados de window.__FALSO.db e aceita a palavra-passe "certa".
 export function createClient(){const F=window.__FALSO;return{
  auth:{
-  getSession:async()=>F.offline?{data:{session:null},error:{message:'Failed to fetch'}}:({data:{session:F.sessao?{user:{id:'teste'}}:null}}),
+  getSession:async()=>F.offline?{data:{session:null},error:{message:'Failed to fetch'}}:({data:{session:F.sessao?{access_token:'tok',user:{id:'teste'}}:null}}),
   signInWithPassword:async({password})=>password==='certa'?(F.sessao=true,{error:null}):{error:{message:'Invalid login credentials'}},
   signOut:async()=>{F.sessao=false}},
  from:()=>{const q={c:null,r:[0,1e9],

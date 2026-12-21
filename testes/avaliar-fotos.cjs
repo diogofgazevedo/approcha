@@ -15,6 +15,7 @@ const ROTULOS={
  const imgs=[];
  const c=await b.newContext({viewport:{width:390,height:844},serviceWorkers:'block'});const p=await c.newPage();const erros=[];
  p.on('pageerror',e=>erros.push(e.message));
+ if(process.env.LAYOUT==='1')await p.addInitScript(()=>localStorage.setItem('rotulo_layout','1'));
  await p.addInitScript(()=>{window.__FALSO={db:{parcelas:[{id:'a',nome:'N',area:1}],config:[{id:'geral',estacao:'e'}],estacoes:[{id:'e',nome:'S',lat:39,lon:-9}],meteo:[],insumos:[]},sessao:true}});
  const local={'tesseract.min.js':'tesseract.js/dist/tesseract.min.js','worker.min.js':'tesseract.js/dist/worker.min.js'};
  await p.route(/^https?:/,r=>{const u=new URL(r.request().url()),base=path.basename(u.pathname),js='text/javascript';
