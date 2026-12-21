@@ -59,7 +59,18 @@ for st in ests:
 
 # Se as coleções estiverem descarregadas (sync/supabase.py baixar meteo), diz também se o que o
 # sensor mede já está a chegar à app — é a pergunta a seguir a "a estação tem o sensor?".
-cam = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'db', 'meteo.jsonl')
+D = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'db')
+cfg = os.path.join(D, 'config.jsonl')
+if os.path.exists(cfg):
+    # A pergunta a seguir a "qual é a estação que tem o sensor?" é "é dessa que a app está a ler?":
+    # os modelos de doença correm todos sobre a estação escolhida nas Definições.
+    for linha in open(cfg, encoding='utf-8'):
+        o = json.loads(linha) if linha.strip() else {}
+        if o.get('id') == 'config':
+            e = (o.get('data') or {}).get('estacao')
+            print(f"== estação escolhida na app: {e or 'a primeira da lista (nenhuma escolhida)'}\n")
+
+cam = os.path.join(D, 'meteo.jsonl')
 if os.path.exists(cam):
     import datetime as dt
     hoje = dt.date.today()

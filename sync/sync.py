@@ -122,7 +122,7 @@ def num(v):
 
 def ec_day(st, d):
     q = dict(application_key=EC_APP, api_key=EC_KEY, mac=EC_MAC[st], start_date=f'{d} 00:00:00', end_date=f'{d} 23:59:59',
-             cycle_type='auto', call_back='outdoor,rainfall,wind,solar_and_uvi', temp_unitid=1, pressure_unitid=3,
+             cycle_type='auto', call_back='outdoor,rainfall,wind,solar_and_uvi,leaf_ch1', temp_unitid=1, pressure_unitid=3,
              wind_speed_unitid=7, rainfall_unitid=12, solar_irradiance_unitid=16)
     for i in range(3):
         try:
@@ -137,6 +137,7 @@ def ec_day(st, d):
     L = lambda g, k: {int(t): num(v) for t, v in (((D.get(g) or {}).get(k) or {}).get('list') or {}).items()}
     T, HR, R, V, SR = L('outdoor', 'temperature'), L('outdoor', 'humidity'), L('rainfall', 'daily'), L('wind', 'wind_speed'), L('solar_and_uvi', 'solar')
     G = L('wind', 'wind_gust')
+    WF = L('leaf_ch1', 'leaf_wetness')   # sensor WN35, quando a estação o tiver (vem no mesmo pedido)
     hrs = {}
     for t, v in T.items():
         lt = dt.datetime.fromtimestamp(t, LX)
@@ -156,11 +157,21 @@ def ec_day(st, d):
         if gst: x['g'] = max(gst)
         rad = [SR[t] for t in ts if SR.get(t) is not None]
         if rad: x['rad'] = max(rad)
+        wf = [WF[t] for t in ts if WF.get(t) is not None]
+        if wf: x['w'] = round(max(wf), 1)   # a mais alta da hora, como no folha_fill
         h[hh] = x
     return resume(h, 'Ecowitt')
 
 FOLHA_DIAS = 12   # dias recentes em que se procura a molhagem foliar na Ecowitt
-FOLHA_MIN = 15    # % a partir da qual o sensor WN35 conta a folha como molhada
+FOLHA_MIN = 15    # % a partir da qual o sensor WN35 conta a folha como molhada (o WMIN do js/dados.js)
+
+def molhada(x):
+    """Hora com a folha molhada: a mesma regra do `wet` em js/dados.js, para a app e a sincronização
+    contarem o mesmo. Havendo sensor (w, %), manda o sensor; sem ele, a humidade alta faz de substituto."""
+    if not x: return False
+    if x.get('w') is not None: return x['w'] >= FOLHA_MIN or (x.get('p') or 0) >= 0.2
+    return (x.get('p') or 0) >= 0.2 or (x.get('hr') or 0) >= 90
+
 
 def ec_leaf(st, d):
     """Molhagem foliar (sensor Ecowitt WN35/WH35, canal 1) de um dia: {hora: % mais alta}.
@@ -203,8 +214,7 @@ def folha_fill(st):
         r = dict(rec)
         r['h'] = [dict(x, w=W[x['h']]) if x and W.get(x['h']) is not None else x for x in r['h']]
         hs = [x for x in r['h'] if x]
-        r['molh'] = sum(1 for x in hs if (x['w'] >= FOLHA_MIN if x.get('w') is not None
-                                          else (x['p'] >= 0.2 or (x.get('hr') or 0) >= 90)))
+        r['molh'] = sum(1 for x in hs if molhada(x))
         r['folha'] = 1
         put(st, d, r); n += 1
         time.sleep(1.0)
@@ -217,7 +227,7 @@ def resume(h, fonte):
     return {'h': h, 'tmin': min(ts), 'tmax': max(ts), 'tmed': round(sum(ts) / len(ts), 2),
             'hr': round(sum(hrs) / len(hrs), 1) if hrs else None,
             'chuva': round(sum(x['p'] for x in hs), 2),
-            'molh': sum(1 for x in hs if x['p'] >= 0.2 or (x.get('hr') or 0) >= 90), 'fonte': fonte}
+            'molh': sum(1 for x in hs if molhada(x)), 'fonte': fonte}
 
 def retificar(velho, novo):
     """A WU chegou a um dia que estava com dados da Ecowitt. Fica a série da WU, que é a de referência
@@ -233,8 +243,7 @@ def retificar(velho, novo):
     r = resume(h, 'Weather Underground' + (' + Ecowitt' if add else ''))
     if W:
         hs = [x for x in r['h'] if x]
-        r['molh'] = sum(1 for x in hs if (x['w'] >= FOLHA_MIN if x.get('w') is not None
-                                          else (x['p'] >= 0.2 or (x.get('hr') or 0) >= 90)))
+        r['molh'] = sum(1 for x in hs if molhada(x))
         r['folha'] = 1
     # o que não bate certo entre as duas fontes fica apontado: por norma os valores têm de ser iguais
     if velho.get('tmed') is not None and r.get('tmed') is not None:
