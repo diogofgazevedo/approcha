@@ -26,4 +26,4 @@ fertilização, produção, finanças e registo de operações depois). Hoje só
 alternativa local com `registarLocal`, e teste em `testes/ia.mjs`.
 
 **Por decidir antes de publicar** (escrita em produção, é do dono): ligar o Worker ao site ou publicá-lo à parte; criar a KV `USO`; preencher `IA_UTILIZADORES`;
-confirmar o esquema de entrada/saída do modelo (a documentação da Cloudflare não foi acessível a partir da sessão).
+esquema do modelo já confirmado (confirmado pelo dono: task query, image Data URI base64, question, reasoning false, max_tokens 1024; resposta em result.answer).

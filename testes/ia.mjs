@@ -9,7 +9,7 @@ const SB='https://x.supabase.co';
 async function jwt(cl={},cab={}){const h=b({alg:'ES256',kid:'k1',typ:'JWT',...cab}),p=b({sub:'dono',aud:'authenticated',iss:SB+'/auth/v1',exp:Math.floor(Date.now()/1000)+600,...cl});
  const s=await crypto.subtle.sign({name:'ECDSA',hash:'SHA-256'},par.privateKey,new TextEncoder().encode(h+'.'+p));return h+'.'+p+'.'+Buffer.from(s).toString('base64url')}
 const kv=()=>{const m=new Map();return {get:async k=>m.get(k)??null,put:async(k,v)=>{m.set(k,v)},m}};
-const amb=(x={})=>{const chamadas=[];return {chamadas,env:{SUPABASE_URL:SB,IA_UTILIZADORES:'dono, outro',IA_NEURONS_DIA:'400',USO:kv(),AI:{run:async(m,i)=>{chamadas.push({m,i});return {response:'Azoto (N) total 6 %',usage:{prompt_tokens:1500,completion_tokens:60}}}},...x}}};
+const amb=(x={})=>{const chamadas=[];return {chamadas,env:{SUPABASE_URL:SB,IA_UTILIZADORES:'dono, outro',IA_NEURONS_DIA:'400',USO:kv(),AI:{run:async(m,i)=>{chamadas.push({m,i});return {answer:'Azoto (N) total 6 %',usage:{prompt_tokens:1500,completion_tokens:60}}}},...x}}};
 const deps={fetch:async u=>new Response(JSON.stringify({keys:[jwk]}))};
 const pede=async(env,tarefa,corpo,token,m='POST',extra={})=>W.fetch(new Request('https://app.test/api/ia/'+tarefa,{method:m,headers:{...(token?{authorization:'Bearer '+token}:{}),'content-type':'application/json',...extra},body:m==='GET'?undefined:JSON.stringify(corpo)}),env,null,deps);
 
@@ -25,7 +25,7 @@ test('Worker: sem sessão, sessão expirada, assinatura inválida e utilizador n
 test('Worker: o servidor escolhe o modelo; o cliente não o impõe; nada da imagem volta na resposta',async()=>{
  const {env,chamadas}=amb(),r=await pede(env,'rotulo.ler',{imagem:'SEGREDOIMG',modelo:'@cf/outro/modelo'},await jwt());
  const j=await r.json();assert.equal(r.status,200);assert.equal(j.ok,true);assert.match(j.texto,/Azoto/);
- assert.equal(chamadas[0].m,'@cf/moondream/moondream3.1-9B-A2B');assert.equal(JSON.stringify(j).includes('SEGREDOIMG'),false);
+ assert.equal(chamadas[0].m,'@cf/moondream/moondream3.1-9B-A2B');const i=chamadas[0].i;assert.equal(i.task,'query');assert.equal(i.reasoning,false);assert.equal(i.max_tokens,1024);assert.match(i.image,/^data:image\/jpeg;base64,SEGREDOIMG$/);assert.ok(i.question.length>20);assert.equal(JSON.stringify(j).includes('SEGREDOIMG'),false);
  assert.ok(j.uso.neurons>0&&j.uso.neuronsHoje>0);
 });
 test('Worker: tarefa desconhecida, corpo sem imagem e imagem enorme',async()=>{

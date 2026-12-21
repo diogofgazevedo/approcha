@@ -14,8 +14,8 @@ const erro=(status,codigo,mensagem)=>J({ok:false,codigo,mensagem},status);
 // tipo: visao | texto | voz. `custo`: Neurons reservados antes da chamada (acertados com o consumo real).
 export const TAREFAS={
  'rotulo.ler':{tipo:'visao',modelo:env=>env.IA_MODELO_ROTULO||'@cf/moondream/moondream3.1-9B-A2B',custo:150,maxBase64:2_500_000,
-  // esquema de entrada do modelo: confirmar na documentação do modelo antes de publicar
-  montar:c=>({prompt:'Transcreva fielmente o texto deste rótulo de fertilizante, linha a linha, incluindo nome do produto, fabricante e a tabela de composição com cada nutriente, valor e unidade. Não interprete nem corrija valores. Linhas ilegíveis: «[ilegível]». Responda só com o texto.',image:c.imagem,max_tokens:900})},
+  // esquema do modelo (documentação oficial): task:'query', image em Data URI base64, question, reasoning:false, max_tokens; resposta em answer
+  montar:c=>({task:'query',question:'Transcreva fielmente o texto deste rótulo de fertilizante, linha a linha, incluindo nome do produto, fabricante e a tabela de composição com cada nutriente, valor e unidade. Não interprete nem corrija valores. Linhas ilegíveis: «[ilegível]». Responda só com o texto.',image:c.imagem.startsWith('data:')?c.imagem:'data:image/jpeg;base64,'+c.imagem,reasoning:false,max_tokens:1024})},
 };
 // futuro (não implementado): 'fatura.ler' (visao), 'agro.perguntar' (texto, com ferramentas só de leitura controladas pela app),
 // 'voz.transcrever' (voz), 'financas.resumir' (texto). Qualquer escrita é uma PROPOSTA devolvida à app, que pede confirmação.
@@ -67,6 +67,6 @@ export default {
   try{r=await env.AI.run(t.modelo(env),t.montar(c))}
   catch(e){await gravarUso(env,usado);return erro(502,'modelo','O modelo não respondeu')}   // devolve a reserva
   const real=neurons(r?.usage)||t.custo;await gravarUso(env,(await lerUso(env))-t.custo+real);
-  return J({ok:true,tarefa:m[1],texto:typeof r==='string'?r:r?.response??r?.description??r?.text??'',modelo:t.modelo(env),uso:{neurons:Math.round(real),neuronsHoje:Math.round(await lerUso(env)),limite:limite(env)}});
+  return J({ok:true,tarefa:m[1],texto:typeof r==='string'?r:r?.answer??'',modelo:t.modelo(env),uso:{neurons:Math.round(real),neuronsHoje:Math.round(await lerUso(env)),limite:limite(env)}});
  }
 };

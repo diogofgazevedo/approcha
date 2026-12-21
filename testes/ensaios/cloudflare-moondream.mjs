@@ -1,16 +1,15 @@
 // Ensaio independente: Workers AI (Moondream) pela API REST. Não faz parte da app, não publica nenhum Worker.
 // Credenciais SÓ por variáveis de ambiente (nunca no código, em ficheiros ou no chat):
 //   CF_ACCOUNT_ID, CF_API_TOKEN (token com permissão «Workers AI»).
-// Opcionais: CF_MODELO (por omissão @cf/moondream/moondream3.1-9B-A2B), CF_FORMATO (prompt|messages; por omissão
-// prompt), CF_NEURONS_MAX (por omissão 7000: pára antes de gastar a quota diária gratuita de 10 000), CF_API_BASE.
-// ATENÇÃO: o esquema de entrada/saída não foi confirmado na documentação (host não acessível a partir da sessão):
-// ajuste `corpo()` e `texto()` se a API responder com erro de formato.
+// Opcionais: CF_MODELO (por omissão @cf/moondream/moondream3.1-9B-A2B), CF_MAX_TOKENS (1024), CF_NEURONS_MAX (por omissão 7000: pára antes de gastar a quota diária gratuita de 10 000), CF_API_BASE.
+// Esquema (confirmado pelo dono na documentação oficial): entrada {task:'query', image:<Data URI base64>, question,
+// reasoning:false, max_tokens:1024}; saída result.answer.
 // Uso: node testes/ensaios/cloudflare-moondream.mjs <pasta-fotos> <pasta-saida> [--so=01,02]
 // A saída (NN.txt, tempos.json, uso.json) avalia-se com testes/avaliar-texto.cjs + avaliar-metricas.cjs.
 import fs from 'node:fs';import path from 'node:path';import {execFileSync} from 'node:child_process';
 const [,, fotos, saida, ...flags]=process.argv;
 if(!fotos||!saida){console.error('Uso: node cloudflare-moondream.mjs <fotos> <saida> [--so=01,02]');process.exit(2)}
-const {CF_ACCOUNT_ID:conta,CF_API_TOKEN:token,CF_MODELO:modelo='@cf/moondream/moondream3.1-9B-A2B',CF_FORMATO:formato='prompt',CF_API_BASE:base='https://api.cloudflare.com/client/v4'}=process.env;
+const {CF_ACCOUNT_ID:conta,CF_API_TOKEN:token,CF_MODELO:modelo='@cf/moondream/moondream3.1-9B-A2B',CF_API_BASE:base='https://api.cloudflare.com/client/v4'}=process.env;
 const max=+(process.env.CF_NEURONS_MAX||7000),so=(flags.find(f=>f.startsWith('--so='))||'').slice(5).split(',').filter(Boolean);
 if(!conta||!token){console.error('Defina CF_ACCOUNT_ID e CF_API_TOKEN como variáveis de ambiente (não são pedidas nem guardadas).');process.exit(2)}
 const PROMPT='Transcreva fielmente o texto deste rótulo de fertilizante, linha a linha, incluindo o nome do produto, o fabricante e a tabela de composição com cada nutriente seguido do seu valor e unidade (por exemplo «Azoto (N) total: 6 %»). Não interprete nem corrija valores. Se uma linha for ilegível, escreva «[ilegível]». Responda só com o texto.';
@@ -22,10 +21,8 @@ im=Image.open(sys.argv[1]).convert('RGB');s=1500/max(im.size)
 if s<1:im=im.resize((round(im.width*s),round(im.height*s)))
 b=io.BytesIO();im.save(b,'JPEG',quality=85);sys.stdout.buffer.write(b.getvalue())`,ficheiro],{maxBuffer:1<<26})}catch{return fs.readFileSync(ficheiro)}
 }
-const corpo=b64=>formato==='messages'
- ?{messages:[{role:'user',content:[{type:'text',text:PROMPT},{type:'image_url',image_url:{url:'data:image/jpeg;base64,'+b64}}]}],max_tokens:900}
- :{prompt:PROMPT,image:b64,max_tokens:900};
-const texto=r=>typeof r==='string'?r:r?.response??r?.description??r?.text??r?.choices?.[0]?.message?.content??'';
+const corpo=b64=>({task:'query',image:'data:image/jpeg;base64,'+b64,question:PROMPT,reasoning:false,max_tokens:+(process.env.CF_MAX_TOKENS||1024)});
+const texto=r=>typeof r==='string'?r:r?.answer??'';
 const neurons=u=>u?(u.prompt_tokens??u.input_tokens??0)*0.0273+(u.completion_tokens??u.output_tokens??0)*0.0909:0;   // 0,30 e 1,00 $/M tokens ÷ 0,011 $/1000 Neurons
 fs.mkdirSync(saida,{recursive:true});
 const tempos={},uso={neuronsEstimados:0,pedidos:0,falhas:0,porFoto:{}};
