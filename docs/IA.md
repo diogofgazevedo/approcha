@@ -35,8 +35,10 @@ valores quando o texto não se lê: por isso a confirmação campo a campo é ob
 alternativa local com `registarLocal`, e teste em `testes/ia.mjs`.
 
 **Publicar (só o dono)**
-1. No Worker `approcha` (painel › Settings › Variables and Secrets) criar o segredo `IA_UTILIZADORES` = o seu id em
-   Supabase › Authentication › Users. 2. Confirmar o plano gratuito. 3. Integrar na `main`.
+1. Confirmar o plano gratuito. 2. Integrar na `main` (a IA fica a recusar todos os pedidos). 3. No Worker `approcha`
+(painel › Settings › Variables and Secrets) criar o segredo `IA_UTILIZADORES` = o seu id em Supabase › Authentication ›
+Users. O painel pode não aceitar segredos enquanto o Worker só tiver ficheiros estáticos, por isso esta ordem.
+Não há KV nem identificadores para copiar: o Durable Object é criado pela publicação.
 
 **Ensaiar numa pré-visualização (sem tocar na produção)**
 1. Criar um segundo projeto Supabase, correr `docs/supabase_esquema.sql` e criar um utilizador.
