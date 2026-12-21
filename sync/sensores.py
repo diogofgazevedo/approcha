@@ -56,3 +56,26 @@ for st in ests:
         for nome, valor, un in campos:
             print(f'      {nome} = {valor} {un}'.rstrip())
     print()
+
+# Se as coleções estiverem descarregadas (sync/supabase.py baixar meteo), diz também se o que o
+# sensor mede já está a chegar à app — é a pergunta a seguir a "a estação tem o sensor?".
+cam = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'db', 'meteo.jsonl')
+if os.path.exists(cam):
+    import datetime as dt
+    hoje = dt.date.today()
+    cont = {}
+    for linha in open(cam, encoding='utf-8'):
+        if not linha.strip(): continue
+        m = (json.loads(linha).get('data') or {})
+        for ds, rec in (m.get('dias') or {}).items():
+            try: d = dt.date.fromisoformat(ds)
+            except ValueError: continue
+            if (hoje - d).days > 30: continue
+            c = cont.setdefault(m.get('est') or '?', {'dias': 0, 'folha': 0, 'horas': 0})
+            c['dias'] += 1
+            hs = [x for x in (rec.get('h') or []) if x and x.get('w') is not None]
+            if hs: c['folha'] += 1
+            c['horas'] += len(hs)
+    print('== molhagem foliar na base de dados (últimos 30 dias)')
+    for st, c in sorted(cont.items()):
+        print(f"   {st}: {c['folha']} de {c['dias']} dias com folha, {c['horas']} horas medidas")

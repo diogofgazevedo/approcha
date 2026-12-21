@@ -16,6 +16,10 @@ jobs:
     env:
       EC_APP: ${{ secrets.EC_APP }}
       EC_KEY: ${{ secrets.EC_KEY }}
+      SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+      SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
     steps:
       - uses: actions/checkout@v4
+      - name: Dados da app (para ver se o que o sensor mede já lá chega)
+        run: python3 sync/supabase.py baixar meteo
       - run: python3 sync/sensores.py ${{ inputs.estacao }}
