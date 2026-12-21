@@ -40,12 +40,27 @@ EC_JAN = 7     # hoje e os últimos 7 dias são da Ecowitt; a partir daí manda 
 ERA5_ESTS = [x.strip() for x in os.environ.get('ERA5_ESTS', 'ILAMAS22,ILAMAS7').split(',') if x.strip()]
 ERA5_DESDE = os.environ.get('ERA5_DESDE', '2016-01-01')
 ERA5_MESES = int(os.environ.get('ERA5_MESES', '12'))   # meses por passagem (um pedido ao Open-Meteo)
-# Calibração **por estação** (sync/era5_vies.py): humidade a somar e fator da chuva. Não são iguais, e
-# usar as de uma na outra estragava a série: a MeteoPóvoa II mede 1,75× a chuva do ERA5 (contra 1,18× da
-# MeteoPóvoa) e a sua humidade só está 3,7 % acima, tão perto que somar os 6 da outra até piora o acerto
-# das horas >= 90 % (0,802 -> 0,785). Medido em 22 036 horas de 2023-2026 na II e 14 738 de 2025-2026 na I.
-ERA5_CAL = {'ILAMAS22': (0, 1.75), 'ILAMAS7': (6, 1.18)}
+# Calibração **por estação** (sync/era5_vies.py): humidade a somar e fator da chuva.
+# Medido a 21-12-2026 em 57 962 horas de 2020-2026 na ILAMAS7 e 22 036 de 2023-2026 na ILAMAS22.
+#   chuva: a ILAMAS7 mede 1,57× o ERA5 e a ILAMAS22 1,75×. O 1,18 que aqui esteve saiu de uma janela de
+#   dois anos (era só o que a base tinha) e não se aguentou com o histórico todo — o ERA5 falha a chuva de
+#   maneira muito diferente de ano para ano, por isso estes fatores querem anos, não meses. Que a diferença
+#   entre as duas é mesmo das estações confirma-se por outro caminho: nos 855 dias que ambas mediram, a
+#   ILAMAS22 deu 2 176 mm contra 1 938 mm da ILAMAS7 (1,12×), que é o mesmo que 1,75/1,57.
+#   humidade: +6,1 % na ILAMAS7 (ERA5_HR = 6, que sobe o acerto das horas >= 90 % de 0,76 para 0,83) e só
+#   +3,7 % na ILAMAS22 (ERA5_HR = 3: o acerto é igual com 0 e com 3, mas com 0 o ERA5 fica 21 % abaixo das
+#   horas molhadas da estação e com 3 fica 12 % acima — antes errar por excesso do que falhar infeções).
+#   temperatura: não se corrige em nenhuma (-0,42 e -0,32 °C), como antes. Mas agora que há 58 mil horas
+#   convém repetir a validação cruzada que mostrou que corrigir piorava: tmin está a +0,96 na ILAMAS7.
+ERA5_CAL = {'ILAMAS22': (3, 1.75), 'ILAMAS7': (6, 1.57)}
 cal = lambda st: ERA5_CAL.get(st, (0, 1.0))
+# Afinar a calibração não chegaria: o era5_hist só escreve dias que não existem, por isso os anos já
+# reconstruídos ficariam com as constantes velhas (a chuva de 2016-2019 foi escrita com 1,18 e está 25 %
+# abaixo). **Subir o ERA5_VER manda refazê-los**, aos mesmos ERA5_MESES por passagem e dos mais antigos
+# para os mais novos: cada dia reconstruído guarda o `era5v` com que foi escrito e, enquanto não for o
+# desta versão, volta a entrar na fila. Resolve-se sozinho nas horas seguintes, sem ninguém carregar em
+# nada, e é idempotente — a fila esvazia-se quando o último dia tiver o `era5v` certo.
+ERA5_VER = 2   # 1: ERA5_HR/ERA5_P iguais nas duas estações (6 / 1,18). 2: por estação, aferido 21-12-2026.
 LX = ZoneInfo('Europe/Lisbon')
 dump, maxd = sys.argv[1], int(sys.argv[2])
 local = sys.argv[3] if len(sys.argv) > 3 else None
@@ -352,7 +367,8 @@ def era5_hist(st):
     ini, fim = dt.date.fromisoformat(ERA5_DESDE), today - dt.timedelta(days=6)  # o ERA5 chega com ~5 dias de atraso
     falta, d = [], ini
     while d <= fim:
-        if not atual(st, d): falta.append(d)
+        a = atual(st, d)
+        if not a or (so_era5(a) and a.get('era5v') != ERA5_VER): falta.append(d)
         d += dt.timedelta(days=1)
     if not falta: return
     meses = sorted({str(d)[:7] for d in falta})[:ERA5_MESES]
@@ -371,7 +387,7 @@ def era5_hist(st):
             h[hh] = {'h': hh, 't': round(t, 1), 'p': round(p * p_fac, 2), 'e': 1,
                      'hr': None if hr is None else max(1, min(100, round(hr + hr_off)))}
         rec = resume(h, 'ERA5 (estimado)')
-        rec['era5'] = sum(1 for x in h if x)
+        rec['era5'] = sum(1 for x in h if x); rec['era5v'] = ERA5_VER
         put(st, d, rec); nd += 1; nh += rec['era5']
     for mes in meses:   # mês inteiro reconstruído: a fonte do documento também é o ERA5
         m = months.get(f'{st}_{mes}')
