@@ -3,7 +3,8 @@
 // guardam nem se enviam. O texto é interpretado por js/rotulo_ler.js e passa sempre por uma ficha editável.
 import {$,MOD,esc,num,today} from './util.js';
 import {S,all,put} from './dados.js';
-import {ocr,ocrLibertar} from './stock.js';
+import {ocrLibertar} from './stock.js';
+import {lerFoto} from './rotulo_ocr.js';
 import {render,toast} from './main.js';
 import {lerTexto,consolidar,montarFicha,decidir,fold,ROTULOS,FORMAS} from './rotulo_ler.js';
 import {fontesCatalogo,enriquecerCatalogo,catalogoImportado,gravarFonte} from './catfert.js';
@@ -40,7 +41,10 @@ export function openRotulo(){
   <div class="row" style="gap:8px;flex-wrap:wrap;margin:10px 0">
    <label class="btn p"><input type="file" accept="image/*" capture="environment" id="rtCam" hidden>Tirar fotografia</label>
    <label class="btn"><input type="file" accept="image/*" multiple id="rtGal" hidden>Escolher da galeria</label></div>
-  <div class="rt-fotos">${fotos.map((f,i)=>`<figure><img src="${f.url}" alt="Fotografia ${i+1}"><button type="button" class="btn sm" data-rm="${i}" aria-label="Tirar a fotografia ${i+1}">✕</button>${f.texto!=null?'<span class="rt-b rt-ok">lida</span>':''}</figure>`).join('')}</div>
+  <div class="rt-fotos">${fotos.map((f,i)=>`<figure><img src="${f.url}" alt="Fotografia ${i+1}" style="transform:rotate(${f.rot??f.rotAuto??0}deg)"><button type="button" class="btn sm" data-rm="${i}" aria-label="Tirar a fotografia ${i+1}">✕</button>${f.texto!=null?'<span class="rt-b rt-ok">lida</span>':''}
+   <div class="rt-acoes"><button type="button" class="btn sm" data-rot="${i}" aria-label="Rodar a fotografia ${i+1} 90°">↻ 90°</button><button type="button" class="btn sm" data-crop="${i}">${f.crop?'Recorte ✓':'Recortar'}</button>${f.texto!=null?`<button type="button" class="btn sm" data-rel="${i}">Ler de novo</button>`:''}</div>
+   ${f.info?`<span class="note rt-info">orientação ${f.rot!=null?f.rot+'° (manual)':(f.rotAuto||0)+'° (automática)'} · ${f.info.tentativas.length} leitura${f.info.tentativas.length>1?'s':''} · ${Math.round(f.info.ms/100)/10} s</span>`:''}
+   ${f.cropAberto?`<div class="rt-crop">${[['x','Esquerda'],['y','Topo'],['w','Largura'],['h','Altura']].map(([k,r])=>`<label>${r}<input type="range" min="${k==='w'||k==='h'?10:0}" max="${k==='w'||k==='h'?100:90}" value="${Math.round((f.crop?.[k]??(k==='w'||k==='h'?1:0))*100)}" data-cr="${i}:${k}"></label>`).join('')}<button type="button" class="btn sm" data-cok="${i}">Aplicar</button><button type="button" class="btn sm" data-cx="${i}">Sem recorte</button></div>`:''}</figure>`).join('')}</div>
   <div id="rtProg" class="note" role="status" aria-live="polite"></div><progress id="rtBar" max="100" value="0" hidden></progress>
   <div class="row qbt"><button type="button" class="btn" id="fc">Cancelar</button>${cons?'<button type="button" class="btn" id="rtVolta">Voltar à ficha</button>':''}<button class="btn p" id="rtLer" ${fotos.some(f=>f.texto==null)||(!cons&&fotos.length)?'':'disabled'}>Ler ${fotos.length>1?fotos.length+' fotografias':'fotografia'}</button></div>`;
   $('#fx').onclick=$('#fc').onclick=()=>dlg.close();
@@ -48,6 +52,13 @@ export function openRotulo(){
   $('#rtCam').onchange=e=>junta([...e.target.files]);$('#rtGal').onchange=e=>junta([...e.target.files]);
   frm.querySelectorAll('[data-rm]').forEach(b=>b.onclick=()=>{const [f]=fotos.splice(+b.dataset.rm,1);URL.revokeObjectURL(f.url);urls.delete(f.url);cons=null;leit=[];vFotos()});
   $('#rtVolta')&&($('#rtVolta').onclick=vFicha);
+  const refaz=i=>{fotos[i].texto=null;fotos[i].info=null;cons=null;leit=[]};
+  frm.querySelectorAll('[data-rot]').forEach(b=>b.onclick=()=>{const f=fotos[+b.dataset.rot];f.rot=(((f.rot??f.rotAuto??0)+90)%360);refaz(+b.dataset.rot);vFotos()});
+  frm.querySelectorAll('[data-rel]').forEach(b=>b.onclick=()=>{refaz(+b.dataset.rel);vFotos()});
+  frm.querySelectorAll('[data-crop]').forEach(b=>b.onclick=()=>{const f=fotos[+b.dataset.crop];f.cropAberto=!f.cropAberto;vFotos()});
+  frm.querySelectorAll('[data-cr]').forEach(r=>r.oninput=()=>{const [i,k]=r.dataset.cr.split(':'),f=fotos[+i];f.crop={x:0,y:0,w:1,h:1,...f.crop};f.crop[k]=r.value/100;f.crop.w=Math.min(f.crop.w,1-f.crop.x);f.crop.h=Math.min(f.crop.h,1-f.crop.y)});
+  frm.querySelectorAll('[data-cok]').forEach(b=>b.onclick=()=>{const i=+b.dataset.cok;fotos[i].cropAberto=false;refaz(i);vFotos()});
+  frm.querySelectorAll('[data-cx]').forEach(b=>b.onclick=()=>{const i=+b.dataset.cx;fotos[i].crop=null;fotos[i].cropAberto=false;refaz(i);vFotos()});
   frm.onsubmit=e=>{e.preventDefault();ler()};
  }
  // Uma fotografia de cada vez (memória do iPhone): o motor lê, devolve o texto e a imagem fica para trás.
@@ -56,7 +67,8 @@ export function openRotulo(){
   try{
    for(const [i,f] of fotos.entries()){
     if(f.texto!=null)continue;
-    f.texto=await ocr(f.file,'o rótulo','Foto '+(i+1)+' de '+fotos.length+' · ',(t,p)=>{prog.textContent=t;if(p!=null)bar.value=p});
+    const r=await lerFoto(f.file,{rot:f.rot??undefined,crop:f.crop,etq:'o rótulo',pre:'Foto '+(i+1)+' de '+fotos.length+' · ',prog:(t,p)=>{prog.textContent=t;if(p!=null)bar.value=p}});
+    f.texto=r.texto;f.info=r;f.rotAuto=r.rot;
     await new Promise(r=>setTimeout(r,30));
    }
   }catch(e){toast('Não consegui ler a fotografia: '+(e?.message||'erro'));vFotos();return}
@@ -68,7 +80,7 @@ export function openRotulo(){
   try{
    const teores=Object.fromEntries(Object.entries(ficha.campos).filter(([k,c])=>NUTK.includes(k)&&typeof c.valor==='number').map(([k,c])=>[k,c.valor]));
    const op={base:ficha.campos.teor?.valor||undefined,dens:typeof ficha.campos.dens?.valor==='number'?ficha.campos.dens.valor:undefined,estado:ficha.campos.estado?.valor||undefined};
-   cands=sugerir(await fontesCatalogo(),fotos.map(f=>f.texto).join('\n'),{limite:5,teores,marcaPista:cons.fab,...op}).map(c=>({...c,cmp:comparar(teores,c.fonte,op)}));
+   cands=sugerir(await fontesCatalogo(),fotos.map(f=>f.texto).join('\n'),{limite:5,teores,marcaPista:cons.fab,...op}).filter(c=>c.peso>=1).map(c=>({...c,cmp:comparar(teores,c.fonte,op)}));
   }catch(e){cands=[]}
   vFicha();
  }
@@ -84,7 +96,7 @@ export function openRotulo(){
   if(!c&&cf)c=cf;
   else if(!c&&fonte&&k==='fab')c={valor:fonte.marca,estado:'duvidoso',nota:'marca da fonte do catálogo',orig:''};
   else if(c&&cf&&cf.valor!==''&&String(cf.valor)!==String(c.valor))c={...c,nota:(c.nota?c.nota+' · ':'')+'catálogo: '+txt(cf.valor)+' (o rótulo manda)'};
-  const prop=edit[k]!==undefined?edit[k]:txt(c?.valor??''),atual=ex?ex[k]:undefined;
+  const prop=edit[k]!==undefined?edit[k]:(c?.deduzido?'':txt(c?.valor??'')),atual=ex?ex[k]:undefined;
   const vazio=atual===undefined||atual===null||atual==='';
   const igual=!vazio&&String(atual).replace(',','.')===String(c?.valor??'').replace(',','.');
   const conflito=!vazio&&c&&c.valor!==''&&!igual;
@@ -93,7 +105,7 @@ export function openRotulo(){
    :t==='cat'?`<select data-c="cat">${catOpc().map(o=>`<option ${o===(edit.cat||cat)?'selected':''}>${esc(o)}</option>`).join('')}</select>`
    :`<input data-c="${k}" inputmode="${t==='n'?'decimal':'text'}" value="${esc(prop)}" ${k==='nome'&&ex?'disabled':''}>`;
   const sub=conflito?`<label class="rt-sub"><input type="checkbox" data-sub="${k}" ${edit['sub:'+k]?'checked':''}> Substituir o valor da ficha (<b>${esc(txt(atual))}</b>)</label>`:!vazio&&!igual&&ex?`<span class="note">Ficha: <b>${esc(txt(atual))}</b> (mantém-se)</span>`:igual?'<span class="note">Já na ficha</span>':'';
-  const origem=c?.orig?`<span class="note rt-orig">«${esc(c.orig)}»${c.nota?' · '+esc(c.nota):''}</span>`:c?.nota?`<span class="note">${esc(c.nota)}</span>`:'';
+  const origem=c?.deduzido?`<span class="note rt-orig">Fórmula comercial «${esc(c.orig)}»: sugestão <b>${esc(txt(c.valor))}</b>, não preenchida · ${esc(c.nota)}</span>`:c?.orig?`<span class="note rt-orig">«${esc(c.orig)}»${c.nota?' · '+esc(c.nota):''}</span>`:c?.nota?`<span class="note">${esc(c.nota)}</span>`:'';
   return `<div class="rt-row ${cl}"><label>${esc(rot)}${entrada}</label><span class="rt-b ${cl}">${tx}</span>${origem}${sub}</div>`;
  }
 
@@ -110,7 +122,7 @@ export function openRotulo(){
    return `<label class="rt-cand"><input type="radio" name="rtCat" value="${esc(f.id)}" ${f.id===catSel?'checked':''}> <b>${esc(f.referencia)}</b> · ${esc(f.marca)} <span class="rt-b ${cl}">${tx}</span> <span class="note">nome encontrado ${Math.round(c.peso*100)} %${c.compat>0?' · composição compatível':c.compat<0?' · composição diferente':''}${c.formulacaoDiferente?' · formulação diferente':''} · <a href="${esc(f.url)}" target="_blank" rel="noopener noreferrer">ficha ↗</a></span></label>`}).join('');
   const sel=cands.find(c=>c.fonte.id===catSel);
   const tab=sel?`<table class="tb rt-cmp"><thead><tr><th>Nutriente</th><th>Rótulo</th><th>Catálogo</th><th></th></tr></thead><tbody>${sel.cmp.map(x=>{const [cl,tx]=EST_CAT[x.estado];return `<tr><td>${esc(x.nutriente)}</td><td>${x.rotulo==null?'—':esc(txt(x.rotulo))}</td><td>${x.catalogo.length?esc(x.catalogo.map(txt).join(' / ')):'—'}${x.convertido!=null?' <span class="note">(rótulo m/v ÷ densidade = '+txt(x.convertido)+')</span>':''}${x.incerto?' <span class="note">base incerta</span>':''}${x.rever?' <span class="rt-b rt-duv">vários valores: rever</span>':''}</td><td><span class="rt-b ${cl}">${tx}</span></td></tr>`}).join('')}</tbody></table><p class="note">Os teores do catálogo não indicam a base (m/m ou m/v) e vêm de extração automática por rever. O mercado é o da edição consultada: confirme que o produto existe em Portugal. Os campos vazios ficam preenchidos como «confirmar»; nada é gravado sem o confirmar.</p>`:'';
-  return `<h3 class="rt-g">Catálogo de fertilizantes</h3>${cands.length?`<p class="note">Candidatos pelo nome lido no rótulo (não pelos nutrientes). Escolha o que corresponde, ou nenhum.</p>${opc}<label class="rt-cand"><input type="radio" name="rtCat" value="" ${catSel?'':'checked'}> Nenhum: produto sem catálogo</label>${tab}`:'<p class="note">Sem correspondência no catálogo: pode criar o produto com o que o rótulo diz.</p>'}`;
+  return `<h3 class="rt-g">Catálogo de fertilizantes</h3>${cands.length?`<p class="note">Candidatos pelo nome lido no rótulo (não pelos nutrientes). Escolha o que corresponde, ou nenhum.</p>${opc}<label class="rt-cand"><input type="radio" name="rtCat" value="" ${catSel?'':'checked'}> Produto não encontrado no catálogo</label>${tab}`:'<p class="note">Produto não encontrado no catálogo: pode criar o produto com o que o rótulo diz.</p>'}`;
  }
  function vFicha(){
   const ex=existente(),insL=all('insumos');
@@ -119,6 +131,7 @@ export function openRotulo(){
   const sug=cons.sugestoes.map(s=>`<option value="${esc(s)}">`).join('');
   frm.innerHTML=`<div class="row" style="justify-content:space-between"><h2>Ficha lida do rótulo</h2><button type="button" class="btn sm" id="fx">Fechar</button></div>
   <p class="note">${cons.fotos} fotografia${cons.fotos>1?'s':''} lida${cons.fotos>1?'s':''}. <span class="rt-b rt-ok">lido</span> reconhecido · <span class="rt-b rt-duv">confirmar</span> duvidoso · <span class="rt-b rt-con">contraditório</span> não bate certo · <span class="rt-b rt-fal">em falta</span> não encontrado. Confirme no rótulo; o que já está na ficha só muda se o autorizar.</p>
+  <p class="note rt-info">${fotos.map((f,i)=>f.info?`Foto ${i+1}: orientação ${f.rot!=null?f.rot+'° (manual)':(f.rotAuto||0)+'° (automática)'}, ${f.info.tentativas.length} leitura${f.info.tentativas.length>1?'s':''}, ${Math.round(f.info.ms/100)/10} s`:'').filter(Boolean).join(' · ')}</p>
   ${ficha.avisos.map(a=>`<p class="note rt-aviso">⚠ ${esc(a)}</p>`).join('')}
   <label>Ficha do produto<select id="rtProd"><option value="">Novo produto</option>${insL.map(i=>`<option value="${esc(i.id)}" ${i.id===sel?'selected':''}>${esc(i.nome)}${cons.candidatos.includes(i.id)?' (reconhecido no rótulo)':''}</option>`).join('')}</select></label>
   <datalist id="rtSug">${sug}</datalist>

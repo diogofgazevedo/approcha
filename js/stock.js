@@ -100,10 +100,15 @@ async function pdfImagem(f){
 const TESS='https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js';
 let tWorker=null,ocrEtq='a fatura',ocrSay=null;
 // img: ficheiro/imagem; etq: o que se está a ler (texto do progresso); pre: prefixo, p. ex. «Foto 2 de 3 · ».
-async function ocr(img,etq='a fatura',pre='',prog=null){
+async function ocrMotor(etq='a fatura',pre='',prog=null){
  ocrSay=prog||((t)=>aviso(t));ocrSay(pre+'A preparar a leitura (só da primeira vez demora, descarrega ~5 MB)…');
  await loadJs(TESS);ocrEtq=pre+'A ler '+etq;
  if(!tWorker)tWorker=await window.Tesseract.createWorker('por',1,{logger:m=>{if(m.status==='recognizing text')ocrSay(ocrEtq+'… '+Math.round(m.progress*100)+' %',Math.round(m.progress*100))}});
+ return tWorker;
+}
+const ocrEtiqueta=t=>{ocrEtq=t};
+async function ocr(img,etq='a fatura',pre='',prog=null){
+ await ocrMotor(etq,pre,prog);
  const src=await prepara(img);
  const {data}=await tWorker.recognize(src);ocrSay('');src.width=src.height=0;return data.text||'';
 }
@@ -292,4 +297,4 @@ function openContagem(rec){
 }
 const ultDia=r=>r?.data||null;
 
-export {vStock,afterStock,stockTudo,stockBaixo,lerTexto,lerLinha,lerFicheiro,abrirColar,openEntrada,candidatos,procura,baseU,keyNome,nomeDe,ocr,ocrLibertar};
+export {vStock,afterStock,stockTudo,stockBaixo,lerTexto,lerLinha,lerFicheiro,abrirColar,openEntrada,candidatos,procura,baseU,keyNome,nomeDe,ocr,ocrLibertar,ocrMotor,ocrEtiqueta};
