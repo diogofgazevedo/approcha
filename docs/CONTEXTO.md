@@ -58,6 +58,27 @@ entradas, regas, fertirrega, adubacoes, trabalhos, registos, calibres, producoes
 DGAV), meteo, config, orcamentos. Não há migração de esquema: uma coleção nova é só um `colecao`
 novo na mesma tabela.
 
+## Sensor de humectação foliar
+
+Em **Meteorologia**, a AppRocha mostra a leitura da estação selecionada, a hora e o canal
+Ecowitt. Com um único canal de folha, a escolha é automática. Com vários, o utilizador escolhe
+um e guarda a preferência em `estacoes.canalFolha`. Voltar a «Automático» limpa a preferência.
+O canal escolhido é usado depois da sincronização. Os registos anteriores mantêm o canal original.
+O cartão não aparece numa estação sem canais, sem canal escolhido e que nunca mediu.
+
+`sync/agora.py` lê os grupos `leaf_ch1` a `leaf_ch8`. `config/agora` guarda `folha` por estação,
+com `canais`, `canal`, `manual`, `valor` em percentagem e `ts` em segundos quando a leitura é válida.
+`sync/hora.py` passa os canais encontrados a `sync/sync.py`, que também pode descobri-los por
+`device/callbacks`. O histórico usa o máximo horário `w` e o canal `wCh`. `config/sync` indica
+a cobertura de hoje e erros da consulta. Para os critérios do modelo, ver `docs/BIBLIOGRAFIA.md`.
+
+O ensaio local usa estações simuladas e funciona sem segredos.
+
+```bash
+python3 testes/test_folha.py
+node testes/folha-app.cjs
+```
+
 ## Tarefas agendadas (GitHub Actions)
 
 - `hora.yml` — 4×/hora: tempo atual, histórico e previsão, modelos e alertas; notificações por ntfy.

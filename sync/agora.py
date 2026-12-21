@@ -8,6 +8,7 @@ radiação, e a máxima e mínima de hoje (desde a meia-noite de Lisboa, a parti
 """
 import json, os, sys, urllib.request, urllib.parse, datetime as dt
 from zoneinfo import ZoneInfo
+from folha import leitura, preferencias
 
 EC_APP, EC_KEY = os.environ.get('EC_APP'), os.environ.get('EC_KEY')
 EC_MAC = {'ILAMAS7': 'BC:FF:4D:0F:BA:92', 'ILAMAS22': '50:02:91:47:92:4F'}
@@ -32,15 +33,18 @@ def val(o, *k):
 
 
 out, erros = {'id': 'agora'}, []
+fixos = preferencias(os.path.join(B, 'db'))
 for st, mac in EC_MAC.items():
     try:
-        rt = call('real_time', mac=mac, call_back='outdoor,rainfall,wind,pressure,solar_and_uvi')
+        # A API devolve os canais instalados. Só se guardam os campos usados na app.
+        rt = call('real_time', mac=mac, call_back='all')
         ts = int((rt.get('outdoor') or {}).get('temperature', {}).get('time') or 0)
         o = {'ts': ts, 't': val(rt, 'outdoor', 'temperature'), 'hr': val(rt, 'outdoor', 'humidity'),
              'orv': val(rt, 'outdoor', 'dew_point'), 'sens': val(rt, 'outdoor', 'feels_like'),
              'chuvaDia': val(rt, 'rainfall', 'daily'), 'chuva1h': val(rt, 'rainfall', '1_hour'), 'chuvaTaxa': val(rt, 'rainfall', 'rain_rate'),
              'v': val(rt, 'wind', 'wind_speed'), 'raj': val(rt, 'wind', 'wind_gust'), 'dir': val(rt, 'wind', 'wind_direction'),
              'pres': val(rt, 'pressure', 'relative'), 'rad': val(rt, 'solar_and_uvi', 'solar'), 'uvi': val(rt, 'solar_and_uvi', 'uvi')}
+        o['folha'] = leitura(rt, fixos.get(st))
         # máxima e mínima de hoje (hora de Lisboa) a partir dos registos de 5 minutos
         now = dt.datetime.now(LX); d0 = now.strftime('%Y-%m-%d')
         try:
@@ -62,5 +66,5 @@ for st, mac in EC_MAC.items():
         erros.append(f'{st}: {str(e)[:80]}')
 out['lido'] = dt.datetime.now(dt.timezone.utc).isoformat(timespec='seconds')
 if erros: out['erros'] = erros
-json.dump(out, open(os.path.join(B, 'agora.json'), 'w'), ensure_ascii=False)
-print(json.dumps({k: (v if k in ('lido', 'erros') else {x: v.get(x) for x in ('t', 'hr', 'chuvaDia', 'v', 'dir', 'tmax', 'tmin')}) for k, v in out.items() if k != 'id'}, ensure_ascii=False))
+with open(os.path.join(B, 'agora.json'), 'w') as f: json.dump(out, f, ensure_ascii=False)
+print(json.dumps({k: (v if k in ('lido', 'erros') else {x: v.get(x) for x in ('t', 'hr', 'chuvaDia', 'v', 'dir', 'tmax', 'tmin', 'folha')}) for k, v in out.items() if k != 'id'}, ensure_ascii=False))

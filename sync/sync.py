@@ -19,6 +19,7 @@ Resultado (na pasta deste script):
 """
 import json, os, sys, time, glob, urllib.request, urllib.error, urllib.parse, datetime as dt
 from zoneinfo import ZoneInfo
+from folha import canais, juntar, por_hora, preferencias, selecao
 
 STATIONS = {'ILAMAS7': '2020-02-10', 'ILAMAS22': '2022-12-21'}
 B = os.path.dirname(os.path.abspath(__file__))
@@ -64,18 +65,19 @@ ERA5_VER = 2   # 1: ERA5_HR/ERA5_P iguais nas duas estações (6 / 1,18). 2: por
 LX = ZoneInfo('Europe/Lisbon')
 dump, maxd = sys.argv[1], int(sys.argv[2])
 local = sys.argv[3] if len(sys.argv) > 3 else None
-today = dt.date.today()
+today = dt.datetime.now(LX).date()
 f2c = lambda f: None if f is None else round((f - 32) * 5 / 9, 1)
 
 # ---------- estado atual da base de dados ----------
 months, versions = {}, {}
 if os.path.exists(dump):
-    for line in open(dump):
-        line = line.strip()
-        if not line: continue
-        o = json.loads(line); d = o.get('data') or {}
-        if isinstance(d.get('dias'), dict):
-            months[o['id']] = d; versions[o['id']] = o.get('version')
+    with open(dump) as ficheiro:
+        for line in ficheiro:
+            line = line.strip()
+            if not line: continue
+            o = json.loads(line); d = o.get('data') or {}
+            if isinstance(d.get('dias'), dict):
+                months[o['id']] = d; versions[o['id']] = o.get('version')
 have = {f"{m['est']}_{k}": v for m in months.values() for k, v in m['dias'].items()}
 # dias em que a WU responde mas sem temperatura (ex.: ILAMAS22 só tinha pluviómetro até 2025): não voltar a pedir
 vazios = {f"{m['est']}_{k}" for m in months.values() for k in m.get('vazios', [])}
@@ -143,24 +145,64 @@ def num(v):
     try: return float(v)
     except (TypeError, ValueError): return None
 
-def ec_day(st, d):
-    q = dict(application_key=EC_APP, api_key=EC_KEY, mac=EC_MAC[st], start_date=f'{d} 00:00:00', end_date=f'{d} 23:59:59',
-             cycle_type='auto', call_back='outdoor,rainfall,wind,solar_and_uvi,leaf_ch1', temp_unitid=1, pressure_unitid=3,
-             wind_speed_unitid=7, rainfall_unitid=12, solar_irradiance_unitid=16)
+FOLHA_DIAS = 12   # dias recentes em que se procura a molhagem foliar que falte na Ecowitt
+# O canal do sensor de folha: a preferência do utilizador (estacoes.canalFolha) manda; senão, se a estação
+# só publicar um canal, é esse. O agora.py já descobriu os canais e passa-os no FOLHA_CANAIS, para não se
+# gastar outro pedido; só se recorre ao device/callbacks quando isso falhou.
+fixos = preferencias(os.path.dirname(os.path.abspath(dump)))
+try: descobertos = json.loads(os.environ.get('FOLHA_CANAIS') or '{}')
+except ValueError: descobertos = {}
+if not isinstance(descobertos, dict): descobertos = {}
+consultados = set()
+
+
+def ec_pedido(st, rota, **params):
+    q = dict(application_key=EC_APP, api_key=EC_KEY, mac=EC_MAC[st], **params)
+    url = 'https://api.ecowitt.net/api/v3/device/' + rota + '?' + urllib.parse.urlencode(q)
     for i in range(3):
         try:
-            with urllib.request.urlopen('https://api.ecowitt.net/api/v3/device/history?' + urllib.parse.urlencode(q), timeout=60) as r:
-                o = json.loads(r.read()); break
-        except Exception as e:
-            if i == 2: raise
+            with urllib.request.urlopen(url, timeout=40) as r:
+                o = json.load(r)
+            break
+        except (OSError, ValueError) as e:
+            if i == 2: raise RuntimeError(f'sem resposta da Ecowitt ({str(e)[:40]})') from None
             time.sleep(3 * (i + 1))
     if o.get('code') != 0: raise RuntimeError(f"Ecowitt {o.get('code')}: {o.get('msg')}")
-    D = o.get('data') or {}
+    return o.get('data') if isinstance(o.get('data'), dict) else {}
+
+
+def descobrir(st):
+    # O agora.py já perguntou nesta passagem: a lista que ele deu vale, mesmo vazia (estação sem sonda).
+    if st in descobertos: return selecao(descobertos[st] or [], fixos.get(st))
+    ids = None
+    if EC_APP and EC_KEY and not fixos.get(st):
+        try: ids = canais(ec_pedido(st, 'callbacks'))
+        except RuntimeError: return dict(selecao([]), erro='não foi possível consultar os canais')
+    return selecao(ids or [], fixos.get(st))
+
+
+def ec_historico(st, d, grupos):
+    return ec_pedido(st, 'history', start_date=f'{d} 00:00:00', end_date=f'{d} 23:59:59',
+                     cycle_type='auto', call_back=grupos, temp_unitid=1, pressure_unitid=3,
+                     wind_speed_unitid=7, rainfall_unitid=12, solar_irradiance_unitid=16)
+
+
+def ec_day(st, d):
+    grupos = 'outdoor,rainfall,wind,solar_and_uvi'
+    n = sensores[st]['canal']
+    try:
+        D = ec_historico(st, d, grupos + (f',leaf_ch{n}' if n else ''))
+    except RuntimeError:
+        if not n: raise
+        # Um canal indisponível não pode levar com ele o resto do dia da estação.
+        D = ec_historico(st, d, grupos)
+        sensores[st]['erro'] = 'falha ao consultar o sensor'
+    W = por_hora(D, n, d)
+    if n: consultados.add((st, d))
     if not isinstance(D, dict) or not D.get('outdoor'): return None
     L = lambda g, k: {int(t): num(v) for t, v in (((D.get(g) or {}).get(k) or {}).get('list') or {}).items()}
     T, HR, R, V, SR = L('outdoor', 'temperature'), L('outdoor', 'humidity'), L('rainfall', 'daily'), L('wind', 'wind_speed'), L('solar_and_uvi', 'solar')
     G = L('wind', 'wind_gust')
-    WF = L('leaf_ch1', 'leaf_wetness')   # sensor WN35, quando a estação o tiver (vem no mesmo pedido)
     hrs = {}
     for t, v in T.items():
         lt = dt.datetime.fromtimestamp(t, LX)
@@ -180,77 +222,52 @@ def ec_day(st, d):
         if gst: x['g'] = max(gst)
         rad = [SR[t] for t in ts if SR.get(t) is not None]
         if rad: x['rad'] = max(rad)
-        wf = [WF[t] for t in ts if WF.get(t) is not None]
-        if wf: x['w'] = round(max(wf), 1)   # a mais alta da hora, como no folha_fill
         h[hh] = x
-    return resume(h, 'Ecowitt')
+    return resume(h, 'Ecowitt', atual(st, d), W, n)
 
-FOLHA_DIAS = 12   # dias recentes em que se procura a molhagem foliar na Ecowitt
-FOLHA_MIN = 15    # % a partir da qual o sensor WN35 conta a folha como molhada (o WMIN do js/dados.js)
-
-def molhada(x):
-    """Hora com a folha molhada: a mesma regra do `wet` em js/dados.js, para a app e a sincronização
-    contarem o mesmo. Havendo sensor (w, %), manda o sensor; sem ele, a humidade alta faz de substituto."""
-    if not x: return False
-    if x.get('w') is not None: return x['w'] >= FOLHA_MIN or (x.get('p') or 0) >= 0.2
-    return (x.get('p') or 0) >= 0.2 or (x.get('hr') or 0) >= 90
-
-
-def ec_leaf(st, d):
-    """Molhagem foliar (sensor Ecowitt WN35/WH35, canal 1) de um dia: {hora: % mais alta}.
-    Devolve {} se a estação não tiver o sensor, e aí o chamador deixa de pedir."""
-    q = dict(application_key=EC_APP, api_key=EC_KEY, mac=EC_MAC[st], start_date=f'{d} 00:00:00',
-             end_date=f'{d} 23:59:59', cycle_type='auto', call_back='leaf_ch1')
-    for i in range(3):
-        try:
-            with urllib.request.urlopen('https://api.ecowitt.net/api/v3/device/history?' + urllib.parse.urlencode(q), timeout=60) as r:
-                o = json.loads(r.read()); break
-        except Exception:
-            if i == 2: raise
-            time.sleep(3 * (i + 1))
-    if o.get('code') != 0: raise RuntimeError(f"Ecowitt {o.get('code')}: {o.get('msg')}")
-    g = ((o.get('data') or {}).get('leaf_ch1') or {})
-    lst = ((g.get('leaf_wetness') or next(iter(g.values()), {}) or {}).get('list') or {})
-    por_hora = {}
-    for t, v in lst.items():
-        v = num(v)
-        if v is None: continue
-        lt = dt.datetime.fromtimestamp(int(t), LX)
-        if lt.date() != d: continue
-        por_hora.setdefault(lt.hour, []).append(v)
-    return {h: round(max(v), 1) for h, v in por_hora.items()}
 
 def folha_fill(st):
-    """Junta a molhagem foliar às leituras horárias já descarregadas (que vêm da WU, sem este dado)."""
-    if not (EC_APP and EC_KEY): return 0
-    n = 0
-    for i in range(1, FOLHA_DIAS + 1):
+    """Vai buscar a molhagem foliar que falte aos dias já descarregados — os que vieram da WU, que não
+    tem este dado, e os que ficaram só com parte das horas. Hoje e os últimos dias vêm já no pedido
+    normal do ec_day, por isso aqui só se pedem os dias que ninguém consultou."""
+    n = sensores[st]['canal']
+    if not (EC_APP and EC_KEY and n): return 0
+    vazios_seguidos = 0
+    for i in range(FOLHA_DIAS + 1):
         d = today - dt.timedelta(days=i)
-        rec = (months.get(f'{st}_{str(d)[:7]}', {}).get('dias') or {}).get(str(d)) or have.get(f'{st}_{d}')
-        if not rec or not rec.get('h'): continue
-        if any(x and x.get('w') is not None for x in rec['h']): continue   # já tem
+        rec = atual(st, d)
+        if (st, d) in consultados or not rec: continue
+        if not any(x and x.get('w') is None for x in rec.get('h', [])): continue   # já está completo
         try:
-            W = ec_leaf(st, d)
-        except Exception as e:
-            errors.append(f'{st} {d} folha: {e}'); break
-        if not W: break   # sem sensor de molhagem foliar: não insistir nos outros dias
-        r = dict(rec)
-        r['h'] = [dict(x, w=W[x['h']]) if x and W.get(x['h']) is not None else x for x in r['h']]
-        hs = [x for x in r['h'] if x]
-        r['molh'] = sum(1 for x in hs if molhada(x))
-        r['folha'] = 1
-        put(st, d, r); n += 1
+            W = por_hora(ec_historico(st, d, f'leaf_ch{n}'), n, d)
+        except RuntimeError as e:
+            errors.append(f'{st} {d} folha: {str(e)[:60]}')
+            sensores[st]['erro'] = 'histórico de humectação incompleto'
+            break
         time.sleep(1.0)
-    return n
+        if not W:
+            # Dois dias seguidos sem nada: o sensor ainda lá não estava, não vale insistir mais atrás.
+            vazios_seguidos += 1
+            if vazios_seguidos >= 2: break
+            continue
+        vazios_seguidos = 0
+        r = juntar(rec, W, n)
+        if r != rec: put(st, d, r)
+    return 0
 
-def resume(h, fonte):
-    hs = [x for x in h if x]
+def resume(h, fonte, anterior=None, valores=None, canal=None):
+    # O juntar() é o único sítio onde a molhagem foliar se mistura com o resto: assim qualquer fonte que
+    # reescreva o dia (Ecowitt, WU, retificação ou ERA5) conserva as leituras do sensor que lá estavam.
+    info = juntar({'h': h}, valores, canal, anterior)
+    # uma hora reposta pelo juntar() vem de um resume anterior e tem temperatura, mas mais vale conferir
+    hs = [x for x in info['h'] if x and x.get('t') is not None]
     if not hs: return None
     ts = [x['t'] for x in hs]; hrs = [x['hr'] for x in hs if x.get('hr') is not None]
-    return {'h': h, 'tmin': min(ts), 'tmax': max(ts), 'tmed': round(sum(ts) / len(ts), 2),
+    # o info traz já as horas fundidas, o molh contado pela regra do folha.py (a mesma do wet() da app)
+    # e a marca folha quando alguma hora tem leitura de sensor
+    return {**info, 'tmin': min(ts), 'tmax': max(ts), 'tmed': round(sum(ts) / len(ts), 2),
             'hr': round(sum(hrs) / len(hrs), 1) if hrs else None,
-            'chuva': round(sum(x['p'] for x in hs), 2),
-            'molh': sum(1 for x in hs if molhada(x)), 'fonte': fonte}
+            'chuva': round(sum(x['p'] for x in hs), 2), 'fonte': fonte}
 
 def retificar(velho, novo):
     """A WU chegou a um dia que estava com dados da Ecowitt. Fica a série da WU, que é a de referência
@@ -261,13 +278,8 @@ def retificar(velho, novo):
     for i in range(24):
         x = vh[i] if i < len(vh) else None
         if x and not h[i]: h[i] = x; add += 1
-    W = {x['h']: x['w'] for x in vh if x and x.get('w') is not None}
-    if W: h = [dict(x, w=W[x['h']]) if x and x.get('w') is None and x['h'] in W else x for x in h]
-    r = resume(h, 'Weather Underground' + (' + Ecowitt' if add else ''))
-    if W:
-        hs = [x for x in r['h'] if x]
-        r['molh'] = sum(1 for x in hs if molhada(x))
-        r['folha'] = 1
+    # a molhagem foliar que só a Ecowitt dá vai pelo `anterior` do resume, que a devolve hora a hora
+    r = resume(h, 'Weather Underground' + (' + Ecowitt' if add else ''), velho)
     # o que não bate certo entre as duas fontes fica apontado: por norma os valores têm de ser iguais
     if velho.get('tmed') is not None and r.get('tmed') is not None:
         dtm = abs(velho['tmed'] - r['tmed']); dch = abs((velho.get('chuva') or 0) - (r.get('chuva') or 0))
@@ -291,7 +303,11 @@ def day(st, d):
         if im.get('windgustHigh') is not None: x['g'] = round(im['windgustHigh'] * 1.609, 1)
         if o.get('solarRadiationHigh') is not None: x['rad'] = o['solarRadiationHigh']
         h[hh] = x
-    return resume(h, 'Weather Underground')
+    antigo = atual(st, d)
+    # Quando a fonte anterior era a Ecowitt, retificar() junta as duas séries.
+    if antigo and 'Ecowitt' in str(antigo.get('fonte') or ''):
+        antigo = None
+    return resume(h, 'Weather Underground', antigo) if any(h) else None
 
 changed, got, stop, errors, difs = set(), 0, None, [], []
 
@@ -313,6 +329,7 @@ def put(st, d, rec):
 for k, d in have.items():  # dias descarregados localmente e ainda não enviados
     if d.get('_novo'):
         st, ds = k.rsplit('_', 1); put(st, ds, dict(d))
+sensores = {st: descobrir(st) for st in STATIONS}
 ecn = 0
 for st, d in need:
     rec = None
@@ -386,7 +403,9 @@ def era5_hist(st):
         for hh, (t, hr, p) in hs.items():
             h[hh] = {'h': hh, 't': round(t, 1), 'p': round(p * p_fac, 2), 'e': 1,
                      'hr': None if hr is None else max(1, min(100, round(hr + hr_off)))}
-        rec = resume(h, 'ERA5 (estimado)')
+        # Reescrever um dia por causa do ERA5_VER não pode levar com ele a molhagem foliar que o
+        # folha_fill tenha posto nesse dia: vai pelo `anterior`, que o resume devolve hora a hora.
+        rec = resume(h, 'ERA5 (estimado)', atual(st, d))
         rec['era5'] = sum(1 for x in h if x); rec['era5v'] = ERA5_VER
         put(st, d, rec); nd += 1; nh += rec['era5']
     for mes in meses:   # mês inteiro reconstruído: a fonte do documento também é o ERA5
@@ -451,7 +470,7 @@ def era5_fill(st):
             if e['rad'] is not None: x['rad'] = round(e['rad'])
             h[hh] = x; add += 1
         if not add: continue
-        rec = resume(h, ('ERA5 (estimado)' if not v else (v.get('fonte') or 'Weather Underground') + ' + ERA5'))
+        rec = resume(h, ('ERA5 (estimado)' if not v else (v.get('fonte') or 'Weather Underground') + ' + ERA5'), v)
         rec['era5'] = add; put(st, k, rec); nd += 1; nh += add
     era5_info[st] = f'{nd} dias / {nh} horas preenchidos com ERA5'
 
@@ -468,11 +487,16 @@ if not os.environ.get('SEM_ERA5'):
         try: era5_fill(st)
         except Exception as e: era5_info[st] = f'ERA5 indisponível ({str(e)[:60]})'
 
-# ---------- molhagem foliar (só funciona depois de instalar o sensor WN35 na estação) ----------
+# ---------- recuperar leituras em falta e indicar a cobertura de hoje ----------
 folha_n = 0
 for st in STATIONS:
-    try: folha_n += folha_fill(st)
-    except Exception as e: errors.append(f'{st} folha: {str(e)[:80]}')
+    try:
+        folha_fill(st)
+    except Exception as e:
+        errors.append(f'{st} folha: {type(e).__name__}')
+    horas_hoje = (atual(st, today) or {}).get('h', [])
+    sensores[st]['horasHoje'] = sum(1 for x in horas_hoje if x and x.get('w') is not None)
+    folha_n += sensores[st]['horasHoje']
 
 # ---------- escrever documentos mensais e lotes ----------
 mo = os.path.join(B, 'months'); os.makedirs(mo, exist_ok=True)
@@ -481,7 +505,8 @@ files = []
 for mid in sorted(changed):
     m = months[mid]; m['dias'] = dict(sorted(m['dias'].items())); m['data'] = max(m['dias']) if m['dias'] else max(m.get('vazios') or [m['mes'] + '-01'])
     m['_upd'] = int(time.time() * 1000)
-    s = json.dumps(m, separators=(',', ':')); p = os.path.join(mo, mid + '.json'); open(p, 'w').write(s)
+    s = json.dumps(m, separators=(',', ':')); p = os.path.join(mo, mid + '.json')
+    with open(p, 'w') as f: f.write(s)
     files.append((mid, p, len(s)))
 batches, cur, size = [], [], 0
 for mid, p, n in files:
@@ -490,17 +515,17 @@ for mid, p, n in files:
     if versions.get(mid): e['ifVersion'] = versions[mid]
     cur.append(e); size += n
 if cur: batches.append(cur)
-json.dump(batches, open(os.path.join(B, 'batches.json'), 'w'), indent=0)
+with open(os.path.join(B, 'batches.json'), 'w') as f: json.dump(batches, f, indent=0)
 
 total = {st: sum(1 for k in have if k.startswith(st + '_')) + sum(1 for s, d in need if s == st) for st in STATIONS}
 rest = max(0, len(wu_miss) - maxd)
 now = dt.datetime.now(dt.timezone.utc).isoformat(timespec='seconds')
 src = f'Ecowitt ({EC_JAN} dias) + Weather Underground' if EC_APP and EC_KEY else 'Weather Underground'
-status = {st: {'last': now, 'fonte': src, 'pedidos': got, 'pedidosEcowitt': ecn,
+status = {st: {'last': now, 'folha': sensores[st], 'fonte': src, 'pedidos': got, 'pedidosEcowitt': ecn,
                'emFalta': sum(1 for d, s in wu_miss[maxd:] if s == st),
                **({'era5': era5_info[st]} if st in era5_info else {}),
                **({'era5h': era5_hinfo[st]} if st in era5_hinfo else {}),
                **({'dif': '; '.join(d for d in difs if d.startswith(st))[:200]} if any(d.startswith(st) for d in difs) else {}),
                **({'erro': stop or '; '.join(errors[:3])} if stop or errors else {})} for st in STATIONS}
-json.dump(status, open(os.path.join(B, 'status.json'), 'w'))
+with open(os.path.join(B, 'status.json'), 'w') as f: json.dump(status, f)
 print(f'difs={difs[:3]} era5={era5_info} hist={era5_hinfo} folha={folha_n} ecowitt={ecn} pedidos={got} meses_alterados={len(changed)} lotes={len(batches)} dias_antigos_em_falta={rest}' + (f' AVISO={stop}' if stop else '') + (f' erros={len(errors)}' if errors else ''))

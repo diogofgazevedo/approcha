@@ -105,9 +105,14 @@ def correr(*cmd, env=None):
     return r.stdout.strip()
 
 # ---------- tempo atual ----------
+canais_folha = {}
 if os.environ.get('EC_APP') and os.environ.get('EC_KEY'):
     try:
         correr('python3', 'agora.py'); A = json.load(open(os.path.join(B, 'agora.json'))); escrever('agora', A)
+        # A lista vazia também vale: diz ao sync.py que já se perguntou e a estação não tem sonda,
+        # para ele não gastar outro pedido no device/callbacks a cada passagem.
+        canais_folha = {est: (o['folha'].get('canais') or []) for est, o in A.items()
+                        if isinstance(o, dict) and isinstance(o.get('folha'), dict)}
         resumo.append(' · '.join(f"{e} {A[e].get('t')} °C {A[e].get('hr')} % {A[e].get('v')} km/h" for e in ('ILAMAS7', 'ILAMAS22') if isinstance(A.get(e), dict)))
     except Exception as e: erros.append(f'tempo atual: {e}')
 else: erros.append('faltam EC_APP/EC_KEY (tempo atual não lido)')
@@ -116,10 +121,11 @@ else: erros.append('faltam EC_APP/EC_KEY (tempo atual não lido)')
 if HIST:
     if os.environ.get('WU_KEY'):
         try:
-            out = correr('python3', 'sync.py', os.path.join(DB, 'meteo.jsonl'), '100' if TUDO else '55')
+            out = correr('python3', 'sync.py', os.path.join(DB, 'meteo.jsonl'), '100' if TUDO else '55',
+                         env={'FOLHA_CANAIS': json.dumps(canais_folha)})
             meteo_w = json.load(open(os.path.join(B, 'batches.json')))
             st = json.load(open(os.path.join(B, 'status.json'))); st['id'] = 'sync'; escrever('sync', st)
-            resumo.append('histórico: ' + ' '.join(x for x in out.splitlines()[-1].split() if x.split('=')[0] in ('ecowitt', 'pedidos', 'meses_alterados', 'dias_antigos_em_falta', 'AVISO')))
+            resumo.append('histórico: ' + ' '.join(x for x in out.splitlines()[-1].split() if x.split('=')[0] in ('ecowitt', 'folha', 'pedidos', 'meses_alterados', 'dias_antigos_em_falta', 'AVISO')))
             # para os alertas usarem já os meses atualizados
             docs = {o['id']: o for o in ler_jsonl('meteo')}
             for f in glob.glob(os.path.join(B, 'months', '*.json')):

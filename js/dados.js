@@ -50,10 +50,23 @@ function summarize(d){
  }
  return d;
 }
-// Hora com folha molhada. Com sensor de molhagem foliar (Ecowitt WN35, campo w em %), conta-se a partir de WMIN.
-// Sem sensor usa-se a humidade >= 90 % como substituto, que sobrestima as horas (ver stemLim em modelos.js).
+// O valor zero é uma leitura. Uma falha do sensor permite usar a humidade relativa.
 const WMIN=15;
-const wet=x=>x&&((x.w!=null&&x.w>=WMIN)||(x.p||0)>=0.2||(x.w==null&&(x.hr||0)>=90));
+function valorFolha(v){
+ if(typeof v==='string'&&!v.trim())return null;
+ if(typeof v!=='number'&&typeof v!=='string')return null;
+ return Number.isFinite(+v)&&+v>=0&&+v<=100?+v:null;
+}
+function canalMedido(d,x){
+ if(d.demo||x?.fc||valorFolha(x?.w)==null)return null;
+ // A importação antiga da Ecowitt só consultava o canal 1.
+ return /^[1-8]$/.test(String(x.wCh))?+x.wCh:d.folha===1?1:null;
+}
+function wet(x){
+ if(!x)return false;
+ const w=valorFolha(x.w);
+ return (x.p||0)>=0.2||(w==null?(x.hr||0)>=90:w>=WMIN);
+}
 function days(est,from,to){
  return all('meteo').filter(d=>d.est===est&&d.data>=from&&d.data<=to).sort((a,b)=>a.data<b.data?-1:1);
 }
@@ -72,4 +85,4 @@ function expandMeteo(docs){
 }
 const setMode=v=>(mode=v);
 const setDB=v=>(DB=v);
-export {WMIN,S,DB,mode,canWrite,LK,loadLocal,saveLocal,all,cfg,put,del,putMany,summarize,wet,days,stationOf,lastDay,flt,expandMeteo,setMode,setDB};
+export {WMIN,valorFolha,canalMedido,S,DB,mode,canWrite,LK,loadLocal,saveLocal,all,cfg,put,del,putMany,summarize,wet,days,stationOf,lastDay,flt,expandMeteo,setMode,setDB};

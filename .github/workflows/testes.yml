@@ -2,7 +2,7 @@
 name: Testes
 on:
   push:
-    paths: ['index.html', 'css/**', 'js/**', 'testes/**', 'sync/alertas.js', '.github/workflows/testes.yml']
+    paths: ['index.html', 'css/**', 'js/**', 'testes/**', 'sync/alertas.js', 'sync/folha.py', 'sync/sync.py', 'sync/agora.py', 'sync/hora.py', '.github/workflows/testes.yml']
   workflow_dispatch:
 permissions: { contents: read }
 jobs:
@@ -14,6 +14,8 @@ jobs:
       SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
     steps:
       - uses: actions/checkout@v4
+      - name: Humectação foliar (Python, sem rede nem segredos)
+        run: python3 testes/test_folha.py
       - uses: actions/setup-node@v4
         with: { node-version: 20 }
       - uses: actions/cache@v4
@@ -24,3 +26,5 @@ jobs:
       - run: node testes/rapido.js sync/db
       - run: node testes/rapido.js --supabase sync/db
       - run: node testes/rapido.js sync/db 2026-05-15
+      - name: Humectação foliar na app (estações simuladas)
+        run: node testes/folha-app.cjs

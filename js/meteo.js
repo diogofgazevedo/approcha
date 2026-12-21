@@ -1,5 +1,5 @@
 import {$,addD,det,esc,fdate,fn,num,pad,pd,sum,today} from './util.js';
-import {S,all,cfg,days,lastDay,put,putMany,stationOf,summarize,wet} from './dados.js';
+import {S,all,cfg,days,lastDay,put,putMany,stationOf,summarize,wet,WMIN,valorFolha,canalMedido} from './dados.js';
 import {et0,gd,horas,pedHoras} from './modelos.js';
 import {field} from './registos.js';
 import {PVD} from './painel.js';
@@ -15,6 +15,7 @@ function vMeteo(){
   <div class="row"><select id="metEst" style="width:auto">${ests.map(e=>`<option value="${esc(e.id)}" ${e.id===est.id?'selected':''}>${esc(e.nome)}</option>`).join('')}</select>
   <select id="metDays" style="width:auto">${[[7,'7 dias'],[14,'14 dias'],[30,'30 dias'],[60,'60 dias'],[120,'120 dias'],[365,'1 ano'],[730,'2 anos'],[2555,'Todo o histórico']].map(([n,l])=>`<option value="${n}" ${n===metDays?'selected':''}>${l}</option>`).join('')}</select>
   <button class="btn" id="bImp">Importar CSV</button><button class="btn p" id="bDay">+ Leitura diária</button></div></div>
+ ${sensorFolha(est)}
  ${syncBox(est)}
  ${ds_.length?`<div class="grid k4">
   <div class="card kpi"><div class="l">Temperatura média</div><div class="v">${fn(sum(ds_.map(d=>d.tmed))/ds_.length)} °C</div><div class="s">mín ${fn(Math.min(...ds_.map(d=>d.tmin)))} · máx ${fn(Math.max(...ds_.map(d=>d.tmax)))}</div></div>
@@ -32,6 +33,62 @@ function vMeteo(){
  ${ds_.length>366?'<p class="note">A tabela mostra os últimos 366 dias; os gráficos mostram o período escolhido.</p>':''}${ds_.some(d=>d.demo)?'<p class="note">Inclui dados de exemplo gerados automaticamente — apague-os em Definições.</p>':''}</div>`
  :emptyBox('Sem leituras para esta estação','Importe o ficheiro CSV exportado da estação (dados horários) ou introduza leituras diárias.',`<div class="row" style="justify-content:center"><button class="btn p" id="bImp2">Importar CSV</button>${est.wu||est.ecowitt||est.wcloud?'':'<button class="btn" id="bDemo">Gerar 60 dias de exemplo</button>'}</div>`)}`;
 }
+// A percentagem instantânea tem o seu próprio relógio. A série horária
+// usa o máximo de cada hora e nunca recebe valores inventados a partir da última leitura.
+function sensorFolha(est){
+ const direta=S.config.get('agora')?.[est.id]?.folha;
+ const hist=S.config.get('sync')?.[est.id]?.folha;
+ const lista=direta?.canais?.length?direta.canais:hist?.canais||[];
+ const canais=Array.from(new Set(lista.map(Number).filter(n=>Number.isInteger(n)&&n>=1&&n<=8)));
+ const fixo=/^[1-8]$/.test(String(est.canalFolha))?+est.canalFolha:null;
+ // Uma estação que nunca teve sonda de folha não precisa de um cartão a dizer que não tem.
+ // O cartão aparece quando há canal (detetado ou escolhido), quando a consulta deu erro, ou
+ // quando a estação já mediu — assim uma sonda que se cale continua à vista.
+ const ultimo=lastDay(est.id),mediu=ultimo&&days(est.id,addD(ultimo,-7),ultimo).some(d=>d.folha===1);
+ if(!canais.length&&!fixo&&!hist?.erro&&!mediu)return '';
+ const n=fixo||(canais.length===1?canais[0]:null);
+ const pendente=!!direta&&(!!fixo!==!!direta.manual||!!fixo&&direta.canal!==fixo);
+ const v=n&&n===direta?.canal&&!pendente?valorFolha(direta.valor):null;
+ const ts=Number(direta?.ts)*1000,idade=(Date.now()-ts)/60000;
+ const tem=v!=null&&ts>0&&Number.isFinite(idade)&&idade>=-5;
+ const atual=tem&&idade<=90;
+ const ambigua=!fixo&&canais.length>1;
+ const data=tem?new Date(ts).toLocaleString('pt-PT',{timeZone:'Europe/Lisbon',day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'}):'';
+ const tag=ambigua?'Escolher canal':pendente?'A sincronizar':atual?v>=WMIN?'Folha molhada':'Folha seca':tem?'Leitura antiga':n?'Sem leitura':'Sem sinal';
+ const nota=ambigua?'Canais '+canais.slice(0,-1).join(', ')+' e '+canais.at(-1)+' detetados. Escolha um para as próximas leituras.':
+  pendente?'A escolha entra em vigor na próxima sincronização.':
+  tem?(atual?'Medido em ':'Última leitura em ')+data:
+  n?'À espera de uma leitura válida deste canal.':'A deteção é automática em cada estação.';
+ const titulo=n?'Canal '+n+(fixo?' · manual':' · automático'):'Ecowitt';
+ const opcoes=Array.from(new Set([...canais,...(fixo?[fixo]:[])])).sort((a,b)=>a-b);
+ const controlos=`<div class="row" style="align-items:center;margin-top:8px">
+  <select id="folhaCanal" aria-label="Canal do sensor de humectação" style="flex:1 1 155px">
+   <option value="">Automático</option>${opcoes.map(i=>`<option value="${i}" ${fixo===i?'selected':''}>Canal ${i}${canais.includes(i)?'':' · sem sinal'}</option>`).join('')}
+  </select><button class="btn sm" id="folhaGuardar" disabled>Guardar canal</button></div>`;
+ return `<section class="card" id="sensorFolha" style="margin-bottom:16px">
+  <div class="row" style="align-items:center;justify-content:space-between"><h2 style="margin:0">Humectação foliar</h2>
+   <span class="tag t${atual?v>=WMIN?1:0:9}">${tag}</span></div>
+  <div class="row" style="align-items:center;gap:14px;margin-top:6px">
+   ${tem?`<b style="font-size:26px">${fn(v,1)} %</b>`:''}<span>${titulo}</span></div>
+  <p class="note" style="margin:4px 0">${nota}</p>
+  ${hist?.erro?`<p class="note">${esc(hist.erro)}</p>`:''}
+  ${ambigua?controlos:''}
+  ${det('folha-'+est.id,ambigua?'Como se contam as horas':'Canal e cálculo das horas',
+   (!ambigua&&opcoes.length?controlos:'')+`<p class="note">O sensor mede a água na folha. Conta uma hora de humectação se a leitura máxima atingir ${WMIN} % ou se chover pelo menos 0,2 mm. Nas horas sem leitura, a aplicação usa a chuva e a humidade relativa a partir de 90 %. Uma leitura com mais de 90 minutos é apresentada como antiga.</p>`)}
+ </section>`;
+}
+export function ligarSensor(){
+ const sel=$('#folhaCanal'),guardar=$('#folhaGuardar'),est=S.estacoes.get(metEst);
+ if(!sel||!guardar||!est)return;
+ sel.onchange=()=>guardar.disabled=sel.value===String(est.canalFolha||'');
+ guardar.onclick=async()=>{
+  const atual=S.estacoes.get(est.id);
+  if(!atual||metEst!==est.id||!/^([1-8])?$/.test(sel.value))return;
+  guardar.disabled=true;
+  await put('estacoes',{...atual,canalFolha:sel.value?+sel.value:null});
+ };
+}
+
 function hoursCell(d){const n=(d.h||[]).filter(Boolean).length;if(!n)return 'diário';const full=d.data<today()?24:new Date().getHours()+1;return n>=full?String(n):`<span class="tag t1" title="Horas em falta">${n}/${full}</span>`}
 function syncBox(est){
  const s=S.config.get('sync')?.[est.id];const src=[est.ecowitt&&'Ecowitt',est.wu&&'Weather Underground',est.wcloud&&'Weathercloud'].filter(Boolean);
@@ -358,18 +415,25 @@ function vDia(est,last){
  if(!hs.length)return head+`<p class="note">Este dia só tem o resumo diário, sem leituras hora a hora.${D.sem.includes(D.dia)?'':' Os últimos 7 dias estão sempre hora a hora.'}</p></div>`;
  const t=hs.map(x=>x.t).filter(v=>v!=null),vv=hs.map(x=>x.v).filter(v=>v!=null),gg=hs.map(x=>x.g).filter(v=>v!=null);
  const chuva=sum(hs.map(x=>x.p||0)),molh=hs.filter(wet).length;
+ const medidas=hs.filter(x=>canalMedido(D.d,x)).length;
+ const outras=hs.filter(x=>valorFolha(x.w)!=null&&!canalMedido(D.d,x)).length;
+ const estimadas=hs.length-medidas-outras;
+ const cobertura=[medidas?medidas+' h com sensor':'',outras?outras+' h com valor registado':'',estimadas?estimadas+' h estimadas':''].filter(Boolean).join(' · ');
  const kpi=[[fn(sum(t)/t.length)+' °C',`mín ${fn(Math.min(...t))} · máx ${fn(Math.max(...t))}`,'Temperatura'],
   [fn(chuva,1)+' mm',`${hs.filter(x=>(x.p||0)>=0.2).length} h com chuva`,'Chuva'],
   [vv.length?fn(Math.max(...vv))+' km/h':'—',gg.length?'rajada '+fn(Math.max(...gg))+' km/h':'média horária mais alta','Vento'],
-  [molh+' h',D.tem('w')?'sensor de folha molhada':'estimada pela chuva e HR','Folha molhada']];
+  [molh+' h',cobertura,'Folha molhada']];
  const col=[['h','Hora',x=>pad(x.h)+'h',''],['t','T °C',x=>fn(x.t),'n'],['hr','HR %',x=>fn(x.hr,0),'n'],['p','Chuva mm',x=>fn(x.p,1),'n'],
-  ['v','Vento km/h',x=>fn(x.v),'n'],['g','Rajada km/h',x=>fn(x.g),'n'],['rad','Rad. W/m²',x=>fn(x.rad,0),'n'],['w','Folha %',x=>fn(x.w,0),'n']]
+  ['v','Vento km/h',x=>fn(x.v),'n'],['g','Rajada km/h',x=>fn(x.g),'n'],['rad','Rad. W/m²',x=>fn(x.rad,0),'n'],['w','Folha',x=>{
+   const n=canalMedido(D.d,x),v=valorFolha(x.w);
+   return n?fn(v,1)+' % · C'+n:v==null?'Estimada':fn(v,1)+' (reg.)';
+  },'n']]
   .filter(([k])=>k==='h'||D.tem(k));
  return head+`<div class="grid k4" style="margin:10px 0">${kpi.map(([v,l,t_])=>`<div class="kpi"><div class="l">${esc(t_)}</div><div class="v" style="font-size:22px">${v}</div><div class="s">${esc(l)}</div></div>`).join('')}</div>
   <div class="chart" style="height:240px"><canvas id="chDia" aria-label="Temperatura e chuva hora a hora"></canvas></div>
   ${det('diaTab','Ver as horas em tabela',`<div class="scroll" style="margin-top:12px"><table><thead><tr>${col.map(([,l,,c])=>`<th class="${c}">${esc(l)}</th>`).join('')}</tr></thead>
   <tbody>${hs.map(x=>`<tr${wet(x)?' style="background:color-mix(in srgb,var(--blue) 12%,transparent)"':''}>${col.map(([,,f,c])=>`<td class="${c}">${f(x)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`,`${hs.length} ${hs.length===1?'hora':'horas'}`)}
-  <p class="note">As horas marcadas a azul são as de folha molhada, que é o que conta para o pedrado e para a estenfiliose.</p></div>`;
+  <p class="note">As horas a azul contam como folha molhada.${medidas?' A percentagem é o máximo horário e C indica o canal da Ecowitt.':''}${estimadas?' Nas horas estimadas usam-se a chuva e a humidade relativa.':''}</p></div>`;
 }
 
 /* ---------- Leitura diária & importação ---------- */
