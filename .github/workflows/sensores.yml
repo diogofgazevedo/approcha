@@ -1,0 +1,21 @@
+# Que sensores é que cada estação está a reportar à Ecowitt. Corre só à mão, quando se
+# instala ou se tira um sensor e é preciso saber com que nome a API o devolve.
+name: Sensores das estações
+on:
+  workflow_dispatch:
+    inputs:
+      estacao:
+        description: 'Estação (vazio = as duas)'
+        type: string
+        default: ''
+permissions: { contents: read }
+jobs:
+  sensores:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      EC_APP: ${{ secrets.EC_APP }}
+      EC_KEY: ${{ secrets.EC_KEY }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 sync/sensores.py ${{ inputs.estacao }}
