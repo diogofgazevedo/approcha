@@ -66,7 +66,7 @@ if os.path.exists(cfg):
     # os modelos de doença correm todos sobre a estação escolhida nas Definições.
     for linha in open(cfg, encoding='utf-8'):
         o = json.loads(linha) if linha.strip() else {}
-        if o.get('id') == 'config':
+        if o.get('id') == 'geral':   # o documento das definições da app chama-se 'geral'
             e = (o.get('data') or {}).get('estacao')
             print(f"== estação escolhida na app: {e or 'a primeira da lista (nenhuma escolhida)'}\n")
 
