@@ -24,6 +24,7 @@ Só o que o utilizador decidiu ou o que custou a aprender. Detalhe de implementa
 - Escala fenológica = APAS (A…K), não a lista antiga.
 - Definições: botão de guardar colado ao fundo com «Por guardar» (o formulário tem ~3000 px).
 - Notificações só 7h–22h; alertas de doença só de 1/3 a 31/8.
+- Unidades dos fertilizantes (21-12-2026): cada aplicação guarda a unidade original; nunca se assume 1 L = 1 kg nem a base do teor. m/v: kg = L × teor/100; m/m: kg = kg × teor/100; a densidade só é exigida ao passar entre massa e volume. Um total nunca se multiplica pela área. Conversões impossíveis ficam fora dos balanços, com o motivo. Histórico preservado: `qtd` nunca se altera, só se acrescenta `un`. O N-P-K do rótulo não implica m/m: a base confirma-se na ficha.
 
 ## Processo
 - A passagem de documentos do ChatGPT (blocos A, B, C) integra-se por blocos, com testes; o bloco C foi o primeiro. Não importar `resultadoObservado` enquanto o B não estiver aplicado.

@@ -25,11 +25,14 @@
 5. Calibrar vento/rajada/radiação do ERA5.
 6. Rótulos de adubos em falta: gama Promi, Cytolan Algas, Eckosil, FitoAlgas Green, Calboron, Sulfacid, Co-actyl, Azuflow, Nitroshot, Rotex, ferro quelatado.
 
-## Unidades dos fertilizantes (21-12, por commitar)
-- `js/unidades.js` é o único sítio de conversão: cada adubação guarda `un` (kg/ha, L/ha, g/ha, mL/ha, kg, L) e a ficha tem `teor` (m/m ou m/v) e `dens`. m/v: kg = L × teor/100; a densidade só é exigida entre massa e volume; totais não se multiplicam pela área; o que não se calcula fica fora do balanço com o motivo. Sem `un` no registo lê-se da nota (só leitura) se `qtd` já for por hectare.
-- Fichas sem `teor` (Excelis incluído) ficam excluídas até haver base documentada; Novatec e sulfato de amónio levam `teor:'m/m'` no `dados/historico.json` (completar pela importação).
-- Migração das 178 adubações: `sync/migrar_unidades.mjs` (simulação por omissão, cópia em `sync/copias/`, `--reverter`). Não executada em produção.
+## Unidades dos fertilizantes (21-12, integrado na `main`)
+- `js/unidades.js` é o único sítio de conversão. Cada adubação guarda `un` (kg/ha, L/ha, g/ha, mL/ha, kg, L); a ficha tem `teor` (m/m ou m/v) e `dens`. Balanço, stock e tratamentos usam-no; o que não se calcula fica fora, com o motivo.
+- Sem `un` no registo, lê-se da nota da importação (só leitura) se `qtd` já for por hectare: as 178 adubações de 2023 confirmam-se (110 kg/ha, 68 L/ha). `frase.js` guarda a unidade ditada e pede confirmação se for ambígua.
+- Fichas sem `teor` ficam excluídas (Excelis incluído, sem densidade nem base documentadas). Novatec e sulfato de amónio levam `teor:'m/m'` em `dados/historico.json`: **falta correr a importação** («Adubos a completar») para chegar à base. Fichas e fertirregas só com N-P-K precisam de o confirmar na ficha.
+- Migração das 178 adubações: `sync/migrar_unidades.mjs` (simulação por omissão, cópia em `sync/copias/`, `--reverter`). **Não executada em produção.**
 
 ## Ações do utilizador
+- Correr a importação (completa o `teor` do Novatec e do sulfato) e decidir quando executar `sync/migrar_unidades.mjs --aplicar --confirmo`.
+- Documentar densidade e base do teor do Excelis (rótulo da Timac) na ficha.
 - Inspecionar a MeteoPóvoa; quando voltar, a troca de estação continua manual.
 - Rodar a chave secreta do Supabase colada no chat numa sessão antiga (nunca foi usada nem guardada).
