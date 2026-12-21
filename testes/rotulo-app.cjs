@@ -1,0 +1,42 @@
+// Leitor de rótulos na app: fotografias em sequência, produto existente, autorização para substituir, nada de imagens guardadas.
+const {chromium}=require('playwright'),fs=require('fs'),path=require('path'),assert=require('node:assert/strict');
+const R=require('path').resolve(__dirname,'..'),png=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==','base64');
+const TXT=[`ADUBOMAX SOLUB 21\nFertilizante granulado\nComposição (% p/p)\nAzoto (N) total 21 %\nAzoto amoniacal 21 %\nZinco (Zn) 0,5 %\nCont. líquido: 25 kg`,`Azoto (N) total 21 %\nTrióxido de enxofre (SO3) solúvel em água 60 %\nCálcio 3 %`];
+const db={parcelas:[{id:'a',nome:'N',area:1}],config:[{id:'geral',estacao:'e'}],estacoes:[{id:'e',nome:'S',lat:39,lon:-9}],meteo:[],
+ insumos:[{id:'i1',nome:'Adubomax Solub 21',cat:'Adubo de solo',n:20}]};
+(async()=>{const b=await chromium.launch();const c=await b.newContext({viewport:{width:390,height:844},serviceWorkers:'block'});const p=await c.newPage();const erros=[];
+ p.on('pageerror',e=>erros.push(e.message));p.on('console',m=>m.type()==='error'&&erros.push(m.text()));
+ await p.addInitScript(D=>{window.__FALSO={db:JSON.parse(D),sessao:true}},JSON.stringify(db));
+ await p.route(/^https?:/,r=>{const u=new URL(r.request().url());
+  if(u.hostname==='approcha.local'){const f=path.join(R,decodeURIComponent(u.pathname));return fs.existsSync(f)?r.fulfill({path:f,contentType:f.endsWith('.js')?'text/javascript':f.endsWith('.css')?'text/css':'text/html'}):r.fulfill({status:404,body:''})}
+  if(u.pathname.includes('@supabase/supabase-js'))return r.fulfill({path:path.join(__dirname,'supabase_falso.js'),contentType:'text/javascript'});
+  if(/tesseract/.test(u.href))return r.fulfill({contentType:'text/javascript',body:`window.__T=${JSON.stringify(TXT)};window.__N=0;window.Tesseract={createWorker:async(l,n,o)=>({recognize:async()=>{o.logger({status:'recognizing text',progress:.5});return {data:{text:window.__T[window.__N++]}}},terminate:async()=>{window.__term=1}})}`});
+  if(u.pathname.endsWith('/chart.umd.js'))return process.env.CHART_JS?r.fulfill({path:process.env.CHART_JS,contentType:'text/javascript'}):r.fulfill({body:'',contentType:'text/javascript'});
+  return r.fulfill({status:200,body:''})});
+ await p.goto('http://approcha.local/index.html#painel');await p.waitForFunction(()=>document.body.textContent.includes('Dados: base de dados partilhada'));
+ await p.evaluate(()=>location.hash='insumos');await p.waitForSelector('#bRot');await p.click('#bRot');
+ await p.setInputFiles('#rtGal',[{name:'a.png',mimeType:'image/png',buffer:png},{name:'b.png',mimeType:'image/png',buffer:png}]);
+ assert.equal(await p.locator('.rt-fotos img').count(),2);
+ await p.click('#rtLer');await p.waitForSelector('#rtProd',{timeout:15000});
+ assert.equal(await p.evaluate(()=>window.__N),2);assert.equal(await p.evaluate(()=>window.__term),1);          // lidas em sequência; motor libertado
+ assert.equal(await p.inputValue('#rtProd'),'i1');                                                           // produto existente detetado
+ assert.equal(await p.inputValue('[data-c=n_amon]'),'21');assert.equal(await p.inputValue('[data-c=n]'),'21');
+ assert.equal(await p.inputValue('[data-c=emb]'),'25 kg');assert.equal(await p.inputValue('[data-c=zn]'),'0,5');
+ assert.ok(await p.locator('[data-sub=n]').count());                                                          // N da ficha (20) ≠ 21: pede autorização
+ assert.match(await p.locator('.rt-txt').first().textContent(),/ADUBOMAX/);
+ assert.equal(await p.locator('[data-amb]').count(),1);
+ await p.click('#fs');await p.waitForTimeout(300);                                                            // sem autorizar: N mantém-se
+ const r=await p.evaluate(async()=>{const {S}=await import('./js/dados.js');const i=S.insumos.get('i1');return {n:i.n,zn:i.zn,emb:i.emb,estado:i.estado,rot:!!i.rot,imgs:JSON.stringify(i).includes('blob:')}});
+ assert.equal(r.n,20);assert.equal(r.zn,.5);assert.equal(r.emb,'25 kg');assert.equal(r.estado,'sólido');assert.ok(r.rot);assert.ok(!r.imgs);
+ assert.ok(await p.evaluate(()=>{const d=document.querySelector('#dlg');return d.scrollWidth<=d.clientWidth+1}));   // sem scroll horizontal no telemóvel
+ // segunda leitura: o N da ficha só muda com autorização expressa
+ await p.evaluate(()=>{window.__N=0});await p.click('#bRot');
+ await p.setInputFiles('#rtGal',[{name:'a.png',mimeType:'image/png',buffer:png}]);await p.click('#rtLer');await p.waitForSelector('#rtProd',{timeout:15000});
+ await p.check('[data-sub=n]');await p.click('#fs');await p.waitForTimeout(300);
+ assert.equal(await p.evaluate(async()=>(await import('./js/dados.js')).S.insumos.get('i1').n),21);
+ // as faturas continuam a usar o mesmo OCR, com o seu texto de progresso
+ const fat=await p.evaluate(async()=>{const {ocr}=await import('./js/stock.js');window.__N=0;let vis='';const o=new MutationObserver(()=>{vis+=document.getElementById('stAv')?.textContent+'|'});o.observe(document.body,{subtree:true,childList:true,characterData:true});
+  const bmp=await (await fetch('data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==')).blob();
+  const t=await ocr(bmp);await new Promise(r=>setTimeout(r,50));return {t:t.slice(0,8),vis}});
+ assert.equal(fat.t,'ADUBOMAX');assert.match(fat.vis,/A ler a fatura… 50 %/);
+ assert.deepEqual(erros,[]);console.log('OK · Leitor de rótulos na app');await b.close()})().catch(e=>{console.error(e);process.exit(1)});

@@ -98,14 +98,17 @@ async function pdfImagem(f){
  const c=document.createElement('canvas');c.width=vp.width;c.height=vp.height;await pg.render({canvasContext:c.getContext('2d'),viewport:vp}).promise;return c;
 }
 const TESS='https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js';
-let tWorker=null;
-async function ocr(img){
- aviso('A preparar a leitura (só da primeira vez demora, descarrega ~5 MB)…');
- await loadJs(TESS);
- if(!tWorker)tWorker=await window.Tesseract.createWorker('por',1,{logger:m=>{if(m.status==='recognizing text')aviso('A ler a fatura… '+Math.round(m.progress*100)+' %')}});
+let tWorker=null,ocrEtq='a fatura',ocrSay=null;
+// img: ficheiro/imagem; etq: o que se está a ler (texto do progresso); pre: prefixo, p. ex. «Foto 2 de 3 · ».
+async function ocr(img,etq='a fatura',pre='',prog=null){
+ ocrSay=prog||((t)=>aviso(t));ocrSay(pre+'A preparar a leitura (só da primeira vez demora, descarrega ~5 MB)…');
+ await loadJs(TESS);ocrEtq=pre+'A ler '+etq;
+ if(!tWorker)tWorker=await window.Tesseract.createWorker('por',1,{logger:m=>{if(m.status==='recognizing text')ocrSay(ocrEtq+'… '+Math.round(m.progress*100)+' %',Math.round(m.progress*100))}});
  const src=await prepara(img);
- const {data}=await tWorker.recognize(src);aviso('');return data.text||'';
+ const {data}=await tWorker.recognize(src);ocrSay('');src.width=src.height=0;return data.text||'';
 }
+// liberta a memória do motor (no iPhone convém depois de várias fotografias)
+async function ocrLibertar(){if(tWorker){const w=tWorker;tWorker=null;try{await w.terminate()}catch{}}}
 function aviso(t){let a=document.getElementById('stAv');if(!a){a=document.createElement('div');a.id='stAv';a.className='stav';a.setAttribute('role','status');document.body.appendChild(a)}a.textContent=t;a.hidden=!t}
 // ajustar o tamanho (capturas de ecrã ampliadas ~2,5×, fotos grandes reduzidas), cinzento e um pouco mais de contraste (contraste forte troca 5 por S)
 async function prepara(img){
@@ -289,4 +292,4 @@ function openContagem(rec){
 }
 const ultDia=r=>r?.data||null;
 
-export {vStock,afterStock,stockTudo,stockBaixo,lerTexto,lerLinha,lerFicheiro,abrirColar,openEntrada,candidatos,procura,baseU,keyNome,nomeDe,ocr};
+export {vStock,afterStock,stockTudo,stockBaixo,lerTexto,lerLinha,lerFicheiro,abrirColar,openEntrada,candidatos,procura,baseU,keyNome,nomeDe,ocr,ocrLibertar};

@@ -102,3 +102,18 @@ export function quantidadeDitada(d){
  if((d.parcelas||0)>1)return {qtd,pedir:'unidade (total por parcela ou repartido pelas parcelas?)'};
  return {qtd,un};
 }
+
+// Teor lido de um rótulo → percentagem na base em que está escrito. Só mudança de escala (g/L ÷ 10 = % m/v,
+// g/kg ÷ 10 = % m/m, mg ÷ 10 000): nunca passa de m/v a m/m, que exigiria uma densidade. `%` sem base devolve base null.
+export function teorEmPercentagem(v,un){
+ const u=String(un||'').toLowerCase().replace(/\s+/g,'');
+ let base=null,f=1;
+ if(u.startsWith('%')){const m=u.slice(1).replace(/[()]/g,'');base=/^(?:p\/p|m\/m|w\/w)$/.test(m)?'m/m':/^(?:p\/v|m\/v|w\/v)$/.test(m)?'m/v':null}
+ else if(u==='g/100g')base='m/m';else if(u==='g/100ml')base='m/v';
+ else if(u==='g/kg'){base='m/m';f=.1}else if(u==='g/l'){base='m/v';f=.1}
+ else if(u==='mg/kg'){base='m/m';f=1e-4}else if(u==='mg/l'){base='m/v';f=1e-4}
+ else return {motivo:'unidade «'+un+'» desconhecida'};
+ const n=num(v);
+ if(n==null)return {motivo:'sem valor'};
+ return {pct:Math.round(n*f*1e9)/1e9,base};
+}

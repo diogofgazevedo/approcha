@@ -642,3 +642,13 @@ tr.best td:first-child{box-shadow:inset 3px 0 0 var(--ok)}
 :root[data-theme=dark] .ep-escuro{display:flex}
 :root[data-theme=dark] .ep-head{background:color-mix(in srgb,var(--ep-bosque),#101e15 62%);color:var(--ep-fundo)}
 :root[data-theme=dark] .ep-pista .ep-icon{color:var(--ep-fundo)}
+/* leitor de rótulos */
+.rt-fotos{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0}.rt-fotos figure{position:relative;margin:0;width:84px}
+.rt-fotos img{width:84px;height:84px;object-fit:cover;border-radius:10px;border:1px solid var(--line)}
+.rt-fotos button{position:absolute;top:2px;right:2px;padding:0 6px;min-height:26px}.rt-fotos .rt-b{position:absolute;left:4px;bottom:4px}
+.rt-g{margin:16px 0 4px;font-size:15px}.rt-row{display:grid;grid-template-columns:1fr auto;gap:2px 8px;align-items:end;padding:6px 0 6px 8px;border-left:3px solid var(--line);margin-bottom:4px}
+.rt-row label{display:flex;flex-direction:column;gap:2px;font-size:13px}.rt-row .note{grid-column:1/-1;margin:0}.rt-row.rt-ok{border-color:var(--ok)}.rt-row.rt-duv{border-color:var(--amber)}.rt-row.rt-con{border-color:var(--alert)}
+.rt-b{font-size:11px;font-weight:600;padding:1px 7px;border-radius:99px;border:1px solid currentColor;white-space:nowrap}.rt-b.rt-ok{color:var(--ok)}.rt-b.rt-duv{color:var(--amber)}.rt-b.rt-con{color:var(--alert)}.rt-b.rt-fal{color:var(--mute)}
+.rt-orig{font-style:italic;word-break:break-word}.rt-sub{grid-column:1/-1;font-size:13px}.rt-aviso{color:var(--amber)}
+.rt-txt{white-space:pre-wrap;font-size:12px;max-height:220px;overflow:auto;background:var(--bg);padding:8px;border-radius:8px}
+#rtBar{width:100%}

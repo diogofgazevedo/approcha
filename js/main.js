@@ -186,6 +186,7 @@ function after(r){
   const fq=$('#fq');if(fq){fq.oninput=()=>{flt.q=fq.value;const p=fq.selectionStart;render();const n=$('#fq');n.focus();n.setSelectionRange(p,p)}}
   $('#fp')&&($('#fp').onchange=e=>{flt.parcela=e.target.value;render()});
   $('#fa')&&($('#fa').onchange=e=>{flt.ano=e.target.value;render()});
+  $('#bRot')&&($('#bRot').onclick=()=>import('./rotulo.js').then(m=>m.openRotulo()));
   $('#bCsv').onclick=()=>saveFile(r+'-'+today()+'.csv','﻿'+csvOf(MOD[r]),'text/csv');
   if(r==='tratamentos')afterTrat();
   if(r==='fertirrega')afterFert();

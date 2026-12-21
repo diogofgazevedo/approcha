@@ -20,7 +20,7 @@
 ## Pendente (por ordem recomendada)
 1. ~~Bloco B~~ **integrado a 21-12** (`aplicacoes.js`, `balancos.js`, `resultadoObservado`, testes `revisao.*`). Ajuste meu: `unidade()` devolve null para litros sem densidade (não assume 1 kg/L). Falta confirmar na app com dados reais as contagens por produto e os balanços.
 2. ~~Bloco A~~ **integrado a 21-12** (`js/epocas.js`: topo compacto + faixa da época com fase do ano; `testes/epocas.mjs`). A faixa corre dentro de `seguro()` no Painel: se falhar fica vazia e o Painel continua. Verificado em 13 datas × desktop/iPhone, 0 erros.
-3. Leitor de rótulos por foto (`js/rotulo.js`): desenhado, nunca escrito.
+3. ~~Leitor de rótulos por foto~~ **feito para fertilizantes** (branch `claude/rotulos-fertilizantes`, por integrar): `js/rotulo.js` (janela) + `js/rotulo_ler.js` (interpretação), botão «Ler rótulo» em Adubos e adjuvantes. Falta o de fitofármacos (acrescentar grupos de campos e a função de montar a ficha; o APV cruza com o catálogo DGAV) e experimentar com rótulos reais no iPhone.
 4. Cartão «Frio e colheita» calibrado a 300-350 h (não 550 h); outros cartões de análise.
 5. Calibrar vento/rajada/radiação do ERA5.
 6. Rótulos de adubos em falta: gama Promi, Cytolan Algas, Eckosil, FitoAlgas Green, Calboron, Sulfacid, Co-actyl, Azuflow, Nitroshot, Rotex, ferro quelatado.
@@ -30,6 +30,13 @@
 - Sem `un` no registo, lê-se da nota da importação (só leitura) se `qtd` já for por hectare: as 178 adubações de 2023 confirmam-se (110 kg/ha, 68 L/ha). `frase.js` guarda a unidade ditada e pede confirmação se for ambígua.
 - Fichas sem `teor` ficam excluídas (Excelis incluído, sem densidade nem base documentadas). Novatec e sulfato de amónio levam `teor:'m/m'` em `dados/historico.json`: **falta correr a importação** («Adubos a completar») para chegar à base. Fichas e fertirregas só com N-P-K precisam de o confirmar na ficha.
 - Migração das 178 adubações: `sync/migrar_unidades.mjs` (simulação por omissão, cópia em `sync/copias/`, `--reverter`). **Não executada em produção.**
+
+## Leitor de rótulos (21-12, branch `claude/rotulos-fertilizantes`)
+- Várias fotografias (câmara ou galeria) lidas **uma de cada vez** com o Tesseract das faturas (`ocr()` em stock.js, com progresso «Foto 2 de 3» e motor libertado no fim); nada é guardado nem enviado. Texto → `rotulo_ler.js` (sem DOM) → ficha editável com estados lido / confirmar / contraditório / em falta, texto OCR consultável e trecho original por campo.
+- Reconhece N, P₂O₅, K₂O, CaO, MgO, SO₃, B, Cu, Fe, Mn, Mo, Zn, matéria orgânica, carbono orgânico, aminoácidos, formas do azoto, pH, estado físico, embalagem, densidade, fabricante; unidades % m/m, % m/v, g/L, g/kg, mg/L, mg/kg (`teorEmPercentagem` em unidades.js: só muda a escala, o original fica em `rot`).
+- Totais e frações separados (nunca somados); elemento ≠ óxido («Cálcio» sem fórmula fica por classificar); base do teor e densidade só se escritas; título N-P-K só como pista.
+- Produto existente detetado pelo nome: preenche o que está vazio e só substitui o que o utilizador autorizar.
+- Testes: `testes/rotulo.mjs` (texto) e `testes/rotulo-app.cjs` (app).
 
 ## Ações do utilizador
 - Correr a importação (completa o `teor` do Novatec e do sulfato) e decidir quando executar `sync/migrar_unidades.mjs --aplicar --confirmo`.
