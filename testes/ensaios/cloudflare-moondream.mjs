@@ -4,7 +4,8 @@
 // NODE_EXTRA_CA_CERTS=/root/.ccr/ca-bundle.crt para o pedido passar pelo proxy.
 // Opcionais: CF_MODELO (por omissão @cf/moondream/moondream3.1-9B-A2B), CF_MAX_TOKENS (1024), CF_NEURONS_MAX (por omissão 7000: pára antes de gastar a quota diária gratuita de 10 000), CF_API_BASE.
 // Esquema (confirmado pelo dono na documentação oficial): entrada {task:'query', image:<Data URI base64>, question,
-// reasoning:false, max_tokens:1024}; saída result.answer.
+// reasoning:false, max_tokens:1024}; saída result.answer e result.metrics
+// (input_tokens, output_tokens). Um result sem texto conta como falha, mesmo com HTTP 200.
 // Uso: node testes/ensaios/cloudflare-moondream.mjs <pasta-fotos> <pasta-saida> [--so=01,02]
 // A saída (NN.txt, tempos.json, uso.json) avalia-se com testes/avaliar-texto.cjs + avaliar-metricas.cjs.
 import fs from 'node:fs';import path from 'node:path';import {execFileSync} from 'node:child_process';
@@ -37,12 +38,13 @@ for(const f of fs.readdirSync(fotos).filter(f=>/\.jpe?g$/i.test(f)).sort()){
   const r=await fetch(`${base}/accounts/${conta}/ai/run/${modelo}`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(corpo(b64))});
   const j=await r.json().catch(()=>({}));
   if(!r.ok||j.success===false)err=(j.errors?.[0]?.message||'HTTP '+r.status).slice(0,160);
-  else{txt=texto(j.result);u=j.result?.usage||j.usage||null}
+  else{txt=texto(j.result);u=j.result?.metrics||j.result?.usage||j.usage||null}
  }catch(e){err=String(e.message||e).slice(0,160)}
- tempos[k]=Date.now()-t0;uso.pedidos++;if(err)uso.falhas++;
+ tempos[k]=Date.now()-t0;uso.pedidos++;
+ const vazio=!err&&!txt.trim();if(err||vazio)uso.falhas++;
  const n=err?null:neurons(u);if(!err){if(n==null)uso.pedidosSemMetricas++;else uso.neuronsConhecidos+=n}
- uso.porFoto[k]={ms:tempos[k],neurons:err?'sem pedido concluído':n==null?'desconhecido':Math.round(n*10)/10,erro:err||undefined};
- fs.writeFileSync(path.join(saida,k+'.txt'),txt);console.log(k,err?'ERRO '+err:'ok '+tempos[k]+' ms · consumo '+(n==null?'desconhecido':Math.round(n)+' Neurons'));
+ uso.porFoto[k]={ms:tempos[k],neurons:err?'sem pedido concluído':n==null?'desconhecido':Math.round(n*10)/10,erro:err||(vazio?'resposta vazia':undefined)};
+ fs.writeFileSync(path.join(saida,k+'.txt'),txt);console.log(k,err?'ERRO '+err:(vazio?'RESPOSTA VAZIA ':'ok ')++tempos[k]+' ms · consumo '+(n==null?'desconhecido':Math.round(n)+' Neurons'));
  if(err&&/auth|token|permission|10000|quota|limit|forbidden|403|401/i.test(err)){console.error('A parar: '+err);break}
 }
 fs.writeFileSync(path.join(saida,'tempos.json'),JSON.stringify(tempos));fs.writeFileSync(path.join(saida,'uso.json'),JSON.stringify(uso,null,1));
