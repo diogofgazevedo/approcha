@@ -30,3 +30,4 @@ Só o que o utilizador decidiu ou o que custou a aprender. Detalhe de implementa
 
 ## Processo
 - A passagem de documentos do ChatGPT (blocos A, B, C) integra-se por blocos, com testes; o bloco C foi o primeiro. Não importar `resultadoObservado` enquanto o B não estiver aplicado.
+- Gestão do catálogo (21-12-2026): toda a validação/correção/rejeição fica no `historico` do documento e preserva-o na reimportação; composição nutricional só desempata (nunca identifica sozinha); enriquecimento por rótulo só com confirmação, sem fotografias e sem duplicar; equivalentes são sugestões, não substituições.

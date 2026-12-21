@@ -2,7 +2,7 @@
 const {chromium}=require('playwright'),fs=require('fs'),path=require('path'),assert=require('node:assert/strict');
 const R=require('path').resolve(__dirname,'..'),png=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==','base64');
 const TXT=[`ADUBOMAX SOLUB 21\nFertilizante granulado\nComposição (% p/p)\nAzoto (N) total 21 %\nAzoto amoniacal 21 %\nZinco (Zn) 0,5 %\nCont. líquido: 25 kg`,`Azoto (N) total 21 %\nTrióxido de enxofre (SO3) solúvel em água 60 %\nCálcio 3 %`];
-const TXT2=['DURAMON LIQUIDO UNICA 15-5-5 NEUTRO\nFertinagro\nAzoto (N) total 15,0 %'];
+const TXT2=['DURAMON LIQUIDO UNICA 15-5-5 NEUTRO\nFertinagro\nAzoto (N) total 15,0 %'],TXT3=['AGROMIX NOVO\nFertilizante granulado\nComposição (% p/p)\nAzoto (N) total 9,0 %\nÓxido de potássio (K2O) 18 %\nCont. líquido: 5 kg'];
 const db={parcelas:[{id:'a',nome:'N',area:1}],config:[{id:'geral',estacao:'e'}],estacoes:[{id:'e',nome:'S',lat:39,lon:-9}],meteo:[],
  insumos:[{id:'i1',nome:'Adubomax Solub 21',cat:'Adubo de solo',n:20}]};
 (async()=>{const b=await chromium.launch();const c=await b.newContext({viewport:{width:390,height:844},serviceWorkers:'block'});const p=await c.newPage();const erros=[];
@@ -11,7 +11,7 @@ const db={parcelas:[{id:'a',nome:'N',area:1}],config:[{id:'geral',estacao:'e'}],
  await p.route(/^https?:/,r=>{const u=new URL(r.request().url());
   if(u.hostname==='approcha.local'){const f=path.join(R,decodeURIComponent(u.pathname));return fs.existsSync(f)?r.fulfill({path:f,contentType:f.endsWith('.js')?'text/javascript':f.endsWith('.css')?'text/css':'text/html'}):r.fulfill({status:404,body:''})}
   if(u.pathname.includes('@supabase/supabase-js'))return r.fulfill({path:path.join(__dirname,'supabase_falso.js'),contentType:'text/javascript'});
-  if(/tesseract/.test(u.href))return r.fulfill({contentType:'text/javascript',body:`window.__T=${JSON.stringify(TXT.concat(TXT2))};window.__N=0;window.Tesseract={createWorker:async(l,n,o)=>({recognize:async()=>{o.logger({status:'recognizing text',progress:.5});return {data:{text:window.__T[window.__N++]}}},terminate:async()=>{window.__term=1}})}`});
+  if(/tesseract/.test(u.href))return r.fulfill({contentType:'text/javascript',body:`window.__T=${JSON.stringify(TXT.concat(TXT2,TXT3,TXT3))};window.__N=0;window.Tesseract={createWorker:async(l,n,o)=>({recognize:async()=>{o.logger({status:'recognizing text',progress:.5});return {data:{text:window.__T[window.__N++]}}},terminate:async()=>{window.__term=1}})}`});
   if(u.pathname.endsWith('/chart.umd.js'))return process.env.CHART_JS?r.fulfill({path:process.env.CHART_JS,contentType:'text/javascript'}):r.fulfill({body:'',contentType:'text/javascript'});
   return r.fulfill({status:200,body:''})});
  await p.goto('http://approcha.local/index.html#painel');await p.waitForFunction(()=>document.body.textContent.includes('Dados: base de dados partilhada'));
@@ -68,4 +68,43 @@ const db={parcelas:[{id:'a',nome:'N',area:1}],config:[{id:'geral',estacao:'e'}],
  assert.equal(await p.evaluate(async()=>(await import('./js/dados.js')).S.insumos.size),antes+1);                // não toca em Adubos e adjuvantes
  await p.click('#ccDes');await p.waitForFunction(()=>/Novas 357/.test(document.querySelector('#frm table').innerText.replace(/\s+/g,' ')),null,{timeout:15000});
  await p.click('#fc');
+ // gestão do catálogo: importar, pesquisar, filtrar, validar/corrigir/rejeitar com histórico, equivalentes
+ await p.click('#bCatF');await p.waitForSelector('#ccImp');await p.click('#ccImp');
+ await p.waitForFunction(()=>/Novas 0/.test(document.querySelector('#frm table').innerText.replace(/\s+/g,' ')),null,{timeout:15000});await p.click('#fc');
+ await p.click('#bCatG');await p.waitForSelector('#gQ');
+ const cont=async()=>(await p.locator('#gCont').innerText()).replace(/\s+/g,' ');
+ assert.match(await cont(),/357 de 357/);
+ await p.fill('#gQ','duramon');assert.match(await cont(),/^(\d+) de 357/);const nd=+(await cont()).match(/^(\d+)/)[1];assert.ok(nd>=1&&nd<30);
+ await p.fill('#gQ','');await p.selectOption('#gMarca','Fertinagro');assert.match(await cont(),/89 de 357/);
+ await p.selectOption('#gMerc','PT');assert.ok(+(await cont()).match(/^(\d+)/)[1]<89);await p.selectOption('#gMerc','');await p.selectOption('#gMarca','');
+ await p.selectOption('#gNut','N');await p.fill('#gMin','15');await p.fill('#gMax','15');await p.locator('#gMax').dispatchEvent('change');
+ assert.ok(+(await cont()).match(/^(\d+)/)[1]>=1);                                                           // composição: N = 15 %
+ await p.selectOption('#gNut','');await p.fill('#gMin','');await p.fill('#gMax','');await p.locator('#gMax').dispatchEvent('change');
+ await p.fill('#gQ','Duramon Liquido Unica 15-5-5-Neutro');await p.click('.rt-linha');await p.waitForSelector('.rt-det');
+ await p.click('[data-fa=validar]');await p.waitForSelector('.rt-ok:text("validada")');
+ await p.click('[data-ta="rejeitar:1"]');await p.fill('[data-tv="0"]','14,5');await p.click('[data-ta="corrigir:0"]');
+ await p.waitForSelector('.rt-riscado');
+ const fd=await p.evaluate(async()=>{const m=await import('./js/catfert.js');return (await m.fontesCatalogo({rejeitadas:true})).find(f=>f.referencia==='Duramon Liquido Unica 15-5-5-Neutro')});
+ assert.equal(fd.revisao,'validada');assert.equal(fd.teores[1].estado,'rejeitado');assert.equal(fd.teores[0].percentagem,14.5);assert.equal(fd.teores[0].percentagemOriginal,15);assert.ok(fd.historico.length>=3);
+ await p.selectOption('#gVal','validada');assert.match(await cont(),/^1 de 357/);await p.selectOption('#gVal','');
+ await p.click('[data-fa=rejeitar]');await p.selectOption('#gVal','rejeitada');assert.match(await cont(),/^1 de 357/);
+ await p.click('[data-fa=reabrir]');await p.selectOption('#gVal','');
+ await p.click('[data-eqf]');await p.waitForSelector('.rt-eqr');assert.ok(await p.locator('.rt-eqr').count()>=1);assert.match(await p.locator('.rt-eqr').first().innerText(),/% semelhante/);
+ await p.click('#fx');
+ // uma nova importação já não mexe nas fontes editadas
+ await p.click('#bCatF');await p.waitForSelector('#ccImp');assert.match(await conta(),/Já na base \(ignoradas\) 356/);assert.match(await conta(),/Preservadas 1/);await p.click('#fc');
+ // enriquecer o catálogo com um rótulo confirmado (produto novo): uma só fonte, mesmo se repetido, sem imagens
+ const nCat=()=>p.evaluate(async()=>{const m=await import('./js/catfert.js');return (await m.fontesCatalogo({rejeitadas:true})).length});
+ assert.equal(await nCat(),357);
+ for(const rep of [1,2]){
+  await p.evaluate(()=>location.hash='insumos');await p.waitForSelector('#bRot');await p.click('#bRot');
+  await p.setInputFiles('#rtGal',[{name:'d.png',mimeType:'image/png',buffer:png}]);await p.click('#rtLer');await p.waitForSelector('#rtProd',{timeout:15000});
+  if(rep===1){assert.equal(await p.inputValue('#rtProd'),'');}
+  if(rep===1){await p.fill('[data-c=nome]','Agromix Novo');await p.fill('[data-c=fab]','Marca Teste')}else assert.notEqual(await p.inputValue('#rtProd'),'');   // à segunda, o produto já existe e é reconhecido
+  await p.check('#rtEnr');await p.selectOption('#rtMerc','PT');await p.click('#fs');await p.waitForTimeout(400);
+ }
+ assert.equal(await nCat(),358);
+ const rt=await p.evaluate(async()=>{const m=await import('./js/catfert.js');const f=(await m.fontesCatalogo()).find(x=>x.origem==='rotulo');const {S}=await import('./js/dados.js');return {f,n:[...S.insumos.values()].filter(i=>i.nome==='Agromix Novo').length,l:[...S.insumos.values()].find(i=>i.nome==='Agromix Novo')?.catalogo}});
+ assert.equal(rt.f.revisao,'validada');assert.equal(rt.f.mercado,'PT');assert.equal(rt.f.url,null);assert.deepEqual(rt.f.teores.map(t=>[t.nutriente,t.percentagem,t.estado]).sort(),[['K2O',18,'validado'],['N',9,'validado']]);
+ assert.ok(!JSON.stringify(rt.f).match(/blob:|data:image/));assert.equal(rt.l[0].id,rt.f.id);assert.ok(rt.n>=1);
  assert.deepEqual(erros,[]);console.log('OK · Leitor de rótulos na app');await b.close()})().catch(e=>{console.error(e);process.exit(1)});
