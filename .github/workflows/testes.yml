@@ -7,8 +7,8 @@ on:
 permissions: { contents: read }
 jobs:
   rapido:
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
+    runs-on: ubuntu-slim
+    timeout-minutes: 14
     env:
       SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
       SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
@@ -24,7 +24,7 @@ jobs:
         with: { path: ~/.cache/ms-playwright, key: pw-1.49-chromium }
       - run: npm i --no-save --no-audit --no-fund playwright@1.49.1 && (npx playwright install --with-deps chromium || npx playwright install chromium)
       - name: Dados de teste (do Supabase)
-        run: python3 sync/supabase.py baixar config meteo estacoes parcelas tratamentos insumos
+        run: python3 sync/supabase.py baixar config meteo estacoes parcelas tratamentos insumos && python3 testes/ensaios/contar.py sync/db
       - run: node testes/rapido.js sync/db
       - run: node testes/rapido.js --supabase sync/db
       - run: node testes/rapido.js sync/db 2026-05-15

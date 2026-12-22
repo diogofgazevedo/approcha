@@ -12,6 +12,9 @@ Só o que o utilizador decidiu ou o que custou a aprender. Detalhe de implementa
 - **`dados/historico.json` não se publica** (22-12-2026, privacidade): fica no repositório, o `publicar.sh` tira-o do site e o que já foi importado fica no Supabase. O repositório é público, por isso continua visível no GitHub.
 - **Calda: regista-se o total gasto** (22-12-2026); L/ha é calculado. Um tratamento novo nunca assume um volume: sem litros, as doses por 100 L não dão quantidades nem descontam stock, e a app avisa. Os avisos informam, nunca impedem de guardar.
 
+- **Passagem leve ou completa decide-se uma só vez**, ao descarregar (22-12-2026), e o `hora.py` obedece: sem isso o histórico podia correr sem os dados e ser refeito do vazio.
+- A vigia não dá por resolvido o que uma passagem leve não verificou.
+
 ## Estações e meteorologia
 - **Estação base dos modelos: MeteoPóvoa II (ILAMAS22)**, por ter o sensor de folha molhada (WN35, canal 1). MeteoPóvoa (ILAMAS7) é plano B. **A troca é sempre à mão** pelo utilizador; a app só avisa (`estAviso`), nunca troca sozinha.
 - Fonte do histórico por idade: hoje + 7 dias Ecowitt; mais antigo WU; horas em falta ERA5. Anos 2016+ reconstruídos com ERA5 **só temperatura, humidade e chuva**, nas duas estações, **uma por passagem** (alternar por hora; as duas juntas deram HTTP 429 na previsão).
