@@ -1,7 +1,8 @@
-import {addD,esc,fdate,fn,pad,pd,sum,today} from './util.js';
+import {ALVOS,addD,esc,fdate,fn,pad,pd,sum,today} from './util.js';
 import {all,days,stationOf} from './dados.js';
 import {DOEN,P,fen,janelaCorte,lembretes,models,riskCal} from './modelos.js';
-import {tratAll} from './tratamentos.js';
+import {alvoDe,tratAll} from './tratamentos.js';
+import {lavados,parcelasTratadas} from './aplicacoes.js';
 import {PV,prevAnalysis} from './meteo.js';
 import {pname} from './main.js';
 // alertas só na época ativa do pomar: da pré-floração (início de março) ao fim de agosto
@@ -16,21 +17,36 @@ function treatAlerts(){const ob=obsAlerts();if(!alertOn())return ob;
  const out=[],t0=today(),est=stationOf(),M=est?models(est):{ok:false},p=PV(),A=p?prevAnalysis(p):[];
  const dnm=d=>d===t0?'hoje':d===addD(t0,1)?'amanhã':pd(d).toLocaleDateString('pt-PT',{weekday:'long',day:'numeric',month:'numeric'});
  const T=tratAll(),feitos=T.filter(x=>x.estado==='Realizado'&&x.data<=t0).sort((a,b)=>a.data<b.data?1:-1);
- const txt=x=>[x.alvo,...x.produtos.map(q=>[q.nome,q.alvo,q.subst].join(' '))].join(' ');
+ const todas=all('parcelas').map(x=>x.id),trata=(x,re)=>parcelasTratadas(x,s=>re.test(s),todas);
+ const onde=ids=>ids.length&&ids.length<todas.length?ids.map(pname).map(esc).join(', '):'';
  const prods=x=>x.produtos.map(q=>q.nome).filter(Boolean).join(' + ')||'tratamento';
  const chuvaDesde=d=>est?sum(days(est.id,addD(d,1),t0).map(x=>x.chuva||0)):0;
- const estado=re=>{const lt=feitos.find(x=>re.test(txt(x)));if(!lt)return{lt:null,prot:false};
-  const dias=Math.round((pd(t0)-pd(lt.data))/864e5),mm=chuvaDesde(lt.data);return{lt,dias,mm,prot:dias<P.trat.prot&&mm<P.trat.lavagem}};
- // 1) risco das doenças (calendário de risco): só dias na época da doença e sem tratamento a proteger
+ // último tratamento contra a doença em alguma das parcelas `ids`
+ const estado=(re,ids)=>{const lt=feitos.find(x=>{const p=trata(x,re);return p&&(!ids.length||p.some(id=>ids.includes(id)))});if(!lt)return{lt:null};
+  return{lt,dias:Math.round((pd(t0)-pd(lt.data))/864e5),mm:chuvaDesde(lt.data)}};
+ // 1) risco das doenças (calendário de risco): só dias na época da doença, nas parcelas sem tratamento a proteger
  let RCa=null;try{RCa=riskCal(est)}catch(_){}
- if(RCa)for(const [ri,[k,nome,re]] of DOEN.entries()){const r=RCa.rows[ri],c=r.cells.find(c=>c.d>=addD(t0,-2)&&c.on&&c.lv>=1&&c.lv<9&&!c.prot);if(!c)continue;
-  if(T.some(x=>x.estado==='Planeado'&&x.data>=t0&&re.test(txt(x))))continue;// já há tratamento planeado: o alerta do plano chega
-  const E=estado(re),ult=E.lt?` Último tratamento a ${fdate(E.lt.data)} (${esc(prods(E.lt))})${E.mm>=P.trat.lavagem?`, lavado por ${fn(E.mm,0)} mm de chuva`:`, há ${E.dias} dias`}.`:' Sem tratamento registado para esta doença.';
+ if(RCa)for(const [ri,[k,nome,re]] of DOEN.entries()){const r=RCa.rows[ri];
+  // o que já está planeado não se repete aqui (o alerta do plano chega), mas só nas parcelas do plano
+  const PL=T.filter(x=>x.estado==='Planeado'&&x.data>=t0).map(x=>trata(x,re)).filter(Boolean);
+  if(PL.length&&!todas.length)continue;
+  const plan=new Set(PL.flat()),resta=c=>c.falta.filter(id=>!plan.has(id));
+  const c=r.cells.find(c=>c.d>=addD(t0,-2)&&c.on&&c.lv>=1&&c.lv<9&&!c.prot&&(!todas.length||resta(c).length));if(!c)continue;
+  const falta=resta(c),so=onde(falta);
+  const E=estado(re,falta),ult=(so?` Parcelas sem proteção: ${so}.`:'')+(E.lt?` Último tratamento a ${fdate(E.lt.data)} (${esc(prods(E.lt))})${E.mm>=P.trat.lavagem?`, lavado por ${fn(E.mm,0)} mm de chuva`:`, há ${E.dias} dias`}.`:' Sem tratamento registado para esta doença.');
   out.push({id:`risco:${k}:${c.lv}`,n:c.lv,tipo:'risco',t:`${nome}: tratar`,s:`${c.d===t0?'Hoje':c.d<t0?fdate(c.d).slice(0,5):dnm(c.d).replace(/^./,x=>x.toUpperCase())}: ${c.info}${ult}`,dia:c.d})}
  // 2) chuva que lavou um tratamento recente
- const vistos=new Set();
- for(const x of feitos){if(Math.round((pd(t0)-pd(x.data))/864e5)>P.trat.janela)break;const dz=DOEN.find(([, ,re])=>re.test(txt(x)));const k=dz?dz[0]:'outro';if(vistos.has(k))continue;vistos.add(k);
-  const mm=chuvaDesde(x.data);if(mm>=P.trat.lavagem)out.push({id:`lav:${x.id}`,n:1,tipo:'lavagem',t:'Chuva lavou o tratamento',s:`${fn(mm,0)} mm de chuva desde ${fdate(x.data)} sobre ${esc(prods(x))}${x.alvo?' ('+esc(x.alvo.split(' (')[0])+')':''}. Verifique se é preciso repetir.`,dia:x.data,trat:x.id})}
+ // cada alvo da mistura conta por si: uma passagem posterior só dispensa o que ela própria tratou, nas parcelas onde foi
+ const pragas=ALVOS.filter(a=>!DOEN.some(([, ,re])=>re.test(a))&&!/^(Monda|Regulador|Herbicida|Outro)/.test(a));
+ const alvos=[...DOEN.map(([k,nome,re])=>({k,nome,serve:s=>re.test(s)})),
+  ...pragas.map(a=>({k:a,nome:a.split(' (')[0],serve:(s,p)=>p?alvoDe(p.ini||p.alvo||'')===a:s===a}))];
+ const conhecido=x=>alvos.some(a=>parcelasTratadas(x,a.serve,todas));
+ const semAlvo=new Set(feitos.filter(x=>x.data>=addD(t0,-P.trat.janela)&&!conhecido(x))),base={todas,desde:addD(t0,-P.trat.janela),chuva:chuvaDesde,limite:P.trat.lavagem};
+ const L2=[...lavados({...base,feitos,alvos}),
+  // sem alvo conhecido (herbicidas, reguladores, fichas incompletas): vale a última passagem que não foi contra uma doença
+  ...lavados({...base,feitos:feitos.filter(x=>!DOEN.some(([, ,re])=>trata(x,re))),alvos:[{k:'outro',nome:'',serve:()=>true}]}).filter(o=>semAlvo.has(o.x))];
+ for(const {x,mm,alvos:av,produtos,parcelas} of L2){const nomes=av.map(a=>a.nome).filter(Boolean).join(', ')||(x.alvo||'').split(' (')[0],so=onde(parcelas);
+  out.push({id:`lav:${x.id}`,n:1,tipo:'lavagem',t:'Chuva lavou o tratamento',s:`${fn(mm,0)} mm de chuva desde ${fdate(x.data)} sobre ${esc(produtos.join(' + ')||'tratamento')}${nomes?' ('+esc(nomes)+')':''}${so?', em '+so:''}. Verifique se é preciso repetir.`,dia:x.data,trat:x.id})}
  // 3) tratamentos planeados: em atraso, hoje e amanhã
  for(const x of T.filter(x=>x.estado==='Planeado'&&x.data<=addD(t0,1)).sort((a,b)=>a.data<b.data?-1:1)){
   const i=p?p.d.time.indexOf(x.data):-1,bl=i>=0?A[i].blocos:[],jan=bl.length?` Melhor janela: ${bl.map(b=>pad(b[0])+'–'+pad(b[1]+1)+' h').join(', ')}.`:i>=0?' Sem boa janela prevista (vento ou chuva).':'';

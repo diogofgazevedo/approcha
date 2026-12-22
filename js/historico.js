@@ -58,9 +58,12 @@ async function carregar(){
  const r=await fetch('dados/historico.json',{cache:'no-store'});
  if(r.status===404)throw new Error('deixou de ser publicado no site, por privacidade. O que já foi importado continua na app');
  if(!r.ok)throw new Error('erro '+r.status);
- H=await r.json();
- if(H._formato!=='approcha-historico')throw new Error('ficheiro com outro formato');
- return H;
+ return aceitar(await r.json());
+}
+// O mesmo ficheiro, escolhido no aparelho: lê-se aqui e não se envia para lado nenhum.
+function aceitar(j){
+ if(j?._formato!=='approcha-historico'||!['tratamentos','calibres','adubos'].every(k=>Array.isArray(j[k])))throw new Error('este ficheiro não é o histórico da AppRocha');
+ return H=j;
 }
 
 // O que falta criar e o que sobra. A importação é feita por diferença, não por repetição:
@@ -225,10 +228,16 @@ async function openHist(){
  $('#dlg').showModal();
  let P;
  try{await loadCat();await carregar();P=plano(H)}
- catch(e){$('#frm').innerHTML=`<h2>Importar histórico do caderno</h2>
-  <p class="note">Não consegui ler <code>dados/historico.json</code>: ${esc(e.message||'erro')}.</p>
-  <div class="row qbt"><button type="button" class="btn" id="fc">Fechar</button></div>`;
-  $('#fc').onclick=()=>$('#dlg').close();return}
+ catch(e){$('#frm').innerHTML=`<div class="row" style="justify-content:space-between"><h2>Importar histórico do caderno</h2><button type="button" class="btn sm" id="fc">Fechar</button></div>
+  <p>O ficheiro do histórico ${esc(e.message||'não se conseguiu ler')}.</p>
+  <p class="note">Para importar outra vez, escolha o <code>historico.json</code> guardado no seu computador. É lido neste aparelho e mostra primeiro o que vai criar.</p>
+  <label class="btn" style="display:inline-flex;align-items:center;cursor:pointer">Escolher ficheiro<input type="file" id="hFich" accept=".json,application/json" style="position:absolute;opacity:0;width:1px;height:1px"></label>
+  <p class="note" id="hErro" role="alert"></p>`;
+  $('#fc').onclick=()=>$('#dlg').close();
+  $('#hFich').onchange=async ev=>{const f=ev.target.files[0];if(!f)return;
+   try{aceitar(JSON.parse(await f.text()))}catch(x){H=null;$('#hErro').textContent='Não serve: '+(x instanceof SyntaxError?'o ficheiro não é um JSON válido':x.message)+'.';return}
+   $('#dlg').close();openHist()};
+  return}
  const ds=P.novos.map(t=>t.data).sort();
  const linha=(a,b)=>`<tr><td>${a}</td><td class="n">${b}</td></tr>`;
  $('#frm').innerHTML=`<div class="row" style="justify-content:space-between"><h2>Importar histórico do caderno</h2><button type="button" class="btn sm" id="fx">Fechar</button></div>

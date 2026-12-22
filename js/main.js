@@ -260,7 +260,7 @@ function after(r){
   $('#cfgSalvar')?.classList.remove('suja');await put('config',o);toast('Definições guardadas')};
   $('#bCatG')&&($('#bCatG').onclick=()=>import('./catfert.js').then(m=>m.openGestao()));
   $('#bCatF')&&($('#bCatF').onclick=()=>import('./catfert.js').then(m=>m.openCatFert()));
-  $('#bHist')&&($('#bHist').onclick=()=>import('./historico.js').then(m=>m.openHist()));
+  $('#bHist')&&($('#bHist').onclick=()=>import('./historico.js').then(m=>m.openHist()).catch(()=>toast('Não foi possível abrir a importação. Ligue-se à rede e tente outra vez.')));
   $('#bBk').onclick=()=>saveFile('pomar-backup-'+today()+'.json',JSON.stringify(Object.fromEntries(COLS.map(c=>[c,all(c)]))),'application/json');
   $('#bRs').onclick=()=>$('#rsF').click();
   $('#bSair')&&($('#bSair').onclick=()=>sair());

@@ -3,7 +3,8 @@ import {S,WMIN,all,canalMedido,cfg,days,lastDay,stationOf,wet} from './dados.js'
 import {tratAll} from './tratamentos.js';
 import {PV} from './meteo.js';
 import {confCard,prevDays} from './painel.js';
-import {emptyBox} from './main.js';
+import {emptyBox,pname} from './main.js';
+import {parcelasTratadas} from './aplicacoes.js';
 /* ================= modelos ================= */
 // Os parâmetros estão aqui reunidos para serem ajustados/validados com os Avisos Agrícolas (DGAV/DRAP) e técnicos.
 const P={
@@ -427,18 +428,21 @@ function riskCal(est){const t0=today(),from=addD(t0,-14),to=addD(t0,7);if(!est)r
  const SLv=stemLim(est),lvS=v=>v>=SLv.g?2:v>=SLv.a?1:0,L=P.fogo.lim,lvF=v=>v>=L[2]?2:v>=L[1]?1:0;
  // proteção dos tratamentos realizados: P.trat.prot dias ou até P.trat.lavagem mm de chuva
  const feitos=tratAll().filter(x=>x.estado==='Realizado');
- const txt=x=>[x.alvo,...x.produtos.map(q=>[q.nome,q.alvo,q.ini,q.subst].join(' '))].join(' ');
- const prot=re=>feitos.filter(x=>re.test(txt(x))&&x.data<=to&&x.data>=addD(from,-P.trat.prot)).map(x=>{let fim=addD(x.data,P.trat.prot-1),mm=0,lav=null;
+ const todas=all('parcelas').map(x=>x.id);
+ const prot=re=>feitos.filter(x=>x.data<=to&&x.data>=addD(from,-P.trat.prot)).map(x=>({x,ids:parcelasTratadas(x,s=>re.test(s),todas)})).filter(o=>o.ids).map(({x,ids})=>{let fim=addD(x.data,P.trat.prot-1),mm=0,lav=null;
   for(let d=addD(x.data,1);d<=fim;d=addD(d,1)){mm+=get(d)?.chuva||0;if(mm>=P.trat.lavagem){fim=d;lav=mm;break}}
-  return{ini:x.data,fim,lav,id:x.id,nome:x.produtos.map(q=>q.nome).filter(Boolean).join(' + ')||'tratamento'}});
+  return{ini:x.data,fim,lav,id:x.id,ids,parcial:todas.length>0&&todas.some(id=>!ids.includes(id)),nome:x.produtos.map(q=>q.nome).filter(Boolean).join(' + ')||'tratamento'}});
  const FC=fogoCtx(est,ds,get);
  const rows=DOEN.map(([k,nome,re])=>{const pr=prot(re),em=EPOCA[k];
-  const cells=ds.map(d=>{const o=get(d),on=em[1](d),fc=d>t0||(d===t0&&o?.fc),pp=pr.find(q=>d>=q.ini&&d<=q.fim)||null;
+  // um dia só está protegido quando todas as parcelas o estão; `falta` são as que ficaram de fora
+  const falta=d=>{const q=pr.filter(q=>d>=q.ini&&d<=q.fim);return q.length?todas.filter(id=>!q.some(z=>z.ids.includes(id))):todas};
+  const cells=ds.map(d=>{const o=get(d),on=em[1](d),fc=d>t0||(d===t0&&o?.fc),qs=pr.filter(q=>d>=q.ini&&d<=q.fim).sort((a,b)=>a.ini<b.ini?1:-1),pp=qs.length&&!falta(d).length?qs[0]:null;
    if(!o||(!okDay(o)&&d<t0))return{d,lv:9,on,fc,prot:pp,info:'Sem dados meteorológicos suficientes neste dia.'};
    if(k==='ped'){const z=PD[d];const lv=z&&z.n?(z.n>=2?2:1):0;
     return{d,lv,on,fc,prot:pp,v:z?.W||0,info:z&&z.n?`Infeção ${['','leve','moderada','grave'][z.n]}: ${z.Wi} h de humectação contínua a ${fn(z.Ti,1)} °C (a tabela da V. pirina pede ${fn(z.needI,0)} h para infeção leve)${z.ini<d?', período começado a '+fdate(z.ini).slice(0,5):''}. Um fungicida curativo ainda atua até ${fdate(addD(z.ini,P.ped.curativo)).slice(0,5)} (${P.ped.curativo} dias depois do início).`:z?`${z.W} h húmidas a ${fn(z.T,1)} °C: ${z.need?'precisa de '+fn(z.need,0)+' h para infeção':'temperatura baixa demais'}.`:'Sem humectação.'}}
    if(k==='stem'){const v=accS(d),z=SH[d];return{d,lv:lvS(v),on,fc,prot:pp,v,info:`Risco acumulado de ${P.stemph.acum} dias (CR): <b>${fn(v,2)}</b> — atenção a partir de ${fn(SLv.a,2)}${SLv.local?', o limiar deste pomar (o 0,4 do BSPcast pede sensor de molhagem foliar)':''}.${z?` Risco do dia R ${fn(z.R,2)}: ${z.W} h de humectação contínua a ${fn(z.T,1)} °C${z.ini<d?', desde '+fdate(z.ini).slice(0,5):''} (o máximo seria ${P.stemph.wopt} h a ${fn(P.stemph.topt,1)} °C).`:` ${o.molh} h húmidas a ${fn(o.tmed,1)} °C de média.`} Não há fungicidas curativos: trate antes da infeção.`}}
    const z=mbDay(get,d,FC);return{d,lv:z.lv,on,fc,prot:pp,v:z.eip,info:mbTxt(z)+'.'}});
+  for(const c of cells){c.falta=c.prot?[]:falta(c.d);c.parcial=!c.prot&&todas.length>0&&c.falta.length<todas.length}
   return{k,nome,cells,prot:pr,epoca:em[0]}});
  return{t0,ds,rows}}
 let RC=null,RCsel=null;
@@ -448,9 +452,9 @@ function riskCalCard(){const est=stationOf();let R=null;try{R=riskCal(est)}catch
  const head=R.ds.map(d=>`<span class="rch${d===R.t0?' hj':''}${d>R.t0?' fc':''}">${wd(d)}<b>${+d.slice(8)}</b></span>`).join('');
  const LVT=['sem risco','risco moderado','risco elevado'];
  const rows=R.rows.map((r,ri)=>{const algum=r.cells.some(c=>c.on);
-  const cells=r.cells.map((c,i)=>`<button type="button" class="rcc l${c.on?c.lv:'x'}${c.fc?' fc':''}${c.d===R.t0?' hj':''}" data-rc="${ri}:${i}" aria-label="${esc(r.nome)}, ${fdate(c.d)}: ${c.on?(c.lv===9?'sem dados':LVT[c.lv]):'fora de época'}${c.prot?', protegido':''}"></button>`).join('');
+  const cells=r.cells.map((c,i)=>`<button type="button" class="rcc l${c.on?c.lv:'x'}${c.fc?' fc':''}${c.d===R.t0?' hj':''}" data-rc="${ri}:${i}" aria-label="${esc(r.nome)}, ${fdate(c.d)}: ${c.on?(c.lv===9?'sem dados':LVT[c.lv]):'fora de época'}${c.prot?', protegido':c.parcial?', protegido em parte':''}"></button>`).join('');
   const bars=r.prot.map(q=>{const a=Math.max(0,ix(q.ini)),b=ix(q.fim)<0?(q.fim>R.ds[n-1]?n-1:-1):ix(q.fim);if(b<0||q.fim<R.ds[0])return '';
-   return `<span class="rcp${q.lav?' lav':''}" style="grid-column:${a+2}/${b+3}" title="${esc(q.nome)} · ${fdate(q.ini)}${q.lav?' · lavado por '+fn(q.lav,0)+' mm':''}">${ix(q.ini)>=0?esc(q.nome):''}</span>`}).join('');
+   return `<span class="rcp${q.lav?' lav':''}" style="grid-column:${a+2}/${b+3}" title="${esc(q.nome)} · ${fdate(q.ini)}${q.parcial?' · só '+esc(q.ids.map(pname).join(', ')):''}${q.lav?' · lavado por '+fn(q.lav,0)+' mm':''}">${ix(q.ini)>=0?(q.parcial?'Parcial · ':'')+esc(q.nome):''}</span>`}).join('');
   return `<div class="rcr"><span class="rcl" title="Ativa ${r.epoca}">${r.nome}${algum?'':'<small>fora de época</small>'}</span>${cells}</div><div class="rcr pr"><span class="rcl s">proteção</span>${bars}</div>`}).join('');
  return `<div class="card rcal"><div class="row" style="justify-content:space-between;align-items:center"><div><h2 style="margin:0">Risco de doenças</h2><p class="note" style="margin:2px 0 0">${esc(est.nome)} · 14 dias passados, hoje e 7 dias de previsão · toque num dia para ver o porquê</p></div></div>
  <div class="rcw" id="rcw"><div class="rcg" style="--n:${n}"><div class="rcr"><span class="rcl"></span>${head}</div>${rows}</div></div>
@@ -462,7 +466,7 @@ function rcShow(ri,i){if(!RC)return;const r=RC.rows[ri],c=r?.cells[i],el=$('#rcd
  const st=!c.on?`<span class="tag t9">Fora de época</span>`:c.lv===9?`<span class="tag t9">Sem dados</span>`:`<span class="tag t${c.lv}">${['Sem risco','Risco moderado','Risco elevado'][c.lv]}</span>`;
  el.innerHTML=`<div class="row" style="gap:8px;align-items:center"><b>${r.nome} · ${dl}</b>${st}${c.fc?'<span class="tag t9">previsão</span>':''}</div>
  <p style="margin:6px 0 0">${c.info}${!c.on?` Esta doença só se conta ${r.epoca} (datas em Definições).`:''}</p>
- ${c.prot?`<p class="note" style="margin:4px 0 0">Protegido pelo tratamento de ${fdate(c.prot.ini)} (${esc(c.prot.nome)}), até ${fdate(c.prot.fim)}${c.prot.lav?`, quando a chuva (${fn(c.prot.lav,0)} mm) o lavou`:''}.</p>`:c.on&&c.lv>=1&&c.lv<9?'<p class="note" style="margin:4px 0 0">Sem tratamento a proteger este dia.</p>':''}`}
+ ${c.prot?`<p class="note" style="margin:4px 0 0">Protegido pelo tratamento de ${fdate(c.prot.ini)} (${esc(c.prot.nome)}), até ${fdate(c.prot.fim)}${c.prot.lav?`, quando a chuva (${fn(c.prot.lav,0)} mm) o lavou`:''}.</p>`:c.parcial?`<p class="note" style="margin:4px 0 0">Protegido só em parte. Sem proteção: <b>${esc(c.falta.map(pname).join(', '))}</b>.</p>`:c.on&&c.lv>=1&&c.lv<9?'<p class="note" style="margin:4px 0 0">Sem tratamento a proteger este dia.</p>':''}`}
 function rcBind(){const w=$('#rcw');if(!w||!RC)return;document.querySelectorAll('[data-rc]').forEach(b=>b.onclick=()=>{const[a,c]=b.dataset.rc.split(':').map(Number);rcShow(a,c)});
  const hj=w.querySelector('.rch.hj');if(hj)w.scrollLeft=Math.max(0,hj.offsetLeft-w.clientWidth*.55);
  // começa no dia de hoje com maior risco

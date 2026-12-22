@@ -10,6 +10,7 @@ Publicado a 22-12 (cache da PWA `approcha-v8`): nova navegação, ficha de trata
 
 ## Renovação visual (ramo `claude/renovacao-visual`, por aprovar)
 - `css/pomar.css` por cima de `estilo.css`; `js/caderno.js` (cronologia, cartões dos pomares, últimos registos); `fotoPainel` (epocas.js) escolhe a capa pela fenologia.
+- Revisão de 22-12 (antes de publicar): alertas de lavagem e calendário de riscos por **alvo e parcela** (`parcelasTratadas` e `lavados` em aplicacoes.js, com `produtos[].ini`); limiares iguais. Regas: dotação média ponderada pela área regada (`resumoRegas` em balancos.js), m³ somados. Importação do histórico: sem o ficheiro no site, aceita o `historico.json` escolhido no aparelho. Testes: `testes/alertas-regas.mjs`, `testes/alertas-app.cjs`.
 - Nove fotografias em `img/ciclo/` (sem metadados, 1,4 MB). Só entram no repositório, que é público, com autorização do dono.
 - Listas no telemóvel: duas linhas por registo e seta para o resto (`RES`, `cel` em registos.js); explicações longas em `mais()` (util.js).
 - `inverno.webp` é um recorte da original (só pereiras: sem pessoa, casas nem trator).

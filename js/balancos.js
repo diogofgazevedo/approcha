@@ -98,3 +98,22 @@ export function frioHistorico(dias){
  }
  return {valor:cobertos>100&&n>1500?h:null,dias:cobertos,horas:n,origem:origemTempo(dias)};
 }
+
+// Resumo das regas. A dotação (mm) é uma altura de água: não se soma entre parcelas. Soma-se dentro de cada
+// parcela e faz-se a média ponderada pela área regada. Os volumes (m³), esses, somam-se.
+// Área regada de uma rega: m³ ÷ (10 × mm) quando o registo traz os dois; senão, a área da parcela (que é também o máximo).
+export function resumoRegas(regas,areaDe){
+ const n=v=>{const x=typeof v==='string'?Number(v.trim().replace(',','.')||NaN):v==null?NaN:Number(v);return Number.isFinite(x)&&x>=0?x:null};
+ const P=new Map();let m3=0,comVolume=0,calculados=0,semDados=0,semArea=0;
+ for(const r of regas){
+  const mm=n(r.mm),v=n(r.m3),ha=n(areaDe(r.parcela))||null;
+  const medida=mm>0&&v>0?v/(10*mm):null,area=medida&&ha?Math.min(medida,ha):medida||ha;
+  if(v!=null){m3+=v;comVolume++}else if(mm!=null&&area){m3+=mm*area*10;comVolume++;calculados++}
+  const alt=mm??(v!=null&&area?v/(10*area):null);
+  if(alt==null){semDados++;continue}
+  if(!area){semArea++;continue}
+  const p=P.get(r.parcela)||{agua:0,area:0};p.agua+=alt*area;p.area=Math.max(p.area,area);P.set(r.parcela,p);
+ }
+ const area=[...P.values()].reduce((s,p)=>s+p.area,0),agua=[...P.values()].reduce((s,p)=>s+p.agua,0);
+ return {n:regas.length,mm:area?agua/area:null,area,parcelas:P.size,m3:comVolume?m3:null,calculados,semDados,semArea};
+}

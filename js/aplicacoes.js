@@ -56,3 +56,35 @@ export function anteriores(produto,ids){
  const lista=produto?[...produto.porParcela].filter(([id])=>!id||!ids.length||ids.includes(id)):[];
  return {n:Math.max(0,...lista.map(([,v])=>v.n)),pendente:lista.some(([,v])=>v.n>v.confirmadas)};
 }
+
+// Parcelas que uma passagem tratou contra um alvo (null = não o tratou). Conta o que está escrito em cada
+// produto (`ini`, `alvo`, nome, substância) e as parcelas desse produto; só quando nenhum produto o diz
+// é que vale o alvo geral da ficha. Sem parcelas indicadas, a passagem foi ao pomar todo.
+export function parcelasTratadas(x,serve,todas=[]){
+ const lista=ids=>ids.length?ids:todas;
+ const ps=(x.produtos||[]).filter(p=>!p.tp&&serve([p.ini,p.alvo,p.nome,p.subst].filter(Boolean).join(' '),p));
+ if(ps.length)return [...new Set(ps.flatMap(p=>lista(ambito(x,p).ids)))];
+ return serve(x.alvo||'',null)?lista([...new Set((x.parcelas||[]).filter(Boolean))]):null;
+}
+
+// Tratamentos que a chuva lavou e que ninguém repetiu. Vê-se alvo a alvo e parcela a parcela: só conta a última
+// passagem contra esse alvo nessa parcela. `alvos`: [{k,nome,serve}]; `chuva(data)`: mm desde esse dia.
+export function lavados({feitos,alvos,todas=[],desde,chuva,limite}){
+ const ord=[...feitos].sort((a,b)=>(a.data+(a.hora||'')<b.data+(b.hora||'')?1:-1)),ps=todas.length?todas:[''];
+ const out=new Map();
+ for(const {k,nome,serve} of alvos){
+  const visto=new Set();
+  for(const x of ord){
+   if(x.data<desde||visto.size>=ps.length)break;
+   const ids=parcelasTratadas(x,serve,ps);if(!ids)continue;
+   const novas=(todas.length?ids:ps).filter(id=>!visto.has(id)&&ps.includes(id));novas.forEach(id=>visto.add(id));
+   if(!novas.length)continue;
+   const mm=chuva(x.data);if(!(mm>=limite))continue;
+   if(!out.has(x))out.set(x,{x,mm,alvos:[],produtos:new Set(),parcelas:new Set()});
+   const o=out.get(x);o.alvos.push({k,nome});novas.forEach(id=>id&&o.parcelas.add(id));
+   const q=(x.produtos||[]).filter(p=>!p.tp&&serve([p.ini,p.alvo,p.nome,p.subst].filter(Boolean).join(' '),p));
+   for(const p of q.length?q:x.produtos||[])if(p.nome)o.produtos.add(p.nome);
+  }
+ }
+ return [...out.values()].map(o=>({...o,produtos:[...o.produtos],parcelas:[...o.parcelas]}));
+}

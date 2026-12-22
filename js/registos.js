@@ -1,7 +1,7 @@
 import {mais,resultadoObservado,$,BBCH,MOD,addD,det,esc,fdate,fenNorm,fn,novo,num,pd,sum,today,year} from './util.js';
 import {S,all,cfg,days,flt,put,stationOf} from './dados.js';
 import {seasonStart} from './meteo.js';
-import {balancoAdubacao,frioHistorico,origemTempo,porAno,receita,receitaLote} from './balancos.js';
+import {balancoAdubacao,frioHistorico,origemTempo,porAno,receita,receitaLote,resumoRegas} from './balancos.js';
 import {calcular} from './unidades.js';
 import {P,col,fen} from './modelos.js';
 import {openFert,openTrat} from './tratamentos.js';
@@ -88,7 +88,10 @@ function resumoColheita(r){
 function summaryOf(m,r){
  if(m.id==='parcelas')return [['Área total (P3)',fn(sum(r.map(aOf)),2)+' ha'],['Árvores',fn(sum(r.map(x=>x.arvores)),0)],['Parcelas',r.length]];
  if(m.id==='tratamentos'){const by={};r.forEach(x=>by[x.alvo]=(by[x.alvo]||0)+1);const top=Object.entries(by).sort((a,b)=>b[1]-a[1])[0];return [['Tratamentos',r.length],['Mais frequente',top?top[0].split(' (')[0]+' ('+top[1]+')':'–'],['IS ativos',r.filter(x=>x.is&&addD(x.data,+x.is)>=today()).length]]}
- if(m.id==='regas')return [['Regas',r.length],['Dotação total',fn(sum(r.map(x=>x.mm)),0)+' mm'],['Volume total',fn(sum(r.map(x=>x.m3)),0)+' m³']];
+ if(m.id==='regas'){const R=resumoRegas(r,id=>aOf(S.parcelas.get(id))),fora=R.semDados+R.semArea;
+  return [['Regas',r.length,R.parcelas?R.parcelas+(R.parcelas===1?' parcela':' parcelas')+' · '+fn(R.area,2)+' ha regados':''],
+   ['Dotação média',R.mm==null?'—':fn(R.mm,1)+' mm','Acumulada por parcela, ponderada pela área regada'+(fora?` · ${fora} ${fora===1?'rega':'regas'} sem dados para a conta`:'')],
+   ['Volume total',R.m3==null?'—':fn(R.m3,0)+' m³',R.calculados?`${R.calculados} de ${r.length} calculadas por mm × área`:'']]}
  if(m.id==='adubacoes')return resumoAdubacoes(r);
  if(m.id==='trabalhos')return [['Horas',fn(sum(r.map(x=>x.horas)),0)+' h'],['Custo',fn(sum(r.map(x=>x.custo)),0)+' €'],['Planeados',r.filter(x=>x.estado==='Planeado').length]];
  if(m.id==='registos')return [['Observações',r.length],['Acima do NEA',r.filter(x=>x.limiar==='Sim').length],['Capturas',fn(sum(r.map(x=>x.armadilha)),0)]];
