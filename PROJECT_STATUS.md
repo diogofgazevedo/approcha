@@ -8,6 +8,12 @@ Publicado a 22-12 (cache da PWA `approcha-v5`): nova navegação, ficha de trata
 - `ubuntu-slim` em hora, testes, sensores e vies; DGAV continua em `ubuntu-latest`. Agendamento de 15 min igual (o GitHub salta a maioria: ~27/dia).
 - Fase 2 (`docs/FASE2.md`): Worker `worker-tempo/` pronto em **modo sombra** (48 h, sem acesso ao Supabase); falta o dono criá-lo na Cloudflare com os segredos. Comparar com `sombra.yml`. A passagem definitiva precisa de aprovação. Repositório privado só depois.
 
+## Paragem da ILAMAS7 (diagnóstico de 22-12, histórico ainda por mexer)
+- Sem leituras de 19-12 06:45 a 22-12 09:40, nem na Ecowitt nem na WU. A ILAMAS22 falhou também de 19-12 06:50 a 10:45.
+- O contador mensal/anual subiu 28,7 mm nesse intervalo (ILAMAS22: 32,1): é medição real, mas só o total. A Ecowitt voltou com 12,0 mm já contados e o `ec_day` põe-nos todos na hora 9 de 22-12.
+- O dia 20-12 ficou marcado em `ecvazios`: mesmo que apareçam leituras, já não são pedidas. O ERA5 preenche 19-12 a partir de 25-12, e 20 e 21-12 a partir de 26 e 27-12.
+- Por aprovar pelo dono: corrigir a chuva dessa hora e desmarcar os dias se aparecerem dados da consola.
+
 ## Navegação e ficha de tratamento (22-12, patch do Codex sobre `f7ba53a`, com correções)
 - Barra do telemóvel: Hoje, Pomares, Registar, Caderno, Mais (Previsão, Riscos e Tratamentos dentro de «Mais», com o contador de alertas). Painel com atalhos «Ditar ou escrever», «Tratamento», «Ler rótulo».
 - Ficha: pede a **calda total em litros** (`caldaTotal`); `calda` (L/ha) = total ÷ área e continua a ser a base das quantidades e do stock. Registo antigo ou frase ditada com L/ha: calcula-se o total. «3.200» = 3200. Os avisos à data ficam em `avisos`.

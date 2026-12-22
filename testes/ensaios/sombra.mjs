@@ -32,6 +32,11 @@ export function comparar(rel,runs,agora=Date.now()){
  const err={};for(const p of P)for(const e of p.reg.agora.erros||[])err[e]=(err[e]||0)+1;const eg={};for(const r of G)for(const e of r.agora?.erros||[])eg[e]=(eg[e]||0)+1;
  diz('Worker: '+(Object.entries(err).map(([k,n])=>`${n}× ${k}`).join('; ')||'nenhuma'));diz('GitHub: '+(Object.entries(eg).map(([k,n])=>`${n}× ${k}`).join('; ')||'nenhuma'));
  diz(`Vigia do GitHub: ${P.filter(p=>p.reg.github.erro).length} consultas falhadas; avisos entregues ${P.filter(p=>p.reg.avisos&&!p.reg.erroNtfy).length}; envios falhados ${P.filter(p=>p.reg.erroNtfy).length}`);
+ diz('\n== Cada estação (respostas com leitura de há menos de 30 min)');
+ const viva=(o,t)=>!!o?.ts&&o.t!==null&&t-o.ts*1e3<18e5,OK=G.filter(r=>r.agora);
+ for(const e of ESTS){
+  const calada=[];let ini0=null;for(const p of P){if(!viva(p.reg.agora[e],p.inicio))ini0??=p.inicio;else if(ini0!==null){calada.push(hm(ini0)+' a '+hm(p.inicio));ini0=null}}if(ini0!==null)calada.push('desde '+hm(ini0));
+  diz(`${e}: Worker ${P.filter(p=>viva(p.reg.agora[e],p.inicio)).length}/${P.length}; GitHub ${OK.filter(r=>viva(r.agora[e],Date.parse(r.fim))).length}/${OK.length}; calada no Worker: ${calada.join(', ')||'nunca'}`)}
  diz('\n== Valores (leituras das duas soluções com a hora da estação a menos de 8 min)');
  for(const e of ESTS){
   const W=P.map(p=>p.reg.agora[e]).filter(o=>o?.ts&&o.t!==null),D={},iguais=[];let n=0,difs=0;
