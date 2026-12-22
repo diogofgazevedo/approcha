@@ -57,34 +57,45 @@ export function anteriores(produto,ids){
  return {n:Math.max(0,...lista.map(([,v])=>v.n)),pendente:lista.some(([,v])=>v.n>v.confirmadas)};
 }
 
-// Parcelas que uma passagem tratou contra um alvo (null = não o tratou). Conta o que está escrito em cada
-// produto (`ini`, `alvo`, nome, substância) e as parcelas desse produto; só quando nenhum produto o diz
-// é que vale o alvo geral da ficha. Sem parcelas indicadas, a passagem foi ao pomar todo.
+const texto=p=>[p.ini,p.alvo,p.nome,p.subst].filter(Boolean).join(' ');
+
+// Parcelas que uma passagem tratou contra um alvo (null = não o tratou): `certas` e, à parte, `duvida`, as que
+// ainda ninguém confirmou (`ambito().pendente`) e que por isso não se dão por protegidas nem por esquecidas.
+// Conta o que está escrito em cada produto (`ini`, `alvo`, nome, substância) e as parcelas desse produto; só quando
+// nenhum produto o diz é que vale o alvo geral da ficha, com os produtos que não indicam alvo nenhum.
 export function parcelasTratadas(x,serve,todas=[]){
- const lista=ids=>ids.length?ids:todas;
- const ps=(x.produtos||[]).filter(p=>!p.tp&&serve([p.ini,p.alvo,p.nome,p.subst].filter(Boolean).join(' '),p));
- if(ps.length)return [...new Set(ps.flatMap(p=>lista(ambito(x,p).ids)))];
- return serve(x.alvo||'',null)?lista([...new Set((x.parcelas||[]).filter(Boolean))]):null;
+ const fito=(x.produtos||[]).filter(p=>!p.tp);let ps=fito.filter(p=>serve(texto(p),p));
+ if(!ps.length){if(!serve(x.alvo||'',null))return null;ps=fito.filter(p=>!p.ini&&!p.alvo);if(!ps.length)ps=[{}]}
+ const certas=new Set(),duvida=new Set();
+ for(const p of ps){const {ids,pendente}=ambito(x,p),so=todas.length<2; // com uma só parcela não há o que esclarecer
+  for(const id of ids.length?ids:todas)(pendente&&!so?duvida:certas).add(id)}
+ for(const id of certas)duvida.delete(id);
+ return {certas:[...certas],duvida:[...duvida]};
 }
 
-// Tratamentos que a chuva lavou e que ninguém repetiu. Vê-se alvo a alvo e parcela a parcela: só conta a última
-// passagem contra esse alvo nessa parcela. `alvos`: [{k,nome,serve}]; `chuva(data)`: mm desde esse dia.
+// Tratamentos que a chuva lavou e sem repetição confirmada, alvo a alvo e parcela a parcela: conta a última passagem
+// certa contra esse alvo nessa parcela. `parcelas` são todas as que ficam em aberto; `porConfirmar` são, dessas, as
+// que dependem de uma passagem com parcelas por esclarecer ([{id,passagem}]): aí pede-se a confirmação, não a repetição.
+// `alvos`: [{k,nome,serve}]; `chuva(data)`: mm desde esse dia.
 export function lavados({feitos,alvos,todas=[],desde,chuva,limite}){
  const ord=[...feitos].sort((a,b)=>(a.data+(a.hora||'')<b.data+(b.hora||'')?1:-1)),ps=todas.length?todas:[''];
  const out=new Map();
  for(const {k,nome,serve} of alvos){
-  const visto=new Set();
+  const visto=new Set(),incerta=new Map();
   for(const x of ord){
    if(x.data<desde||visto.size>=ps.length)break;
-   const ids=parcelasTratadas(x,serve,ps);if(!ids)continue;
-   const novas=(todas.length?ids:ps).filter(id=>!visto.has(id)&&ps.includes(id));novas.forEach(id=>visto.add(id));
+   const t=parcelasTratadas(x,serve,todas);if(!t)continue;
+   const nova=id=>!visto.has(id)&&ps.includes(id),certas=(todas.length?t.certas:ps).filter(nova),duvida=t.duvida.filter(nova);
+   for(const id of duvida)if(!incerta.has(id))incerta.set(id,x);
+   const novas=[...certas,...duvida];certas.forEach(id=>visto.add(id));
    if(!novas.length)continue;
    const mm=chuva(x.data);if(!(mm>=limite))continue;
-   if(!out.has(x))out.set(x,{x,mm,alvos:[],produtos:new Set(),parcelas:new Set()});
-   const o=out.get(x);o.alvos.push({k,nome});novas.forEach(id=>id&&o.parcelas.add(id));
-   const q=(x.produtos||[]).filter(p=>!p.tp&&serve([p.ini,p.alvo,p.nome,p.subst].filter(Boolean).join(' '),p));
+   if(!out.has(x))out.set(x,{x,mm,alvos:[],produtos:new Set(),parcelas:new Set(),porConfirmar:new Map()});
+   const o=out.get(x);o.alvos.push({k,nome});
+   for(const id of novas)if(id){o.parcelas.add(id);const passagem=incerta.get(id);if(passagem)o.porConfirmar.set(id+'|'+passagem.id,{id,passagem,k,nome})}
+   const q=(x.produtos||[]).filter(p=>!p.tp&&serve(texto(p),p));
    for(const p of q.length?q:x.produtos||[])if(p.nome)o.produtos.add(p.nome);
   }
  }
- return [...out.values()].map(o=>({...o,produtos:[...o.produtos],parcelas:[...o.parcelas]}));
+ return [...out.values()].map(o=>({...o,produtos:[...o.produtos],parcelas:[...o.parcelas],porConfirmar:[...o.porConfirmar.values()]}));
 }

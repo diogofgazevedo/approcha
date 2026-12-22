@@ -33,6 +33,33 @@ const RAIZ=path.resolve(process.env.PASTA||path.join(__dirname,'..')),T={'.js':'
  assert.deepEqual(parc,[false,true,nomes.length-2]);assert.deepEqual(p.erros,[]);await p.context().close();
  console.log('OK · Lavagem pela chuva: todos os alvos da mistura e só as parcelas por repetir');
 
+
+ // proteção por confirmar: nem protegido, nem repetir; esclarece-se num só passo
+ const pend=db=>{chove(db);const x=mist(db);x.produtos=x.produtos.map(q=>({...q,porConfirmar:true}))};
+ const estado=()=>p.evaluate(async()=>{const m=await import('./js/modelos.js'),d=await import('./js/dados.js');const R=m.riskCal(d.stationOf()),c=R.rows[0].cells.find(c=>c.d===R.t0);return {prot:!!c.prot,duvida:c.duvida.length,tipos:treatAlerts().filter(a=>a.tipo!=='obs').map(a=>a.id)}});
+ p=await abre('painel',D,pend);
+ assert.deepEqual(await estado(),{prot:false,duvida:nomes.length,tipos:['conf:t9']});
+ const al=p.locator('.alc .alr');assert.equal(await al.count(),1);assert.match(await al.innerText(),/Proteção por confirmar[\s\S]*02\/04\/2026[\s\S]*todas as parcelas/);assert.doesNotMatch(await al.innerText(),/repetir|tratar/i);
+ if(process.env.CAPTURAS){await al.scrollIntoViewIfNeeded();await p.screenshot({path:path.join(process.env.CAPTURAS,'conf-alerta.png')})}
+ await p.evaluate(()=>location.hash='modelos');await p.waitForSelector('.rcp.conf');await p.locator('.rcc.hj').first().click();
+ assert.match(await p.locator('#rcd').innerText(),/Proteção por confirmar/);assert.doesNotMatch(await p.locator('#rcd').innerText(),/Protegido pelo|Sem tratamento/);
+ if(process.env.CAPTURAS){await p.locator('.rcal').screenshot({path:path.join(process.env.CAPTURAS,'conf-calendario.png')})}
+ await p.click('#rcd [data-conf]');await p.click('#cfG');assert.match(await p.locator('#cfE').innerText(),/pelo menos uma/);
+ await p.locator('#cfP input').first().check();await p.click('#cfG');assert.match(await p.locator('#cfE').innerText(),/sem nenhum produto/,'não deixa parcelas vazias sem acertar a área');
+ if(process.env.CAPTURAS){await p.waitForTimeout(400);await p.screenshot({path:path.join(process.env.CAPTURAS,'conf-escolha.png')})}
+ await p.click('#cfT');await p.click('#cfG');await p.waitForFunction(()=>!document.querySelector('#dlg').open);
+ assert.deepEqual(await estado(),{prot:true,duvida:0,tipos:[]});
+ const guardado=await p.evaluate(async()=>(await import('./js/dados.js')).S.tratamentos.get('t9'));assert.equal(await p.evaluate(()=>__FALSO.escritas),1,'uma só escrita');assert.equal(guardado.produtos.length,13);assert.ok(guardado.produtos.every(q=>q.parcelas.length===nomes.length&&!('porConfirmar' in q)&&q.dose!=null));
+ assert.deepEqual(p.erros,[]);await p.context().close();
+ // só o fungicida do pedrado por confirmar: escolher uma parcela mantém o aviso de lavagem nas outras
+ p=await abre('painel',D,db=>{chove(db);const x=mist(db);x.produtos=x.produtos.map(q=>/Pedrado/.test(q.ini||'')?{...q,porConfirmar:true}:q)});
+ await p.click('.alc [data-conf]');await p.locator('#cfP input').first().check();await p.click('#cfG');await p.waitForFunction(()=>!document.querySelector('#dlg').open);
+ L=await lavagens(p);assert.equal(L.length,1);assert.ok(!L[0].s.split(', em ')[1].includes(nomes[0][1])&&L[0].s.includes(nomes[1][1]));assert.deepEqual((await estado()).tipos.filter(i=>/^conf/.test(i)),[]);
+ // a ficha abre com os produtos por confirmar à vista
+ assert.deepEqual(p.erros,[]);await p.context().close();
+ p=await abre('painel',D,pend);await p.click('.alc [data-conf]');await p.click('#cfF');await p.waitForSelector('.amb-prod[data-modo=rever][open] [data-todas-prod]');assert.deepEqual(p.erros,[]);await p.context().close();
+ console.log('OK · Proteção por confirmar: alerta, calendário e esclarecimento das parcelas');
+
  p=await abre('regas','2026-08-24',db=>{db.regas=['p0','p4'].map((parcela,i)=>({id:'g'+i,data:'2026-08-20',parcela,horas:3,mm:27,m3:270*(i+1)}))});
  const k=(await p.locator('.kpi').allInnerTexts()).join(' | ');assert.match(k,/Dotação média\s+27 mm/i);assert.match(k,/Volume total\s+810 m³/i);await p.context().close();
  console.log('OK · Regas: 27 mm em duas parcelas são 27 mm; volumes somados');

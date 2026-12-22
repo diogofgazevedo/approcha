@@ -10,6 +10,19 @@ sync/*.txt
 sync/*.log
 *.jsonl
 *.log
+# Dados privados do pomar: nunca no repositório (testes/privacidade.mjs verifica)
+**/historico*.json
+**/pomar-backup*.json
+*.csv
+*.xls
+*.xlsx
+*.pdf
+*.shp
+*.shx
+*.dbf
+*.geojson
+*.gpkg
+*.zip
 # Segredos e locais
 .env
 .env.*

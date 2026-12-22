@@ -9,7 +9,8 @@ Só o que o utilizador decidiu ou o que custou a aprender. Detalhe de implementa
 - Fertirrega de 2023 confirmada pelo produtor (o ano não vem na folha).
 - Preços de orçamentos sem IVA por omissão; a DGAV manda na identidade do produto.
 
-- **`dados/historico.json` não se publica** (22-12-2026, privacidade): fica no repositório, o `publicar.sh` tira-o do site e o que já foi importado fica no Supabase. O repositório é público, por isso continua visível no GitHub.
+- **`historico.json` é privado** (22-12-2026): nem no site nem no repositório. Fica no computador do dono e o que já foi importado no Supabase; a importação lê-o do aparelho. `.gitignore` e `testes/privacidade.mjs` recusam dados privados. As versões antigas do git ainda o têm: só o repositório privado as fecha (`docs/PRIVADO.md`).
+- **Parcelas por confirmar não protegem nem pedem repetição** (22-12-2026): «Proteção por confirmar» nos alertas e no calendário, esclarecida pelo utilizador (`openConfirmar`).
 - **Calda: regista-se o total gasto** (22-12-2026); L/ha é calculado. Um tratamento novo nunca assume um volume: sem litros, as doses por 100 L não dão quantidades nem descontam stock, e a app avisa. Os avisos informam, nunca impedem de guardar.
 
 - **Passagem leve ou completa decide-se uma só vez**, ao descarregar (22-12-2026), e o `hora.py` obedece: sem isso o histórico podia correr sem os dados e ser refeito do vazio.

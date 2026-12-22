@@ -8,7 +8,7 @@ clima horário do pomar. Não mexe em nada: é só leitura.
 
 | Fonte | O que dá | Período |
 |---|---|---|
-| `dados/historico.json` | tratamentos, produtos, notas, calibres, produções | 2016–2026 |
+| `historico.json` (no computador do dono) | tratamentos, produtos, notas, calibres, produções | 2016–2026 |
 | `Tratamentos20XX.xlsx` (folhas Fertirrega e Adubação) | unidades de N, P e K na rega | 2017–2021 |
 | Estação ILAMAS7 (Ecowitt/WU) | horas reais do pomar | dez-2024 → hoje |
 | ERA5 (Open-Meteo `archive-api`) | temperatura, humidade e chuva, hora a hora | 2000 → hoje |

@@ -746,3 +746,6 @@ body,#main{background:var(--bg)}
 #fzv.ouvir{background:#c62828;color:#fff;border-color:#c62828;animation:ouvir 1.4s ease-out infinite}
 @keyframes ouvir{from{box-shadow:0 0 0 0 #c6282880}to{box-shadow:0 0 0 14px #c6282800}}
 @media(prefers-reduced-motion:reduce){#fzv.ouvir{animation:none;outline:3px solid #c6282880;outline-offset:2px}}
+
+/* proteção por confirmar: houve tratamento, falta saber em que parcelas */
+.rcp.conf{background:none;color:var(--ink);border:1px dashed var(--blue);line-height:10px}.legend .lp.conf{background:none;border:1px dashed var(--blue);height:8px!important}

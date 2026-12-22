@@ -1,6 +1,6 @@
 # Histórico do caderno de campo (2016–2026)
 
-O `dados/historico.json` vem dos 12 ficheiros Excel do caderno de campo — `Tratamentos2016.xlsx`
+O `historico.json` (privado, no computador do dono; fora do repositório desde 22-12-2026) vem dos 12 ficheiros Excel do caderno de campo — `Tratamentos2016.xlsx`
 a `Tratamentos2026.xlsx`, mais `Tratamentos2024.2.xlsx`. Este documento diz o que foi feito a esses
 dados, porque a conversão não é óbvia e um dia alguém vai querer conferir.
 

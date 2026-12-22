@@ -5,7 +5,7 @@
 // há para importar» está nas Definições (`#bHist` no main.js) e pode-se carregar as vezes que for
 // preciso. O que esta importação criou fica marcado com `hist:1`.
 //
-// O ficheiro `dados/historico.json` traz os tratamentos já limpos (parcelas pelo nome, doses
+// O ficheiro `historico.json` (privado: nem no site nem no repositório; escolhe-se no aparelho) traz os tratamentos já limpos (parcelas pelo nome, doses
 // por hectolitro, estados fenológicos na escala da APAS) mas nada entra na base de dados sem
 // o utilizador ver primeiro o que vai ser criado. A importação corre no aparelho, com a sessão
 // de quem está a usar a app — daqui não se escreve na base de dados de outra maneira.

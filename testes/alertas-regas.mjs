@@ -32,15 +32,34 @@ test('Mistura lavada: cada alvo é visto por si e dá um só aviso com os que fa
  const [o,...r]=lav([m]);assert.equal(r.length,0);assert.deepEqual(o.alvos.map(a=>a.k),['ped','stem']);assert.deepEqual(o.produtos,['F','G']);
  const [q]=lav([m,T('t2','2026-04-02',[P('H','Pedrado')])]);assert.deepEqual(q.alvos.map(a=>a.k),['stem']);assert.deepEqual(q.produtos,['G']);
 });
-test('Sem parcelas na ficha é o pomar todo, e sem parcelas na app continua a avisar',()=>{
- assert.deepEqual(parcelasTratadas(T('t','2026-04-02',[P('F','Pedrado')],{parcelas:[]}),ped,todas),todas);
- assert.deepEqual(lav([antigo,T('t2','2026-04-02',[P('F','Pedrado')],{parcelas:[]})]),[]);
- assert.equal(lav([antigo],{todas:[]}).length,1);
+const C=(certas,duvida=[])=>({certas,duvida});
+test('Sem parcelas na ficha não há confirmação; sem parcelas na app, ou com uma só, não há dúvida',()=>{
+ const vazia=T('t2','2026-04-02',[P('F','Pedrado')],{parcelas:[]});
+ assert.deepEqual(parcelasTratadas(vazia,ped,todas),C([],todas));
+ assert.deepEqual(parcelasTratadas(vazia,ped,['a']),C(['a']));
+ assert.deepEqual(lav([antigo,vazia])[0].porConfirmar.map(c=>[c.id,c.passagem.id]),[['a','t2'],['b','t2'],['c','t2']]);
+ assert.equal(lav([antigo],{todas:[]}).length,1);assert.deepEqual(lav([antigo,vazia],{todas:[]}),[]);
 });
 test('O alvo geral só vale quando nenhum produto diz esse alvo; adubos não protegem',()=>{
  const x=T('t','2026-04-02',[P('F','Estenfiliose',{parcelas:['a']})],{alvo:'Pedrado (Venturia pirina)'});
- assert.deepEqual(parcelasTratadas(x,ped,todas),todas);assert.deepEqual(parcelasTratadas(x,est,todas),['a']);
+ assert.deepEqual(parcelasTratadas(x,ped,todas),C(todas));assert.deepEqual(parcelasTratadas(x,est,todas),C(['a']));
+ // ficha antiga sem alvo no produto: valem as parcelas do produto
+ assert.deepEqual(parcelasTratadas(T('t','2026-04-02',[P('F','',{parcelas:['b']})],{alvo:'Pedrado'}),ped,todas),C(['b']));
  assert.equal(parcelasTratadas(T('t','2026-04-02',[P('Adubo','Pedrado',{tp:'adubo'})]),ped,todas),null);
+});
+test('Um produto confirmado vale mais do que outro por confirmar contra o mesmo alvo',()=>{
+ const x=T('t2','2026-04-02',[P('F','Pedrado',{porConfirmar:true}),P('G','Pedrado',{parcelas:['a']})]);
+ assert.deepEqual(parcelasTratadas(x,ped,todas),C(['a'],['b','c']));
+ const [o]=lav([antigo,x]);assert.deepEqual(o.parcelas,['b','c']);assert.deepEqual(o.porConfirmar.map(c=>c.id),['b','c']);
+});
+test('Histórico importado sem atribuição fica por confirmar; com atribuição, não',()=>{
+ assert.deepEqual(parcelasTratadas(T('t','2026-04-02',[P('F','Pedrado')],{hist:1}),ped,todas),C([],todas));
+ assert.deepEqual(parcelasTratadas(T('t','2026-04-02',[P('F','Pedrado',{parcelas:['a']})],{hist:1}),ped,todas),C(['a']));
+});
+test('Passagem por confirmar que a chuva lavou: fica por confirmar, e uma repetição confirmada resolve-a',()=>{
+ const x=T('t1','2026-03-24',[P('F','Pedrado',{porConfirmar:true})]);
+ const [o]=lav([x]);assert.equal(o.porConfirmar.length,3);assert.ok(o.porConfirmar.every(c=>c.passagem===x));
+ assert.deepEqual(lav([x,T('t2','2026-04-02',[P('G','Pedrado')])]),[]);
 });
 
 const ha={a:1,b:1,c:3},R=l=>resumoRegas(l,id=>ha[id]);

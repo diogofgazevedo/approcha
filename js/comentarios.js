@@ -6,6 +6,7 @@ import {P,models,alertsFor,EPOCA,FEN,fen} from './modelos.js';
 import {PV,prevAnalysis,frioData,necOf,fcTxt} from './meteo.js';
 import {treatAlerts} from './alertas.js';
 import {tratAll} from './tratamentos.js';
+import {ambito} from './aplicacoes.js';
 
 const nDias=(a,b)=>Math.round((pd(b)-pd(a))/864e5);
 const dnome=(d,t0)=>d===t0?'hoje':d===addD(t0,1)?'amanhã':pd(d).toLocaleDateString('pt-PT',{weekday:'long'});
@@ -72,8 +73,8 @@ function cTratamentos(est,t0){
  const plan=T.filter(x=>x.estado==='Planeado'&&x.data>=addD(t0,-7)).sort((a,b)=>a.data<b.data?-1:1);
  const out=[];
  if(feitos.length){const x=feitos[0],dias=nDias(x.data,t0),mm=est?sum(days(est.id,addD(x.data,1),t0).map(d=>d.chuva||0)):0;
-  const lav=mm>=P.trat.lavagem,prot=dias<P.trat.prot&&!lav;
-  out.push({ic:'🧪',n:lav&&dias<=P.trat.janela?1:0,t:`Último tratamento há <b>${dias} ${dias===1?'dia':'dias'}</b> (${fdate(x.data)}, ${esc(prods(x))}${x.alvo?' contra '+esc(x.alvo.split(' (')[0].toLowerCase()):''}); desde então ${mm>=1?fn(mm,0)+' mm de chuva':'sem chuva'}${lav?' — <b>provavelmente lavado</b>':prot?', ainda dentro do período de proteção':''}.`})}
+  const lav=mm>=P.trat.lavagem,prot=dias<P.trat.prot&&!lav,conf=x.parcelas.length>1&&x.produtos.some(p=>!p.tp&&ambito(x,p).pendente);
+  out.push({ic:'🧪',n:lav&&dias<=P.trat.janela?1:0,t:`Último tratamento há <b>${dias} ${dias===1?'dia':'dias'}</b> (${fdate(x.data)}, ${esc(prods(x))}${x.alvo?' contra '+esc(x.alvo.split(' (')[0].toLowerCase()):''}); desde então ${mm>=1?fn(mm,0)+' mm de chuva':'sem chuva'}${lav?' — <b>provavelmente lavado</b>':prot?conf?', com <b>proteção por confirmar</b>: falta indicar as parcelas de cada produto':', ainda dentro do período de proteção':''}.`})}
  else out.push({ic:'🧪',n:0,t:'Ainda não há tratamentos realizados registados.'});
  if(plan.length){const x=plan[0],at=x.data<t0;
   out.push({ic:'📅',n:at?2:x.data<=addD(t0,1)?1:0,t:`${at?'<b>Em atraso</b>: ':'Próximo planeado: '}${esc(prods(x))}${x.alvo?' contra '+esc(x.alvo.split(' (')[0].toLowerCase()):''}, ${at?'marcado para '+fdate(x.data):dnome(x.data,t0)+(x.data>addD(t0,1)?' ('+fdate(x.data).slice(0,5)+')':'')}.${plan.length>1?` Há mais ${plan.length-1} planeado${plan.length>2?'s':''}.`:''}`})}

@@ -468,6 +468,34 @@ function eventosFicha(form){
  dlg.addEventListener('close',()=>{if(!dlg.open)controlo.abort()},{signal:controlo.signal});
  return (tipo,fn,capture=false)=>form.addEventListener(tipo,fn,{capture,signal:controlo.signal});
 }
+// Esclarecer que parcelas levou uma passagem. Uma escolha vale para todos os produtos por confirmar; se variar de
+// produto para produto, ou se alguma parcela ficar sem nada (muda a área e o volume), é na ficha.
+function openConfirmar(id){
+ const orig=S.tratamentos.get(id);if(!orig)return toast('Este tratamento já não existe');
+ const x=TN(orig),base=[...new Set(x.parcelas.filter(Boolean))],pend=x.produtos.filter(p=>p.nome&&ambito(x,p).pendente);
+ const ficha=msg=>{if($('#dlg').open)$('#dlg').close();setTimeout(()=>{openTrat(orig);
+  document.querySelectorAll('#frm .amb-prod[data-modo=rever]').forEach(b=>{b.open=true;const r=b.closest('.prow');if(!r.classList.contains('arOpen'))r.querySelector('.arMore')?.click()});if(msg)toast(msg)},40)};
+ if(!base.length||!Array.isArray(orig.produtos)||!orig.produtos.length)return ficha('Escolha as parcelas tratadas');
+ if(!pend.length)return toast('As parcelas deste tratamento já estão confirmadas');
+ $('#frm').innerHTML=`<div class="row" style="justify-content:space-between"><h2>Confirmar parcelas</h2><button type="button" class="btn sm" id="cfX">Fechar</button></div>
+ <p>${fdate(x.data)} · ${esc(pend.map(p=>p.nome).join(' + '))}</p>
+ <p class="note">Marque as parcelas que levaram ${pend.length>1?'estes produtos':'este produto'}. As doses e o resto da ficha ficam como estão.</p>
+ <div class="chips" id="cfP">${base.map(i=>`<label class="chip"><input type="checkbox" value="${esc(i)}">${esc(pname(i))}</label>`).join('')}</div>
+ <p class="note" id="cfE" role="alert"></p>
+ <div class="row qbt"><button type="button" class="btn" id="cfF">Abrir a ficha</button><button type="button" class="btn" id="cfT">Marcar todas</button><button type="button" class="btn p" id="cfG">Guardar</button></div>`;
+ if(!$('#dlg').open)$('#dlg').showModal();
+ const cx=[...document.querySelectorAll('#cfP input')];
+ $('#cfX').onclick=()=>$('#dlg').close();$('#cfF').onclick=()=>ficha();$('#cfT').onclick=()=>cx.forEach(c=>c.checked=true);
+ $('#cfG').onclick=async()=>{
+  const ids=cx.filter(c=>c.checked).map(c=>c.value),atual=S.tratamentos.get(id);
+  if(!ids.length){$('#cfE').textContent='Escolha pelo menos uma parcela.';return}
+  if(!atual||JSON.stringify([atual.parcelas,atual.produtos])!==JSON.stringify([orig.parcelas,orig.produtos])){$('#cfE').textContent='A ficha mudou entretanto. Feche e volte a abrir.';return}
+  const produtos=orig.produtos.map(p=>{if(!p.nome||!ambito(x,p).pendente)return p;const n={...p,parcelas:ids};delete n.porConfirmar;return n});
+  const vazias=base.filter(i=>!produtos.some(p=>p.nome&&ambito(x,p).ids.includes(i)));
+  if(vazias.length){$('#cfE').innerHTML=`${esc(vazias.map(pname).join(', '))}: ${vazias.length>1?'ficavam':'ficava'} sem nenhum produto. Se não ${vazias.length>1?'foram tratadas, retire-as':'foi tratada, retire-a'} na ficha, para acertar a área e o volume.`;return}
+  $('#cfG').disabled=true;try{await put('tratamentos',{...atual,produtos});$('#dlg').close();toast('Parcelas confirmadas')}catch(e){$('#cfG').disabled=false;$('#cfE').textContent='Não ficou guardado: '+(e?.message||'erro')}
+ };
+}
 function openTrat(rec={},copy=false){
  rec=rec.id||rec.produto||rec.produtos?TN(rec):{estado:'Realizado',parcelas:[],produtos:[{}]};
  if(copy){rec={...rec,produtos:rec.produtos.map(p=>({...p}))};delete rec.id;rec.data=today();rec.estado=copy==='hoje'?'Realizado':'Planeado';delete rec.meteo;delete rec.hora}
@@ -1061,4 +1089,4 @@ function catCheck(p,alvo){
  if(c.lu&&c.lu<today()){t+=' — prazo de utilização terminado em '+fdate(c.lu);n=2}
  return{n,t};
 }
-export {alvoDe,areaProduto,UNID,JUST,TEST,tf,TN,tratAll,prodLib,insLib,libOf,TPN,tpTag,isFito,isEnd,substs,qtyOf,fdz,fq_,custoOf,campStart,campOf,campLbl,campNow,tratNums,tfCamp,tratStats,parcIS,tratRows,vTrat,janTag,meteoAt,catByName,prodKey,maxOf,splitSA,subsList,prodsOfSA,fold,prodSearch,prodOpts,cbSync,combo,cbAll,pinfo,openTrat,csvTrat,cadernoHtml,FUN,NUT,aduLib,insOf,kgHa,nutAdd,FN,fertNut,fertTot,fertCost,parseNPK,nutTxt,nutParc,fertRows,vFert,csvFert,afterFert,openFert,afterTrat,CAT,catSub,CF,loadCat,nrm,alvoMatch,catOf,nums,isOfU,nOfU,intOfU,nTxt,maxIni,prodOrd,doseOfU,usoTxt,libFromCat,vCat,afterCat,catCheck};
+export {alvoDe,openConfirmar,areaProduto,UNID,JUST,TEST,tf,TN,tratAll,prodLib,insLib,libOf,TPN,tpTag,isFito,isEnd,substs,qtyOf,fdz,fq_,custoOf,campStart,campOf,campLbl,campNow,tratNums,tfCamp,tratStats,parcIS,tratRows,vTrat,janTag,meteoAt,catByName,prodKey,maxOf,splitSA,subsList,prodsOfSA,fold,prodSearch,prodOpts,cbSync,combo,cbAll,pinfo,openTrat,csvTrat,cadernoHtml,FUN,NUT,aduLib,insOf,kgHa,nutAdd,FN,fertNut,fertTot,fertCost,parseNPK,nutTxt,nutParc,fertRows,vFert,csvFert,afterFert,openFert,afterTrat,CAT,catSub,CF,loadCat,nrm,alvoMatch,catOf,nums,isOfU,nOfU,intOfU,nTxt,maxIni,prodOrd,doseOfU,usoTxt,libFromCat,vCat,afterCat,catCheck};

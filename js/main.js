@@ -8,7 +8,7 @@ import {treatAlerts} from './alertas.js';
 import {curMod,openForm,openQuick,rowsOf,vMod} from './registos.js';
 import {vStock,afterStock} from './stock.js';
 import {vOrc,afterOrc} from './orcamentos.js';
-import {afterCat,afterFert,afterTrat,loadCat,openTrat,vCat,vFert,vTrat} from './tratamentos.js';
+import {afterCat,afterFert,afterTrat,loadCat,openConfirmar,openTrat,vCat,vFert,vTrat} from './tratamentos.js';
 import {afterMapa,openPU,vMapa} from './parcelas.js';
 import {CH,chuvaNav,CHILL,CP,demoData,diaNav,ligarSensor,metEst,openDay,openImport,setFrEst,setFrMod,setMetDays,setMetDia,setMetEst,vComp,vFrio,vMeteo} from './meteo.js';
 import {AG,PN,animIn,heroBind,pdayBind,vPainel,vPrev} from './painel.js';
@@ -218,7 +218,7 @@ function after(r){
   document.querySelectorAll('[data-lbalvo]').forEach(b=>b.onclick=()=>openForm('registos',{data:today(),alvo:b.dataset.lbalvo,notas:b.dataset.lbnota||'',...(b.dataset.lbniv!=null?{nivel:+b.dataset.lbniv}:{})}));
   document.querySelectorAll('[data-lbx]').forEach(b=>b.onclick=async()=>{const c=cfg();
    await put('config',{...c,id:'geral',lembVisto:[...new Set([...(c.lembVisto||[]),b.dataset.lbx])].slice(-80)});toast('Lembrete dispensado')});
-  rcBind();document.querySelectorAll('[data-alr]').forEach(b=>b.onclick=()=>{const id=b.dataset.alr,x=id&&all('tratamentos').find(t=>t.id===id);openTrat(x||{},!!(x&&b.dataset.cp))})}
+  rcBind();document.querySelectorAll('.alc [data-conf]').forEach(b=>b.onclick=()=>openConfirmar(b.dataset.conf));document.querySelectorAll('[data-alr]').forEach(b=>b.onclick=()=>{const id=b.dataset.alr,x=id&&all('tratamentos').find(t=>t.id===id);openTrat(x||{},!!(x&&b.dataset.cp))})}
  if(r==='painel'||r==='previsao')pdayBind();
  if(r==='meteo'){ligarSensor();drawMeteo();drawChuva(render);drawDia();
   document.querySelectorAll('[data-metdia]').forEach(b=>b.onclick=e=>{e.preventDefault();setMetDia(b.dataset.metdia);render();setTimeout(()=>$('#cardDia')?.scrollIntoView({behavior:'smooth',block:'start'}),60)});

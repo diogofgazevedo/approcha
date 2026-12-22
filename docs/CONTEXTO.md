@@ -31,7 +31,7 @@ sw.js               service worker (funciona sem rede); manifest.webmanifest (in
 sync/               Python das tarefas agendadas (meteorologia, alertas, catálogo DGAV)
 testes/rapido.js    teste rápido: imprime OK ou os erros
 docs/               esquema da base de dados, bibliografia dos modelos, notas de migração
-dados/              historico.json, os cadernos de campo de 2016 a 2026
+dados/              catálogo de fertilizantes (o historico.json é privado e não está no repositório)
 ```
 
 Convenções: tudo em português de Portugal, nomes de variáveis curtos, comentários que explicam
