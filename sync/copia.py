@@ -5,6 +5,7 @@
   python3 sync/copia.py verificar FICHEIRO           confere contagens e somas de controlo
   python3 sync/copia.py repor FICHEIRO --dono UUID   repõe no Postgres de DATABASE_URL, só se a tabela estiver VAZIA,
                                                      e compara documento a documento
+  python3 sync/copia.py registar FICHEIRO DIAS       anota em config/copia que a cópia ficou guardada (para o painel)
   python3 sync/copia.py separar FICHEIRO PASTA       PASTA/<coleção>.jsonl, como o supabase.py baixar
 
 Cada documento guarda-se com o texto exato do jsonb, a versão e a data: a comparação não depende de arredondamentos.
@@ -87,6 +88,15 @@ def repor(ficheiro, dono):
     if any(data(l['atualizado']) != orig[l['colecao'], l['id']] for l in volta): raise SystemExit('datas de atualização diferentes')
     print(f'reposição conferida: {len(volta)} documentos iguais ao original (conteúdo, versão e data)')
 
+def registar(ficheiro, dias):
+    import supabase
+    cab, linhas = abrir(ficheiro); agora = dt.datetime.now(dt.timezone.utc)
+    dono = supabase.pedido('GET', '/rest/v1/docs?select=dono&limit=1')[0]['dono']
+    d = {'id': 'copia', 'feita': cab['criada'], 'ensaiada': agora.isoformat(timespec='seconds'), 'documentos': cab['documentos'], 'bytes': os.path.getsize(ficheiro),
+         'conteudo': sum(len(l['dados'].encode()) for l in linhas), 'ate': (agora + dt.timedelta(days=int(dias))).date().isoformat()}
+    supabase.pedido('POST', '/rest/v1/docs?on_conflict=colecao,id', [{'colecao': 'config', 'id': 'copia', 'dados': d, 'dono': dono}], {'Prefer': 'resolution=merge-duplicates,return=minimal'})
+    print('cópia registada no painel')
+
 def separar(ficheiro, pasta):
     _, linhas = abrir(ficheiro); os.makedirs(pasta, exist_ok=True); por = collections.defaultdict(list)
     for l in linhas: por[l['colecao']].append('{"id":%s,"data":%s,"version":%d}\n' % (json.dumps(l['id'], ensure_ascii=False), l['dados'], l['versao']))
@@ -97,5 +107,6 @@ if __name__ == '__main__':
     if len(a) == 2 and a[0] == 'criar': criar(a[1])
     elif len(a) == 2 and a[0] == 'verificar': verificar(a[1])
     elif len(a) == 4 and a[0] == 'repor' and a[2] == '--dono': repor(a[1], a[3])
+    elif len(a) == 3 and a[0] == 'registar': registar(a[1], a[2])
     elif len(a) == 3 and a[0] == 'separar': separar(a[1], a[2])
     else: raise SystemExit(__doc__)

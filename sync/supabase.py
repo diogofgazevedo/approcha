@@ -61,6 +61,7 @@ def baixar_hora(tudo=False):
     sim = passagem.completa(cfg.get('sync'), tudo)
     if sim: baixar(passagem.COMPLETA)
     passagem.gravar(db, sim)      # só depois de estar tudo descarregado
+    json.dump(TRAFEGO, open(os.path.join(db, 'trafego.json'), 'w'))
     if os.environ.get('GITHUB_OUTPUT'):
         with open(os.environ['GITHUB_OUTPUT'], 'a') as f: f.write('completa=sim\n' if sim else '')
     print('passagem', 'completa' if sim else 'leve', file=sys.stderr)

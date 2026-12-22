@@ -1,8 +1,27 @@
 # Cópias de segurança
 
-`copia.yml` lê a tabela `docs` inteira (todas as coleções, incluindo o catálogo, que a exportação manual da app não traz), cifra-a (AES-256, GnuPG) e **só guarda o ficheiro depois de o repor** num Postgres vazio, comparar cada documento (conteúdo, versão, data), confirmar as regras de acesso e abrir a app com os dados. Fica 90 dias em Actions › execução › Artifacts › `copia-approcha`. Só lê a produção; não corre com o repositório público.
+`copia.yml` lê a tabela `docs` inteira (todas as coleções, incluindo o catálogo, que a exportação manual da app não traz), cifra-a (AES-256, GnuPG), **repõe o ficheiro cifrado** num Postgres vazio, compara cada documento (conteúdo, versão, data), confirma as regras de acesso e abre a app com os dados. Só depois guarda.
 
-Segredo `COPIA_CHAVE`: palavra-passe com 16 ou mais caracteres, criada pelo dono e guardada também fora do GitHub. **Sem ela a cópia não se abre.**
+- **Neste repositório (público)** corre só como ensaio: chave ao acaso, nada guardado, nada escrito na base. Os ficheiros das tarefas de um repositório público podem ser descarregados por qualquer pessoa com conta no GitHub.
+- **A cópia diária** corre no repositório privado `approcha-copias`, que só tem o ficheiro abaixo. Fica 90 dias em Actions › execução › Artifacts › `copia-approcha`, e o `config/copia` diz ao painel Estado do sistema e ao `hora.py` quando foi (aviso no telemóvel se passar de 50 horas). Recusa-se se o repositório for visível sem sessão.
+
+```yaml
+name: Cópia diária
+on:
+  schedule: [{ cron: '17 3 * * *' }]
+  workflow_dispatch:
+permissions: { contents: read }
+jobs:
+  copia:
+    uses: diogofgazevedo/approcha/.github/workflows/copia.yml@main
+    with: { guardar: true }
+    secrets:
+      SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+      SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
+      COPIA_CHAVE: ${{ secrets.COPIA_CHAVE }}
+```
+
+Segredos do `approcha-copias`: `SUPABASE_URL`, `SUPABASE_SERVICE_KEY` e `COPIA_CHAVE` (palavra-passe com 16 ou mais caracteres, criada pelo dono e guardada também fora do GitHub). **Sem ela a cópia não se abre.** Uma vez por mês convém descarregar uma para o computador.
 
 Não estão na cópia: a conta de entrada na app, os segredos (GitHub, Cloudflare) e registos ainda por enviar num telemóvel sem rede.
 

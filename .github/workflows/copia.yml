@@ -1,51 +1,67 @@
-# Cópia de segurança completa e cifrada da base, com ensaio de reposição num Postgres vazio (docs/COPIAS.md).
-# Só lê a produção. Enquanto o repositório for público, não corre.
+# Cópia de segurança completa e cifrada da base, com reposição num Postgres vazio (docs/COPIAS.md).
+# Neste repositório, que é público, corre só como ENSAIO: não guarda ficheiro nenhum nem escreve na base.
+# A cópia diária corre no repositório privado approcha-copias, que chama esta tarefa e guarda o ficheiro cifrado.
 name: Cópia de segurança
 on:
   workflow_dispatch:
   push:
     branches: ['claude/renovacao-visual']
     paths: ['.github/workflows/copia.yml', 'sync/copia.py']
+  workflow_call:
+    inputs:
+      ref: { type: string, default: main }
+      guardar: { type: boolean, default: false }
+    secrets:
+      SUPABASE_URL: { required: true }
+      SUPABASE_SERVICE_KEY: { required: true }
+      COPIA_CHAVE: { required: true }
 permissions: { contents: read }
 concurrency: { group: copia, cancel-in-progress: false }
 jobs:
   copia:
-    if: github.event.repository.private
     runs-on: ubuntu-latest   # traz o Postgres; o ubuntu-slim não
     timeout-minutes: 12
+    env: { GUARDAR: "${{ inputs.guardar && github.repository != 'diogofgazevedo/approcha' && '1' || '' }}", DIAS: '90' }
     steps:
       - uses: actions/checkout@v4
-      - name: Há palavra-passe para cifrar?
+        with: { repository: diogofgazevedo/approcha, ref: '${{ inputs.ref || github.sha }}' }
+      - name: Palavra-passe
         env: { CHAVE: '${{ secrets.COPIA_CHAVE }}' }
         run: |
+          umask 077
+          if [ -z "$GUARDAR" ]; then openssl rand -base64 32 > "$RUNNER_TEMP/chave"; echo "ensaio: chave ao acaso, nada fica guardado"; exit 0; fi
+          v=$(curl -s -m 20 -o /dev/null -w '%{http_code}' "https://api.github.com/repos/$GITHUB_REPOSITORY" || true)   # sem sessão, um repositório privado dá 404
+          if [ "$v" != 404 ]; then echo "::error::Não confirmei que este repositório é privado (resposta $v): cópia recusada"; exit 1; fi
           if [ "${#CHAVE}" -lt 16 ]; then echo "::error::Falta o segredo COPIA_CHAVE, com pelo menos 16 caracteres (docs/COPIAS.md)"; exit 1; fi
+          printf '%s\n' "$CHAVE" > "$RUNNER_TEMP/chave"
       - name: Copiar e cifrar
-        env:
-          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
-          SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
-          CHAVE: ${{ secrets.COPIA_CHAVE }}
+        env: { SUPABASE_URL: '${{ secrets.SUPABASE_URL }}', SUPABASE_SERVICE_KEY: '${{ secrets.SUPABASE_SERVICE_KEY }}' }
         run: |
           cd "$RUNNER_TEMP"; python3 "$GITHUB_WORKSPACE/sync/copia.py" criar c.jsonl.gz
-          mkdir pronta; f="pronta/approcha-$(TZ=Europe/Lisbon date +%F-%H%M).jsonl.gz.gpg"
-          gpg --batch --yes --pinentry-mode loopback --passphrase-fd 3 --symmetric --cipher-algo AES256 -o "$f" c.jsonl.gz 3<<<"$CHAVE"
-          rm c.jsonl.gz; sha256sum "$f" | cut -c1-16
+          mkdir pronta
+          gpg --batch --yes --pinentry-mode loopback --passphrase-file chave --symmetric --cipher-algo AES256 -o "pronta/approcha-$(TZ=Europe/Lisbon date +%F-%H%M).jsonl.gz.gpg" c.jsonl.gz
+          rm c.jsonl.gz
       # a partir daqui só se usa o ficheiro cifrado: é ele que se guarda, é ele que tem de servir
       - name: Repor num Postgres vazio e comparar tudo
-        env: { CHAVE: '${{ secrets.COPIA_CHAVE }}', DATABASE_URL: 'postgresql://postgres:ensaio@127.0.0.1:5432/ensaio' }
+        env: { DATABASE_URL: 'postgresql://postgres:ensaio@127.0.0.1:5432/ensaio' }
         run: |
           sudo systemctl start postgresql; sudo -u postgres psql -q -c "alter user postgres password 'ensaio'" -c 'create database ensaio'
           psql "$DATABASE_URL" -q -v ON_ERROR_STOP=1 -f sync/copia_ensaio.sql -f docs/supabase_esquema.sql
-          gpg --batch --quiet --pinentry-mode loopback --passphrase-fd 3 -o "$RUNNER_TEMP/d.gz" --decrypt "$RUNNER_TEMP"/pronta/*.gpg 3<<<"$CHAVE"
+          gpg --batch --quiet --pinentry-mode loopback --passphrase-file "$RUNNER_TEMP/chave" -o "$RUNNER_TEMP/d.gz" --decrypt "$RUNNER_TEMP"/pronta/*.gpg
           python3 sync/copia.py repor "$RUNNER_TEMP/d.gz" --dono 00000000-0000-4000-8000-000000000001
-          n=$(psql "$DATABASE_URL" -X -q -t -c "set role authenticated; set request.jwt.claim.sub='00000000-0000-4000-8000-000000000001'; select count(*) from docs" | tr -d ' \n')
-          m=$(psql "$DATABASE_URL" -X -q -t -c "set role authenticated; set request.jwt.claim.sub='00000000-0000-4000-8000-000000000002'; select count(*) from docs" | tr -d ' \n')
-          echo "o dono vê $n documentos; outro utilizador vê $m"; [ "$n" -gt 0 ] && [ "$m" = 0 ]
-          python3 sync/copia.py separar "$RUNNER_TEMP/d.gz" "$RUNNER_TEMP/db"; rm "$RUNNER_TEMP/d.gz"
+          ve() { psql "$DATABASE_URL" -X -q -t -c "set role authenticated; set request.jwt.claim.sub='00000000-0000-4000-8000-00000000000$1'; select count(*) from docs" | tr -d ' \n'; }
+          n=$(ve 1); m=$(ve 2); echo "o dono vê $n documentos; outro utilizador vê $m"; [ "$n" -gt 0 ] && [ "$m" = 0 ]
+          python3 sync/copia.py separar "$RUNNER_TEMP/d.gz" "$RUNNER_TEMP/db"
       - uses: actions/setup-node@v4
         with: { node-version: 20 }
       - name: Abrir a app com os dados recuperados
         run: npm i --no-save --no-audit --no-fund playwright@1.49.1 && npx playwright install --with-deps chromium && node testes/rapido.js --supabase "$RUNNER_TEMP/db"
-      - uses: actions/upload-artifact@v4
+      - if: env.GUARDAR
+        uses: actions/upload-artifact@v4
         with: { name: copia-approcha, path: '${{ runner.temp }}/pronta', retention-days: 90, compression-level: 0, if-no-files-found: error }
+      - if: env.GUARDAR
+        name: Anotar no painel Estado do sistema
+        env: { SUPABASE_URL: '${{ secrets.SUPABASE_URL }}', SUPABASE_SERVICE_KEY: '${{ secrets.SUPABASE_SERVICE_KEY }}' }
+        run: python3 sync/copia.py registar "$RUNNER_TEMP/d.gz" "$DIAS"
       - if: always()
-        run: rm -rf "$RUNNER_TEMP/db" "$RUNNER_TEMP"/*.gz
+        run: rm -rf "$RUNNER_TEMP/db" "$RUNNER_TEMP/pronta" "$RUNNER_TEMP/chave" "$RUNNER_TEMP"/*.gz

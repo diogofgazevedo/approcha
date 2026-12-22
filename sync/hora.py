@@ -162,6 +162,17 @@ elif not EPOCA:
     if guardada: escrever('alertas', {'id': 'alertas', 'ts': dt.datetime.now(dt.timezone.utc).isoformat(), 'lista': []})
     resumo.append('alertas fora de época')
 
+# ---------- cópia de segurança e contagens para o painel Estado do sistema ----------
+pedidos = {}
+if HIST and any(e['path'] == 'config/sync' for e in config_w):
+    pedidos = {k: max((int(v.get(c) or 0) for v in st.values() if isinstance(v, dict)), default=0) for k, c in (('wu', 'pedidos'), ('ec', 'pedidosEcowitt'))}
+try:
+    c = cfg.get('copia', ({}, None))[0].get('feita')   # sem nenhuma cópia feita ainda, não há o que vigiar
+    if c and dt.datetime.now(dt.timezone.utc) - dt.datetime.fromisoformat(c) > dt.timedelta(hours=50): erros.append('cópia de segurança: a última tem mais de dois dias')
+    pt = os.path.join(DB, 'trafego.json')
+    if os.path.exists(pt): escrever('estado', passagem.estado(cfg.get('estado', ({}, None))[0], json.load(open(pt)).get('rede'), HIST, pedidos))
+except Exception as e: print('contagens do painel:', e, file=sys.stderr)   # nunca estraga a sincronização
+
 escritas = [b for b in meteo_w if b] + ([config_w] if config_w else [])
 if FORMATO == 'artifactdata':
     escritas = [[{'op': e['op'], 'collection': e['path'].split('/')[0], 'doc_id': e['path'].split('/', 1)[1], 'file_path': e['file_path'],

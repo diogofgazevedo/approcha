@@ -51,6 +51,17 @@ class T(unittest.TestCase):
         self.assertEqual(sorted(set(Falso.pedidos)), ['config', 'estacoes', 'meteo', 'parcelas', 'tratamentos'])
         L = [json.loads(l) for l in open(self.s / 'db/meteo.jsonl')]; self.assertEqual([o['data']['x'] for o in L], list(range(2300))); self.assertIn('Vinhão çã', (self.s / 'db/parcelas.jsonl').read_text()); self.assertIn('KB recebidos', r.stderr)
         self.assertTrue(json.loads(self.corre('hora.py').stdout)['completa'])
+    def test_estado_conta_por_dia_e_mes(self):
+        n = dt.datetime(2026, 12, 31, 23, 50, tzinfo=UTC); e = passagem.estado({}, 1000, True, {'wu': 55, 'ec': 14}, n)
+        e = passagem.estado(e, 500, False, None, n + dt.timedelta(minutes=5)); self.assertEqual((e['rede'], e['wu'], e['ec'], e['completas'], len(e['passagens'])), (1500, 55, 14, 1, 2))
+        e = passagem.estado(e, 7, False, None, n + dt.timedelta(minutes=20)); self.assertEqual((e['mes'], e['dia'], e['rede'], e['wu'], e['completas'], len(e['passagens'])), ('2027-01', '2027-01-01', 7, 0, 0, 3))
+        self.assertEqual(len(passagem.estado(e, 0, False, None, n + dt.timedelta(days=2))['passagens']), 1)
+    def test_estado_e_aviso_de_copia_velha(self):
+        def corre(horas):
+            Falso.docs['config'] = Falso.docs['config'][:1] + [{'id': 'copia', 'dados': {'feita': ha(horas * 60)}, 'versao': 1}]
+            self.corre('supabase.py', 'baixar-hora'); d = json.loads(self.corre('hora.py').stdout); return d, [e for l in d['escritas'] for e in l if e['path'] == 'config/estado']
+        d, w = corre(20); self.assertFalse([e for e in d['erros'] if 'cópia' in e]); self.assertEqual(len(w), 1); self.assertGreater(json.load(open(self.s / 'escritas/estado.json'))['rede'], 50)
+        self.assertTrue([e for e in corre(60)[0]['erros'] if e.startswith('cópia de segurança')])
     def test_resposta_cortada_repete(self):
         Falso.cortar = 1; self.corre('supabase.py', 'baixar', 'parcelas'); self.assertEqual(Falso.pedidos, ['parcelas'] * 2); self.assertEqual(len((self.s / 'db/parcelas.jsonl').read_text().splitlines()), 1)
     def test_vigia_nao_esquece_numa_passagem_leve(self):
