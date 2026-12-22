@@ -1,6 +1,6 @@
 import {$,MOD,addD,det,esc,fdate,fn,pad,pd,sum,today,year} from './util.js';
 import {S,all,cfg,days,lastDay,stationOf,wet} from './dados.js';
-import {destaques,fotoPainel,fasePainel,tempoCompacto,faixaEpoca} from './epocas.js';
+import {PRIORIDADES,destaques,fotoPainel,fasePainel,tempoCompacto,faixaEpoca} from './epocas.js';
 import {fen,fenObs,INCUB,LV,P,alertsFor,col,confObs,dhDay,et0,lembretes,models,riskCalCard,stemIdx} from './modelos.js';
 import {alertCard,alertOn} from './alertas.js';
 import {MPP,ORTO,aReal,geoOf,mCol,mParcs,mapBounds,o2px,polys} from './parcelas.js';
@@ -77,17 +77,21 @@ function vPainel(){
    return[[`<b>${pc.length} ${pc.length===1?'registo rápido':'registos rápidos'} por completar</b> · ${esc(q)}`,'completar',pc[0][0],'t1']]})(),
   ...stockBaixo().slice(0,3).map(r=>[`<b>${esc(r.nome)}</b> · stock ${r.estado===2?'acabou':'baixo'} (${fn(Math.max(0,r.q),1)} ${r.u})`,r.estado===2?'comprar':'pouco','stock',r.estado===2?'t2':'t1'])];
  const ativos=alertOn();
+ const fase=seguro(faseHoje,'prioridades')?.id??0,pri=PRIORIDADES[fase];
+ // na colheita, o que ainda está em intervalo de segurança vem antes do resto
+ if(fase===3)prox.sort((a,b)=>(b[2]==='tratamentos')-(a[2]==='tratamentos'));
+ const blocos={
+ epoca:()=>seguro(destaquePainel,'epoca'),
+ previsao:prevCard,
+ riscos:()=>`<div class="row" style="justify-content:space-between;align-items:center;margin:22px 0 10px"><h2 class="sec-h" style="margin:0">Riscos</h2><a class="btn sm" href="#modelos">Ver modelos e calendário</a></div>
+ <div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(170px,1fr))">${rk.map(([h,l,v,s_,lv])=>`<a class="card tile kpi" href="#${h}"><div class="row" style="justify-content:space-between"><span class="l">${l}</span>${lv!=null?`<i class="dot" style="background:${col(lv)};margin:0"></i>`:''}</div><div class="v">${v}</div><div class="s">${s_}</div></a>`).join('')}</div>`,
+ agenda:()=>`<div class="card sec"><div class="row" style="justify-content:space-between"><h2>Próximos dias no pomar</h2><a class="btn sm" href="#tratamentos">Caderno de campo</a></div>
+  ${prox.length?`<div class="steps" style="margin-top:12px">${prox.map(([t,d,h,c_])=>`<a class="step" href="#${h}" style="text-decoration:none;color:inherit"><span>${t}</span><span class="tag ${c_}">${d}</span></a>`).join('')}</div>`:'<p class="note">Sem trabalhos planeados nem intervalos de segurança a decorrer.</p>'}
+  <div class="row" style="margin-top:12px;gap:6px">${pri.novos.map(k=>`<button class="btn sm" data-new="${k}">+ ${MOD[k].sing}</button>`).join('')}<a class="btn sm" href="#stock">Ver stock</a></div></div>`};
  return `${heroCard()}
  ${ativos?alertCard():''}
  ${lembCard()}
- ${seguro(destaquePainel,'epoca')}
- ${ativos?'':alertCard()}
- ${prevCard()}
- <div class="row" style="justify-content:space-between;align-items:center;margin:22px 0 10px"><h2 class="sec-h" style="margin:0">Riscos</h2><a class="btn sm" href="#modelos">Ver modelos e calendário</a></div>
- <div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(170px,1fr))">${rk.map(([h,l,v,s_,lv])=>`<a class="card tile kpi" href="#${h}"><div class="row" style="justify-content:space-between"><span class="l">${l}</span>${lv!=null?`<i class="dot" style="background:${col(lv)};margin:0"></i>`:''}</div><div class="v">${v}</div><div class="s">${s_}</div></a>`).join('')}</div>
- <div class="card sec"><div class="row" style="justify-content:space-between"><h2>Próximos dias no pomar</h2><a class="btn sm" href="#tratamentos">Caderno de campo</a></div>
-  ${prox.length?`<div class="steps" style="margin-top:12px">${prox.map(([t,d,h,c_])=>`<a class="step" href="#${h}" style="text-decoration:none;color:inherit"><span>${t}</span><span class="tag ${c_}">${d}</span></a>`).join('')}</div>`:'<p class="note">Sem trabalhos planeados nem intervalos de segurança a decorrer.</p>'}
-  <div class="row" style="margin-top:12px;gap:6px">${['tratamentos','trabalhos','registos','regas'].map(k=>`<button class="btn sm" data-new="${k}">+ ${MOD[k].sing}</button>`).join('')}<a class="btn sm" href="#stock">Ver stock</a></div></div>`;
+ ${pri.ordem.map((k,i)=>blocos[k]()+(!i&&!ativos?alertCard():'')).join('\n')}`;
 }
 
 /* ---------- Lembretes de observação ---------- */
@@ -97,7 +101,7 @@ function lembCard(){
  if(!L.length)return '';
  const dn=d=>d===today()?'hoje':d===addD(today(),-1)?'ontem':fdate(d).slice(0,5);
  return `<div class="card alc"><div class="row" style="justify-content:space-between;align-items:center"><h2 style="margin:0">Ir ver no pomar <span class="alnum">${L.length}</span></h2><a class="btn sm" href="#registos">Observações</a></div>
- <div class="all">${L.map(a=>{
+ ${(I=>`<div class="all">${I.slice(0,2).join('')}</div>${I.length>2?`<details class="mais lembMais"><summary>Ver mais ${I.length-2}</summary><div class="all">${I.slice(2).join('')}</div></details>`:''}`)(L.map(a=>{
   const nota=`Confirmar a infeção de ${a.nome.toLowerCase()} de ${fdate(a.ini)}${a.fim!==a.ini?' a '+fdate(a.fim):''}.`;
   const quando=a.k==='fogo'&&a.sint?`sintomas esperados desde ${dn(a.sint)}`:`sintomas esperados de ${dn(a.de)} a ${dn(a.ate)}`;
   return `<div class="alr n${a.lv===2?1:0}"><span class="ali t${a.lv===2?1:0}"><svg viewBox="0 0 24 24"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7-10-7-10-7z M12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6z"/></svg></span>
@@ -105,7 +109,7 @@ function lembCard(){
   <div class="albt">
    <button class="btn sm p" data-lbalvo="${esc(a.alvo)}" data-lbnota="${esc(nota)}">Registar</button>
    <button class="btn sm" data-lbalvo="${esc(a.alvo)}" data-lbniv="0" data-lbnota="${esc(nota+' Sem sintomas.')}">Está limpo</button>
-   <button class="btn sm" data-lbx="${esc(a.key)}" aria-label="Dispensar este lembrete" title="Dispensar">×</button></div></div>`}).join('')}</div>
+   <button class="btn sm" data-lbx="${esc(a.key)}" aria-label="Dispensar este lembrete" title="Dispensar">×</button></div></div>`}))}
  <p class="note" style="margin:8px 0 0">O lembrete aparece quando os sintomas deviam ver-se (pedrado ${INCUB.ped[0]}–${INCUB.ped[1]} dias depois da infeção, estenfiliose ${INCUB.stem[0]}–${INCUB.stem[1]}, fogo bacteriano na data que o Maryblyt calcula) e desaparece sozinho ao fim de ${7} dias de folga. Também chega ao telemóvel.</p></div>`}
 // Acerto dos modelos com o que se viu no pomar (página Modelos)
 function confCard(){
@@ -138,9 +142,10 @@ function marcosPainel(y){
  }
  return marcos;
 }
+const faseHoje=()=>fasePainel(today(),marcosPainel(+today().slice(0,4)),all('producoes'));
 function heroCard(){
  const hoje=today();
- const foto=seguro(()=>fotoPainel(hoje,fasePainel(hoje,marcosPainel(+hoje.slice(0,4)),all("producoes"))),"fotografia")||"inverno";
+ const foto=seguro(()=>fotoPainel(hoje,faseHoje()),"fotografia")||"inverno";
  const e=estDoPainel(),o=e?agoraOf(e):null;
  const ms=o?.ts?o.ts*(o.src==='live'?1000:1):null;
  return tempoCompacto({

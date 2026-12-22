@@ -2,7 +2,7 @@ import {caderno,ligarCaderno,recentes,pomares,selecionarPomar} from './caderno.j
 import {openFrase} from './frase.js';
 import {$,COLS,MOD,MODS,esc,today,detSet} from './util.js';
 import {sessao,entrar,sair,abrirBD} from './bd.js';
-import {DB,S,all,cfg,del,expandMeteo,flt,loadLocal,mode,put,putMany,saveLocal,setDB,setMode} from './dados.js';
+import {DB,DES,S,all,cfg,del,expandMeteo,flt,loadLocal,mode,put,putMany,saveLocal,setDB,setMode} from './dados.js';
 import {FEN,P,rcBind,vModelos} from './modelos.js';
 import {treatAlerts} from './alertas.js';
 import {curMod,openForm,openQuick,rowsOf,vMod} from './registos.js';
@@ -76,8 +76,21 @@ function deslizaMenu(antes){const a=$('#navfull a.on');if(!a||!antes||!MOV()||!a
  a.animate([{transform:`translateY(${d}px)`,boxShadow:'0 0 0 rgba(0,0,0,0)'},{transform:'translateY(0)'}],{duration:420,easing:'cubic-bezier(.3,1.35,.5,1)'})}
 addEventListener('click',e=>{const b=e.target.closest?.('[data-abre]');if(!b)return;const a=b.closest('tr').classList.toggle('ab');b.setAttribute('aria-expanded',a);b.setAttribute('aria-label',a?'Ver menos':'Ver todos os campos')});
 function route(){const r=(location.hash||'#painel').slice(1);return ['caderno',...ROUTES.map(x=>x[0]),...MODS.map(m=>m.id),'definicoes','frio-detalhe','catalogo','stock','orcamentos'].includes(r)?(r==='entradas'?'stock':r):'painel'}
+// Os desenhos automáticos (dados que chegam, gravações que acabam) esperam enquanto se usa uma lista ou um campo,
+// ou com o dedo no ecrã: refazer a página nesse instante trocava o elemento e a escolha perdia-se.
+const USO={campo:null,dedo:false,tc:0,td:0,espera:0};
+const emUso=()=>USO.dedo||!!USO.campo?.isConnected;
+const livre=()=>{clearTimeout(USO.tc);USO.campo=null;if(USO.espera)renderCalmo()};
+const levantou=()=>{USO.dedo=false;if(USO.espera)renderCalmo()};
+function renderCalmo(){clearTimeout(USO.espera);USO.espera=0;if(emUso())USO.espera=setTimeout(renderCalmo,250);else render()}
+const campoDe=e=>e.target.closest?.('#main :is(select,textarea,input:not([type=checkbox],[type=radio],[type=button],[type=submit]))');
+for(const ev of ['focusin','input','pointerdown'])document.addEventListener(ev,e=>{const c=campoDe(e);if(c){USO.campo=c;clearTimeout(USO.tc);USO.tc=setTimeout(livre,20000)}},true);   // esquecido em foco: 20 s e segue
+document.addEventListener('pointerdown',()=>{USO.dedo=true;clearTimeout(USO.td);USO.td=setTimeout(levantou,1500)},true);
+for(const ev of ['pointerup','pointercancel'])document.addEventListener(ev,()=>{clearTimeout(USO.td);USO.td=setTimeout(levantou,40)},true);
+for(const ev of ['change','focusout','submit'])document.addEventListener(ev,()=>setTimeout(livre,0),true);
 function render(){
  if(document.querySelector('dialog[open]'))return; // não refazer com formulário aberto
+ DES.falta=false;
  document.body.classList.toggle('login',LOGIN);
  if(LOGIN){delete $('#main').dataset.vista;$('#main').onclick=null;$('#nav').classList.remove('open');$('#nav').innerHTML='';killCharts();$('#main').innerHTML=vLogin();ligarLogin();return}
  const r=route();try{ALN=treatAlerts().length}catch(e){ALN=0}$('#nav').classList.remove('open');const pill=$('#navfull a.on')?.getBoundingClientRect();$('#nav').innerHTML=navHtml(r==='frio-detalhe'?'frio':r);deslizaMenu(pill);killCharts();
@@ -296,8 +309,8 @@ window.addEventListener('approcha-fila',e=>{const d=e.detail||{};if(d.erro){toas
  const t=REDE.offline?'Sem rede'+(REDE.n?' · '+REDE.n+(REDE.n>1?' registos':' registo')+' por enviar':' · a mostrar os dados guardados no aparelho'):REDE.n?'A enviar '+REDE.n+(REDE.n>1?' registos':' registo')+'…':'';
  b.hidden=!t||LOGIN;b.textContent=t;b.classList.toggle('off',REDE.offline);
  if(!REDE.offline&&era&&!REDE.n)toast('Registos feitos sem rede já foram enviados');
- if(REDE.offline&&/sincroniz|carregar|confirmar|lenta/.test(mode)){setMode('sem rede · dados guardados no aparelho');render()}
- else if(!REDE.offline&&/sem rede/.test(mode)){setMode('base de dados partilhada');render()}});
+ if(REDE.offline&&/sincroniz|carregar|confirmar|lenta/.test(mode)){setMode('sem rede · dados guardados no aparelho');renderCalmo()}
+ else if(!REDE.offline&&/sem rede/.test(mode)){setMode('base de dados partilhada');renderCalmo()}});
 if('serviceWorker' in navigator&&!window.claude&&isSecureContext)addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}));
 /* ---------- arranque ---------- */
 lastR=route();flt.dir=MOD[lastR]&&!MOD[lastR].date?1:-1;
@@ -317,11 +330,19 @@ function ligarBD(db,supa=false){
  SUPA=supa;setDB(db);setMode('a sincronizar…');for(const c of COLS)S[c]=new Map();render();
  const got=new Set(),ok=new Set();let slow=false,rT=null;
  const upd=()=>{setMode(REDE.offline&&got.size===COLS.length?'sem rede · dados guardados no aparelho':ok.size===COLS.length?'base de dados partilhada':got.size<COLS.length?`a carregar dados (${got.size} de ${COLS.length})…`+(slow?' · ligação lenta':''):slow?'ligação lenta · a mostrar os dados guardados':'a confirmar a ligação…');
-  clearTimeout(rT);rT=setTimeout(render,got.size<COLS.length?120:0)};// junta várias chegadas seguidas num só desenho
+  clearTimeout(rT);rT=setTimeout(renderCalmo,got.size<COLS.length?120:0)};// junta várias chegadas seguidas num só desenho
  const timer=setTimeout(()=>{slow=true;upd()},20000);
  const subs=COLS.map(c=>{
   const q=db.collection(c);
-  return q.onSnapshot(snap=>{S[c]=c==='meteo'?expandMeteo(snap.docs):new Map(snap.docs.map(d=>[d.id,{...d.data(),id:d.id}]));got.add(c);if(!snap.metadata?.fromCache)ok.add(c);if(ok.size===COLS.length)clearTimeout(timer);upd()},
+  let ant=null;
+  return q.onSnapshot(snap=>{
+   // o que chega é o que já está no ecrã (eco de uma gravação, ou nada mudou ao voltar a rede)? Então não se refaz a página
+   const agora=new Map(snap.docs.map(d=>[d.id,d.data()]));
+   const igual=ant&&ant.size===agora.size&&[...agora].every(([id,o])=>ant.get(id)===o);
+   const nosso=ant&&c!=='meteo'&&S[c].size===agora.size&&[...agora].every(([id,o])=>ant.get(id)===o||S[c].get(id)===o);
+   ant=agora;
+   if((igual||nosso)&&!DES.falta&&ok.has(c)&&!snap.metadata?.fromCache)return;
+   S[c]=c==='meteo'?expandMeteo(snap.docs):new Map(snap.docs.map(d=>[d.id,{...d.data(),id:d.id}]));got.add(c);if(!snap.metadata?.fromCache)ok.add(c);if(ok.size===COLS.length)clearTimeout(timer);upd()},
    err=>{got.add(c);clearTimeout(timer);setMode('erro de ligação ('+(err?.code||'?')+') · '+c);render()});
  });
 }
@@ -330,4 +351,4 @@ document.addEventListener('click',e=>{const nv=document.getElementById('nav');
  if(e.target.closest('#navmore')){const o=nv.classList.toggle('open');e.target.closest('#navmore').setAttribute('aria-expanded',o);if(o)document.getElementById('navfull').scrollTop=0;return}
  if(e.target.id==='scrim'||e.target.closest('#navfull a'))nv.classList.remove('open')});
 document.addEventListener('keydown',e=>{if(e.key==='Escape')document.getElementById('nav').classList.remove('open')});
-export {LOGO,ROUTES_X,ROUTES,ALN,TABS,TABN,navHtml,charts,killCharts,css,route,render,pname,ename,emptyBox,vDef,saveFile,csvOf,after,lastR,tT,toast};
+export {LOGO,ROUTES_X,ROUTES,ALN,TABS,TABN,navHtml,charts,killCharts,css,route,render,renderCalmo,pname,ename,emptyBox,vDef,saveFile,csvOf,after,lastR,tT,toast};

@@ -65,7 +65,7 @@ function criarBD(){
   if(canal)return;try{await cliente()}catch(e){return}if(canal)return;
   canal=sb.channel('docs').on('postgres_changes',{event:'*',schema:'public',table:'docs'},p=>{
    const r=p.eventType==='DELETE'?p.old:p.new;const c=r?.colecao;if(!c||!cache.has(c))return;
-   if(p.eventType==='DELETE'){cache.get(c).delete(r.id);vDe(c).delete(r.id)}else{cache.get(c).set(r.id,r.dados);r.versao==null?vDe(c).delete(r.id):vDe(c).set(r.id,r.versao)}
+   if(p.eventType==='DELETE'){cache.get(c).delete(r.id);vDe(c).delete(r.id)}else{const a=cache.get(c).get(r.id);cache.get(c).set(r.id,a?._upd&&a._upd===r.dados?._upd?a:r.dados);/* eco do que se gravou aqui: fica o mesmo objeto */r.versao==null?vDe(c).delete(r.id):vDe(c).set(r.id,r.versao)}
    agendar(c);guardarCopia(c);
   }).subscribe();
  }

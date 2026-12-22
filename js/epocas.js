@@ -71,6 +71,16 @@ export function fotoPainel(hoje,fase){
  return 'gomos';
 }
 
+// O que vem primeiro no Painel em cada época. Só ordem e atalhos: não toca em alertas, limiares nem modelos.
+// Os alertas ativos e os lembretes ficam sempre no topo, seja qual for a época.
+export const PRIORIDADES=[
+ {ordem:['epoca','agenda','previsao','riscos'],novos:['trabalhos','registos','tratamentos']},   // Inverno: frio e poda
+ {ordem:['riscos','epoca','previsao','agenda'],novos:['registos','tratamentos','trabalhos']},   // Primavera: doenças e floração
+ {ordem:['epoca','previsao','riscos','agenda'],novos:['regas','calibres','tratamentos']},       // Verão: rega e calibre
+ {ordem:['epoca','agenda','previsao','riscos'],novos:['producoes','calibres','registos']},      // Colheita: apanha e intervalos de segurança
+ {ordem:['epoca','agenda','previsao','riscos'],novos:['adubacoes','trabalhos','producoes']}     // Pós-colheita: balanço e adubação
+];
+
 // Os valores em falta ficam por preencher. Um total só se apresenta com o âmbito indicado.
 export function destaques(ctx,e=fasePainel(ctx.hoje,ctx.marcos,ctx.producoes)){
  const {hoje,trabalhos=[],regas=[],calibres=[],registos=[],meteo=[],frio,necessidade,media}=ctx;

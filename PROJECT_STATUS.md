@@ -12,6 +12,10 @@ Publicado a 22-12 (cache da PWA `approcha-v8`): nova navegação, ficha de trata
 - `css/pomar.css` por cima de `estilo.css`; `js/caderno.js` (cronologia, cartões dos pomares, últimos registos); `fotoPainel` (epocas.js) escolhe a capa pela fenologia.
 - Nove fotografias em `img/ciclo/` (sem metadados, 1,4 MB). Só entram no repositório, que é público, com autorização do dono.
 - Listas no telemóvel: duas linhas por registo e seta para o resto (`RES`, `cel` em registos.js); explicações longas em `mais()` (util.js).
+- `inverno.webp` é um recorte da original (só pereiras: sem pessoa, casas nem trator).
+- `PRIORIDADES` (epocas.js): ordem dos blocos do Painel e atalhos de registo em cada época. Alertas ativos e lembretes sempre primeiro; não toca em limiares nem modelos.
+- Desenhos automáticos passam por `renderCalmo` (main.js): esperam enquanto se usa um campo ou há um toque a decorrer; o eco das próprias gravações já não refaz a página (`DES` em dados.js). Teste: `testes/troca-app.cjs`.
+- Faixa «Sem rede» do telemóvel passou para baixo: tapava o botão do Virgulino. `testes/offline-app.cjs` percorre os ecrãs sem rede, grava, reabre e envia; `ANTES=pasta` prova a atualização da versão publicada.
 - Pré-visualizar: `testes/demo.mjs` (dados inventados) e `node testes/ecras.cjs PASTA`; sem rede: `testes/offline-app.cjs`.
 
 ## Horas em falta e paragem da ILAMAS7 (22-12)

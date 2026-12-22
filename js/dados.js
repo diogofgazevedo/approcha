@@ -1,5 +1,5 @@
 import {COLS,sum,uid} from './util.js';
-import {render,toast} from './main.js';
+import {render,renderCalmo,toast} from './main.js';
 /* ================= dados ================= */
 const S=Object.fromEntries(COLS.map(c=>[c,new Map()]));
 let DB=null,mode='a ligar',canWrite=true;
@@ -9,22 +9,25 @@ const saveLocal=()=>{try{localStorage.setItem(LK,JSON.stringify(Object.fromEntri
 const all=c=>[...S[c].values()];
 const cfg=()=>S.config.get('geral')||{};
 
+// falta desenhar alguma alteração feita aqui? O render põe a falso; assim não se desenha duas vezes a mesma coisa
+const DES={falta:false};
+const acabar=()=>{if(DES.falta)renderCalmo()};
 async function put(c,rec){
  rec={...rec};rec.id=rec.id||uid();rec._upd=Date.now();
- S[c].set(rec.id,rec);
+ S[c].set(rec.id,rec);DES.falta=true;
  if(DB){try{await DB.collection(c).doc(rec.id).set(rec)}catch(e){toast(e?.code==='quota_exceeded'?'Base de dados cheia: apague registos antigos':'Não foi possível guardar ('+(e?.code||'erro')+')');if(e?.code==='invalid_argument')canWrite=false}}
  else saveLocal();
- render();return rec;
+ acabar();return rec;
 }
 async function del(c,id){
- const old=S[c].get(id);S[c].delete(id);
+ const old=S[c].get(id);S[c].delete(id);DES.falta=true;
  if(DB){try{await DB.collection(c).doc(id).delete()}catch(e){toast('Não foi possível apagar')}}else saveLocal();
- render();if(old)toast('Registo apagado','Anular',()=>put(c,old));
+ acabar();if(old)toast('Registo apagado','Anular',()=>put(c,old));
 }
 // Gravar muitos de uma vez. No site vai em lotes de 20 (um upsert por lote, com nova tentativa):
 // a ligação do telemóvel falha a meio com facilidade, e um lote perdido não pode levar o resto atrás.
 async function putMany(c,recs){
- for(const r of recs){S[c].set(r.id,r)}
+ for(const r of recs){S[c].set(r.id,r)}DES.falta=true;
  if(DB?.importar){
   for(let i=0;i<recs.length;i+=20){const lote=recs.slice(i,i+20).map(d=>({colecao:c,id:d.id,dados:d}));
    for(let t=1;;t++){
@@ -85,4 +88,4 @@ function expandMeteo(docs){
 }
 const setMode=v=>(mode=v);
 const setDB=v=>(DB=v);
-export {WMIN,valorFolha,canalMedido,S,DB,mode,canWrite,LK,loadLocal,saveLocal,all,cfg,put,del,putMany,summarize,wet,days,stationOf,lastDay,flt,expandMeteo,setMode,setDB};
+export {DES,WMIN,valorFolha,canalMedido,S,DB,mode,canWrite,LK,loadLocal,saveLocal,all,cfg,put,del,putMany,summarize,wet,days,stationOf,lastDay,flt,expandMeteo,setMode,setDB};

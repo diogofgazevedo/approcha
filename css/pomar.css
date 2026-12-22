@@ -226,3 +226,10 @@ main{margin-inline:auto;padding-top:18px}
 #frm>.row:first-child>.btn{flex:none}
 #frm .qbtn{background:var(--card);border:1px solid var(--line)}
 #frm .qbtn b{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+/* Inverno: recorte vertical (só as pereiras). No computador encosta à direita, sem ampliar demais */
+#phero[data-foto="inverno"]{--foco:50% 38%}
+@media(min-width:901px){#main #phero[data-foto="inverno"]{background:linear-gradient(90deg,#07462e 34%,#07462e00 78%),linear-gradient(0deg,#021f16e0,#021f1650 60%,transparent),var(--capa) right 30%/68% auto no-repeat #07462e}}
+/* Aviso «Sem rede»: nunca tapa nem recebe toques; no telemóvel fica por cima da barra de baixo */
+#rede{pointer-events:none}
+@media(max-width:900px){#rede{top:auto;bottom:calc(98px + env(safe-area-inset-bottom));font-size:12.5px;max-width:92vw}}
+@media(max-width:900px){body:has(#rede.off) #toast{bottom:calc(142px + env(safe-area-inset-bottom))}}
