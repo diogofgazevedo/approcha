@@ -50,9 +50,9 @@ test('vigia: duas falhas seguidas, execução a decorrer, chave caducada e arran
  let r=avaliar({},g,t0);assert.equal(r.msg,null);assert.match(avaliar(r.st,g,t0+3*H).msg,/não consigo confirmar.*caducou/);
 });
 // Diário simulado com o mesmo contrato (o verdadeiro, com SQLite, ensaia-se com o wrangler)
-const falso=()=>{const d={linhas:new Map(),estado:{},ops:0};return{d,idFromName:n=>n,get:()=>({fetch:async(u,i)=>{d.ops++;const p=JSON.parse(i.body);if(p.op==='abrir'){d.linhas.set(p.previsto,{inicio:p.inicio});return Response.json({estado:d.estado})}if(p.op==='fechar'){Object.assign(d.linhas.get(p.previsto),p);d.estado=p.estado}return Response.json({passagens:[...d.linhas.values()]})}})}};
+const falso=()=>{const d={linhas:new Map(),estado:{},ops:0};return{d,idFromName:n=>n,get:()=>({fetch:async(u,i)=>{d.ops++;const p=JSON.parse(i.body);if(p.op==='abrir'){d.linhas.set(p.previsto,{inicio:p.inicio});return Response.json({estado:d.estado})}if(p.op==='guardar'){d.linhas.get(p.previsto).reg=p.reg;return Response.json({ok:true})}if(p.op==='fechar'){Object.assign(d.linhas.get(p.previsto),p);d.estado=p.estado}return Response.json({passagens:[...d.linhas.values()]})}})}};
 test('passagem: poucos pedidos, só para os três destinos previstos, e o aviso repete-se até ser entregue',async()=>{
- const D=caso('2026-12-22T09:00:00Z'),DIARIO=falso(),env={EC_APP:'a',EC_KEY:'b',NTFY_TOPICO:' topico ',GITHUB_TOKEN_VIGIA:'g',REPO:'a/b',TAREFA:'hora.yml',DIARIO},vistos=[];let ntfyOk=false;
+ const D=caso('2026-12-22T09:00:00Z'),DIARIO=falso(),env={EC_APP:'a',EC_KEY:'b',NTFY_TOPICO:' topico ',GITHUB_TOKEN_VIGIA:'g',RELATORIO_SECRET:'r',REPO:'a/b',TAREFA:'hora.yml',DIARIO},vistos=[];let ntfyOk=false;
  const f=async(u,i)=>{const h=new URL(u).host;vistos.push([i?.method||'GET',h]);if(h==='ntfy.sh')return new Response('',{status:ntfyOk?200:429});if(h==='api.github.com')return Response.json({workflow_runs:[{id:1,event:'schedule',status:'completed',conclusion:'success',created_at:'2026-12-22T08:00:00Z',updated_at:'2026-12-22T08:01:00Z'}]});return busca(D)(u)};
  let r=await passagem(env,D.agora*1e3,f,()=>D.agora*1e3);assert.equal(r.pedidos,6);assert.equal(vistos.length,6);assert.match(r.erroNtfy,/429/);assert.equal(DIARIO.d.estado.fila.length,1);
  assert.deepEqual([...new Set(vistos.map(v=>v.join(' ')))].sort(),['GET api.ecowitt.net','GET api.github.com','POST ntfy.sh']);
@@ -62,13 +62,16 @@ test('passagem: poucos pedidos, só para os três destinos previstos, e o aviso 
  const parado=async(u,i)=>new URL(u).host==='api.github.com'?Response.json({workflow_runs:[]}):f(u,i);
  r=await passagem(sem,D.agora*1e3,parado,()=>D.agora*1e3);assert.equal(r.agora.ILAMAS22.folha.valor,45);assert.deepEqual(r.faltam,['NTFY_TOPICO']);assert.ok(!vistos.some(v=>v[1]==='ntfy.sh'));assert.equal(D2.d.estado.fila.length,1);
  sem.NTFY_TOPICO='t';r=await passagem(sem,D.agora*1e3+9e5,parado,()=>D.agora*1e3+9e5);assert.match(r.avisos,/não atualiza[^]*ligada/);assert.deepEqual(D2.d.estado.fila,[]);
- const s=await passagem({DIARIO:falso(),REPO:'a/b',TAREFA:'h'},1,f,()=>D.agora*1e3);assert.deepEqual(s.faltam,['EC_APP','EC_KEY','NTFY_TOPICO','GITHUB_TOKEN_VIGIA']);
+ const s=await passagem({DIARIO:falso(),REPO:'a/b',TAREFA:'h'},1,f,()=>D.agora*1e3);assert.deepEqual(s.faltam,['EC_APP','EC_KEY','NTFY_TOPICO','GITHUB_TOKEN_VIGIA','RELATORIO_SECRET']);
+ const D3=falso(),so={...env,NTFY_TOPICO:undefined,RELATORIO_SECRET:undefined,GITHUB_TOKEN_VIGIA:undefined,DIARIO:D3};   // GitHub em baixo e sem os outros segredos: a meteorologia recolhe-se
+ r=await passagem(so,5,async(u,i)=>{if(!u.includes('ecowitt'))throw Error('rede');return busca(D)(u)},()=>D.agora*1e3);assert.equal(r.agora.ILAMAS22.t,12.7);assert.equal(D3.d.linhas.get(5).reg.agora.ILAMAS22.folha.valor,45);
 });
 test('relatório: só com assinatura válida e recente',async()=>{
- const agora=Date.now(),s=String(Math.floor(agora/1e3)),as=(t,k='topico')=>`Sombra ${t}.${createHmac('sha256',k).update('approcha-tempo:'+t).digest('hex')}`,env={EC_KEY:'topico',DIARIO:falso()};
+ const agora=Date.now(),s=String(Math.floor(agora/1e3)),as=(t,k='topico')=>`Sombra ${t}.${createHmac('sha256',k).update('approcha-tempo:'+t).digest('hex')}`,env={RELATORIO_SECRET:'topico',EC_KEY:'k',NTFY_TOPICO:'n',DIARIO:falso()};
  assert.ok(await assinado(as(s),'topico'));for(const c of[null,'x',as(s,'outro'),as(String(+s-400))])assert.equal(await assinado(c,'topico'),false);assert.equal(await assinado(as(s,''),''),false);
  const pede=(p,a,method='GET')=>W.fetch(new Request('https://x.test'+p,{method,headers:a?{Authorization:a}:{}}),env);
- assert.equal((await pede('/relatorio',as(s))).status,200);for(const[p,a,m]of[['/relatorio'],['/',as(s)],['/relatorio',as(s),'POST']])assert.equal((await pede(p,a,m)).status,404);
+ assert.equal((await pede('/relatorio',as(s))).status,200);for(const[p,a,m]of[['/relatorio'],['/',as(s)],['/relatorio',as(s),'POST'],['/relatorio',as(s,'k')],['/relatorio',as(s,'n')]])assert.equal((await pede(p,a,m)).status,404);
+ delete env.RELATORIO_SECRET;for(const k of['topico','k','n','','undefined'])assert.equal((await pede('/relatorio',as(s,k))).status,404);
 });
 test('modo sombra: o Worker não tem código para o Supabase nem para disparar tarefas',()=>{
  for(const f of fs.readdirSync('worker-tempo').filter(f=>f.endsWith('.mjs')))assert.doesNotMatch(fs.readFileSync('worker-tempo/'+f,'utf8').replace(/\/\/.*$/gm,''),/supabase|dispatches|service_role/i,f);

@@ -49,7 +49,7 @@ export function comparar(rel,runs,agora=Date.now()){
   const F=P.map(p=>p.reg.agora[e]?.folha).filter(f=>f?.valor!=null);if(nomes.length)diz(`  → humectação foliar: ${F.length}/${P.length} leituras${F.length?`, canal ${[...new Set(F.map(f=>f.canal))]}, de ${Math.min(...F.map(f=>f.valor))} a ${Math.max(...F.map(f=>f.valor))} %`:''}`)}
  const ped=P.map(p=>p.reg.pedidos);
  diz('\n== Consumo por dia (plano gratuito da Cloudflare)');
- diz(`Pedidos externos por passagem: máximo ${Math.max(...ped)} de 50; execuções: 96 por dia de 100 000; diário: 192 pedidos de 100 000 e cerca de 600 linhas escritas de 100 000; 1 agendamento de 5`);
+ diz(`Pedidos externos por passagem: máximo ${Math.max(...ped)} de 50; execuções: 96 por dia de 100 000; diário: 288 pedidos de 100 000 e cerca de 700 linhas escritas de 100 000; 1 agendamento de 5`);
  diz('Tempo de CPU: ver em Cloudflare › approcha-tempo › Metrics (limite de 10 ms por passagem)');
  return{texto:L.join('\n'),horas,faltas:faltas.length};
 }

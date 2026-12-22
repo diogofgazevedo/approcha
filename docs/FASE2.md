@@ -12,13 +12,14 @@ Histórico, previsão, modelos e alertas continuam no GitHub, com o mesmo códig
 - `vigia.mjs`: lê a lista de execuções do `hora.yml`; avisa pelo ntfy às **3 h** sem uma bem sucedida (o maior intervalo normal medido foi 146 min) ou após 2 falhas seguidas; 7h–22h, 1×/dia, e quando volta. Um aviso que o ntfy recuse fica em fila.
 - `diario.mjs`: uma linha por passagem, 7 dias. Uma linha sem fim = passagem interrompida pela Cloudflare (por exemplo, por excesso de CPU).
 - **Não altera a produção**: não tem chave nem código do Supabase (há um teste que o verifica) e a chave do GitHub é só de leitura.
-- `/relatorio` só responde a pedidos assinados com a `EC_KEY`, que os dois lados já conhecem; o resto dá 404. Foi preciso ativar o endereço `workers.dev` para poder comparar; desliga-se na passagem definitiva.
+- `/relatorio` só responde a pedidos assinados com o `RELATORIO_SECRET`, que só serve para isto; o resto dá 404. Foi preciso ativar o endereço `workers.dev` para poder comparar; desliga-se na passagem definitiva.
 - Comparar: workflow `sombra.yml` (à mão). O `hora.py` passou a escrever no registo a linha `agora:` com os valores que gravou.
 
 ## Segredos do Worker (criados pelo dono no painel; nunca no repositório)
 | Nome | Para quê | Quando |
 |---|---|---|
-| `EC_APP`, `EC_KEY` | Ecowitt; a `EC_KEY`, **igual** à do GitHub, assina também o relatório | sombra |
+| `EC_APP`, `EC_KEY` | Ecowitt | sombra |
+| `RELATORIO_SECRET` | ler o relatório; **igual** no GitHub e no Worker. Sem ele o relatório fica fechado e a recolha segue | sombra |
 | `NTFY_TOPICO` | avisos; o mesmo do GitHub. Sem ele a recolha corre na mesma e os avisos ficam em fila | sombra |
 | `GITHUB_TOKEN_VIGIA` | token fino, só deste repositório, só «Actions: Read-only», com validade | sombra |
 | `SUPABASE_SERVICE_KEY`, `SUPABASE_DONO` | gravar `config/agora`; chave secreta própria do Worker, para se revogar sozinha | só na passagem definitiva |

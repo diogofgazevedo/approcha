@@ -1,6 +1,6 @@
 // Worker independente do site: recolhe o tempo atual de 15 em 15 min e vigia o GitHub (docs/FASE2.md).
 // MODO SOMBRA: não tem chaves nem código para o Supabase, por isso não pode alterar os dados da app.
-// Segredos a criar no painel (nunca aqui): EC_APP, EC_KEY, NTFY_TOPICO, GITHUB_TOKEN_VIGIA (só leitura).
+// Segredos a criar no painel (nunca aqui): EC_APP, EC_KEY, NTFY_TOPICO, GITHUB_TOKEN_VIGIA (só leitura), RELATORIO_SECRET.
 {
   "name": "approcha-tempo",
   "main": "index.mjs",
