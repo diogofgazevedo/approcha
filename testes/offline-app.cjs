@@ -23,6 +23,7 @@ const ROTAS=['painel','caderno','parcelas','mapa','estacoes','equipamentos','met
   if(process.env.ANTES){await guardado(25);console.log('   versão anterior instalada:',await p.evaluate(()=>caches.keys()));raiz=RAIZ;await p.reload();await p.evaluate(async()=>{await (await navigator.serviceWorker.getRegistration()).update()})}
   await guardado(30+ha.length,versao);if(process.env.ANTES)console.log('OK · Atualização da versão anterior para '+versao+', cache antiga apagada');
   await p.reload();await p.waitForSelector('#phero');await p.waitForFunction(()=>document.body.textContent.includes('Dados: base de dados partilhada'));await p.waitForTimeout(2500);   // já pelo service worker, com os dados copiados
+  if(process.env.CPU){const cd=await c.newCDPSession(p);await cd.send('Emulation.setCPUThrottlingRate',{rate:+process.env.CPU})}
   // sem rede: servidores desligados, navegador offline e base inacessível
   await new Promise(r=>{s.close(r);s.closeAllConnections()});await new Promise(r=>{cdn.close(r);cdn.closeAllConnections()});await c.setOffline(true);await p.evaluate(()=>{localStorage.semRede='1';localStorage['sb-teste-auth-token']='1'});
   await p.reload();await p.waitForSelector('#phero');await p.waitForFunction(()=>/sem rede/.test(document.body.textContent));
@@ -38,7 +39,9 @@ const ROTAS=['painel','caderno','parcelas','mapa','estacoes','equipamentos','met
   const meus=()=>p.evaluate(async()=>{const {S}=await import('./js/dados.js');const h=new Date().toLocaleDateString('sv');return [...S.trabalhos.values()].filter(x=>x.tipo==='Poda'&&x.data===h&&x.estado!=='Planeado'&&x._upd).map(x=>x.id)});
   if(process.env.CAPTURA)await p.screenshot({path:process.env.CAPTURA});
   await p.waitForTimeout(600);const id=(await meus())[0];assert.ok(id,'o registo aparece logo');
-  await p.reload();await p.waitForSelector('#phero');await p.waitForFunction(()=>/sem rede/.test(document.body.textContent));assert.ok((await meus()).includes(id),'o registo mantém-se ao reabrir sem rede');
+  await p.reload();await p.waitForSelector('#phero');await p.waitForFunction(()=>/sem rede/.test(document.body.textContent));let la=false;const t0=Date.now();while(!la&&Date.now()-t0<8000){la=(await meus()).includes(id);if(!la)await p.waitForTimeout(100)}   // as coleções chegam da cópia uma a uma
+  if(process.env.VER)console.log('   registo visível',Date.now()-t0,'ms depois de abrir; na fila:',await p.evaluate(()=>new Promise(r=>{const q=indexedDB.open('approcha',1);q.onsuccess=()=>{const g=q.result.transaction('fila').objectStore('fila').getAll();g.onsuccess=()=>r(g.result.length)}})));
+  assert.ok(la,'o registo mantém-se ao reabrir sem rede');
   assert.equal(await p.evaluate(()=>__FALSO.escritas||0),0);
   await c.setOffline(false);await p.evaluate(()=>{delete localStorage.semRede;__FALSO.offline=false;dispatchEvent(new Event('online'))});
   await p.waitForFunction(id=>(__FALSO.db.trabalhos||[]).some(x=>x.id===id),id,{timeout:8000});assert.equal(await p.evaluate(()=>__FALSO.escritas),1,'enviado uma só vez');
