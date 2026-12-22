@@ -29,8 +29,17 @@ jobs:
       - name: Comparar
         if: steps.rel.outputs.ha
         run: |
-          d=$(date -u -d '4 days ago' +%Y-%m-%dT%H:%M:%SZ); : > "$RUNNER_TEMP/runs"
+          d=$(jq -r '(.passagens[0].previsto/1000-900)|todate' "$RUNNER_TEMP/rel.json")   # só desde o início do ensaio; : > "$RUNNER_TEMP/runs"
           for p in 1 2 3; do gh api -X GET "repos/$R/actions/workflows/hora.yml/runs" -f created=">=$d" -f branch=main -F per_page=100 -F page=$p --jq '.workflow_runs[]|select(.status=="completed")|{id,criada:.created_at,fim:.updated_at,ev:.event,res:.conclusion}' >> "$RUNNER_TEMP/runs"; done
-          uma(){ id=$(jq -r .id <<< "$1"); a=$(gh api "repos/$R/actions/runs/$id/jobs" --jq '.jobs[0].id' | xargs -I{} gh api "repos/$R/actions/jobs/{}/logs" 2>/dev/null | sed -n 's/^[^ ]* agora: //p' | head -1); jq -c --argjson a "${a:-null}" '.+{agora:$a}' <<< "$1"; }
-          export -f uma; tr '\n' '\0' < "$RUNNER_TEMP/runs" | xargs -0 -P 6 -I{} bash -c 'uma "$1"' _ {} > "$RUNNER_TEMP/gh.jsonl"
+          python3 - "$RUNNER_TEMP/runs" > "$RUNNER_TEMP/gh.jsonl" <<'P'
+          import json, os, re, subprocess, sys
+          from concurrent.futures import ThreadPoolExecutor
+          gh = lambda c: subprocess.run(['gh', 'api', f"repos/{os.environ['R']}/actions/{c}"], capture_output=True)
+          def uma(l):
+              r = json.loads(l); j = gh(f"runs/{r['id']}/jobs"); x = gh(f"jobs/{json.loads(j.stdout)['jobs'][0]['id']}/logs") if not j.returncode else j
+              m = re.search(rb'^\S+ agora: (\{.*\})\s*$', x.stdout, re.M); r['agora'] = json.loads(m[1]) if m else None
+              if not m: print('sem leitura no registo', r['id'], r['criada'], x.returncode, len(x.stdout), x.stderr[:150], file=sys.stderr)
+              return json.dumps(r)
+          with ThreadPoolExecutor(6) as p: print(*p.map(uma, open(sys.argv[1])), sep='\n')
+          P
           node testes/ensaios/sombra.mjs comparar "$RUNNER_TEMP/rel.json" "$RUNNER_TEMP/gh.jsonl"

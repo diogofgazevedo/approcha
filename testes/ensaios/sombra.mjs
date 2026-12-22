@@ -13,7 +13,7 @@ export function comparar(rel,runs,agora=Date.now()){
  const L=[],diz=x=>L.push(x),P=rel.passagens.filter(p=>p.reg&&!p.reg.faltam.some(f=>f.startsWith('EC_')));
  if(!P.length)return{texto:'Ainda não há passagens com os segredos configurados.',horas:0};
  const ini=P[0].previsto,fim=Math.min(agora,rel.passagens.at(-1).previsto+Q),depois=rel.passagens.filter(p=>p.previsto>=ini),horas=(fim-ini)/36e5;
- const esperadas=Math.round((fim-ini)/Q),tem=new Set(depois.map(p=>p.previsto));
+ const esperadas=Math.ceil((fim-ini)/Q),tem=new Set(depois.map(p=>p.previsto));
  const faltas=[];for(let i=0;i<esperadas;i++)if(!tem.has(ini+i*Q))faltas.push(ini+i*Q);
  const G=runs.filter(r=>Date.parse(r.criada)>=ini-Q&&Date.parse(r.criada)<=fim),ag=G.filter(r=>r.ev==='schedule');
  const hm=t=>{const l=lisboa(t);return l.dia.slice(5)+' '+l.hm};
