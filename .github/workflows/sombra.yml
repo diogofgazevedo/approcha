@@ -17,14 +17,14 @@ jobs:
           python3 $E/agora_respostas.py gravar r.json > /dev/null && python3 $E/agora_respostas.py repetir r.json > py.json && node $E/sombra.mjs iguais r.json py.json
       - name: Relatório do Worker
         id: rel
-        env: { NTFY_TOPICO: '${{ secrets.NTFY_TOPICO }}', URL: 'https://approcha-tempo.approcha.workers.dev/relatorio' }
+        env: { EC_KEY: '${{ secrets.EC_KEY }}', URL: 'https://approcha-tempo.approcha.workers.dev/relatorio' }
         run: |
           python3 - > "$RUNNER_TEMP/cab" <<'P'
           import hashlib, hmac, os, time
-          t = str(int(time.time())); print(f"Authorization: Sombra {t}." + hmac.new(os.environ['NTFY_TOPICO'].strip().encode(), ('approcha-tempo:' + t).encode(), hashlib.sha256).hexdigest())
+          t = str(int(time.time())); print(f"Authorization: Sombra {t}." + hmac.new(os.environ['EC_KEY'].strip().encode(), ('approcha-tempo:' + t).encode(), hashlib.sha256).hexdigest())
           P
           c=$(curl -sS -m 60 -H @"$RUNNER_TEMP/cab" -o "$RUNNER_TEMP/rel.json" -w '%{http_code}' "$URL" || true); rm "$RUNNER_TEMP/cab"
-          if [ "$c" = 200 ]; then echo ha=1 >> "$GITHUB_OUTPUT"; else echo "O Worker respondeu $c (404: ainda não existe, ou o NTFY_TOPICO é diferente nos dois lados)"; fi
+          if [ "$c" = 200 ]; then echo ha=1 >> "$GITHUB_OUTPUT"; else echo "O Worker respondeu $c (404: ainda não existe, ou a EC_KEY é diferente nos dois lados)"; fi
       - name: Comparar
         if: steps.rel.outputs.ha
         run: |

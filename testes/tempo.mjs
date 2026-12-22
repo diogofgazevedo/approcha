@@ -58,10 +58,14 @@ test('passagem: poucos pedidos, só para os três destinos previstos, e o aviso 
  assert.deepEqual([...new Set(vistos.map(v=>v.join(' ')))].sort(),['GET api.ecowitt.net','GET api.github.com','POST ntfy.sh']);
  ntfyOk=true;r=await passagem(env,D.agora*1e3+9e5,f,()=>D.agora*1e3+9e5);assert.match(r.avisos,/ligada/);assert.equal(r.erroNtfy,null);assert.deepEqual(DIARIO.d.estado.fila,[]);
  r=await passagem(env,D.agora*1e3+18e5,f,()=>D.agora*1e3+18e5);assert.equal(r.avisos,null);assert.equal(r.pedidos,5);assert.equal(DIARIO.d.linhas.size,3);
+ const D2=falso(),sem={...env,NTFY_TOPICO:undefined,DIARIO:D2};vistos.length=0;D2.d.estado={vigia:{ok:D.agora*1e3-9*H}};   // sem ntfy: recolhe na mesma e o aviso espera pelo tópico
+ const parado=async(u,i)=>new URL(u).host==='api.github.com'?Response.json({workflow_runs:[]}):f(u,i);
+ r=await passagem(sem,D.agora*1e3,parado,()=>D.agora*1e3);assert.equal(r.agora.ILAMAS22.folha.valor,45);assert.deepEqual(r.faltam,['NTFY_TOPICO']);assert.ok(!vistos.some(v=>v[1]==='ntfy.sh'));assert.equal(D2.d.estado.fila.length,1);
+ sem.NTFY_TOPICO='t';r=await passagem(sem,D.agora*1e3+9e5,parado,()=>D.agora*1e3+9e5);assert.match(r.avisos,/não atualiza[^]*ligada/);assert.deepEqual(D2.d.estado.fila,[]);
  const s=await passagem({DIARIO:falso(),REPO:'a/b',TAREFA:'h'},1,f,()=>D.agora*1e3);assert.deepEqual(s.faltam,['EC_APP','EC_KEY','NTFY_TOPICO','GITHUB_TOKEN_VIGIA']);
 });
 test('relatório: só com assinatura válida e recente',async()=>{
- const agora=Date.now(),s=String(Math.floor(agora/1e3)),as=(t,k='topico')=>`Sombra ${t}.${createHmac('sha256',k).update('approcha-tempo:'+t).digest('hex')}`,env={NTFY_TOPICO:'topico',DIARIO:falso()};
+ const agora=Date.now(),s=String(Math.floor(agora/1e3)),as=(t,k='topico')=>`Sombra ${t}.${createHmac('sha256',k).update('approcha-tempo:'+t).digest('hex')}`,env={EC_KEY:'topico',DIARIO:falso()};
  assert.ok(await assinado(as(s),'topico'));for(const c of[null,'x',as(s,'outro'),as(String(+s-400))])assert.equal(await assinado(c,'topico'),false);assert.equal(await assinado(as(s,''),''),false);
  const pede=(p,a,method='GET')=>W.fetch(new Request('https://x.test'+p,{method,headers:a?{Authorization:a}:{}}),env);
  assert.equal((await pede('/relatorio',as(s))).status,200);for(const[p,a,m]of[['/relatorio'],['/',as(s)],['/relatorio',as(s),'POST']])assert.equal((await pede(p,a,m)).status,404);

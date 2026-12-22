@@ -24,7 +24,7 @@ export async function passagem(env,previsto,busca=fetch,relogio=Date.now){
  return reg;
 }
 
-// Assinatura com um segredo que o GitHub e este Worker já partilham (o tópico do ntfy), válida 5 min: não é preciso outra chave.
+// Assinatura com um segredo que o GitHub e este Worker já partilham (a EC_KEY, que nunca viaja), válida 5 min: não é preciso outra chave.
 export async function assinado(cab,segredo,agora=Date.now()){
  const m=/^Sombra (\d{10})\.([0-9a-f]{64})$/.exec(cab||'');if(!m||!segredo||Math.abs(agora/1e3-m[1])>300)return false;
  const k=await crypto.subtle.importKey('raw',new TextEncoder().encode(segredo.trim()),{name:'HMAC',hash:'SHA-256'},false,['verify']);
@@ -34,7 +34,7 @@ export async function assinado(cab,segredo,agora=Date.now()){
 export default{
  async scheduled(ev,env){await passagem(env,ev.scheduledTime)},
  async fetch(req,env){
-  if(req.method==='GET'&&new URL(req.url).pathname==='/relatorio'&&await assinado(req.headers.get('Authorization'),env.NTFY_TOPICO))
+  if(req.method==='GET'&&new URL(req.url).pathname==='/relatorio'&&await assinado(req.headers.get('Authorization'),env.EC_KEY))
    return new Response((await pedir(env,{op:'ler'})).body,{headers:{'Content-Type':'application/json','Cache-Control':'no-store'}});
   return new Response('Não existe',{status:404});
  }

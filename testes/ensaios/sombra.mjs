@@ -10,7 +10,7 @@ const inter=l=>ord(l).slice(1).map((x,i)=>x-ord(l)[i]);
 const CAMPOS=['t','hr','orv','sens','chuvaDia','chuva1h','chuvaTaxa','v','raj','dir','pres','rad','uvi'];
 
 export function comparar(rel,runs,agora=Date.now()){
- const L=[],diz=x=>L.push(x),P=rel.passagens.filter(p=>p.reg&&!p.reg.faltam.some(f=>f!=='GITHUB_TOKEN_VIGIA'));
+ const L=[],diz=x=>L.push(x),P=rel.passagens.filter(p=>p.reg&&!p.reg.faltam.some(f=>f.startsWith('EC_')));
  if(!P.length)return{texto:'Ainda não há passagens com os segredos configurados.',horas:0};
  const ini=P[0].previsto,fim=Math.min(agora,rel.passagens.at(-1).previsto+Q),depois=rel.passagens.filter(p=>p.previsto>=ini),horas=(fim-ini)/36e5;
  const esperadas=Math.round((fim-ini)/Q),tem=new Set(depois.map(p=>p.previsto));
@@ -18,6 +18,10 @@ export function comparar(rel,runs,agora=Date.now()){
  const G=runs.filter(r=>Date.parse(r.criada)>=ini-Q&&Date.parse(r.criada)<=fim),ag=G.filter(r=>r.ev==='schedule');
  const hm=t=>{const l=lisboa(t);return l.dia.slice(5)+' '+l.hm};
  diz(`Período: ${hm(ini)} a ${hm(fim)} (${horas.toFixed(1)} h)`);
+ const ult=P.at(-1).reg,ge=ult.github;
+ diz('\n== Última passagem: '+hm(P.at(-1).inicio)+(ult.faltam.length?`; faltam ${ult.faltam.join(', ')}`:'; segredos todos presentes'));
+ for(const e of ESTS)diz(`  ${e}: ${JSON.stringify(ult.agora[e]??null)}`);
+ diz(`  GitHub: ${ge.erro||(ge.ultima?`última execução criada ${ge.ultima.criada}, ${ge.ultima.res}`:'sem execuções')}; alarme: ${ge.prob||'nenhum'}; ntfy: ${ult.erroNtfy||'nada por entregar'}; em fila ${rel.estado?.fila?.length??0}`);
  diz('\n== Horários e atrasos (minutos)');
  diz(`Worker: ${tem.size} de ${esperadas} passagens; em falta ${faltas.length}${faltas.length?' ('+faltas.slice(0,8).map(hm).join(', ')+')':''}; interrompidas ${depois.filter(p=>!p.fim).length}; repetidas ${depois.filter(p=>p.vezes>1).length}`);
  diz(`  atraso do arranque: ${res(depois.map(p=>p.inicio-p.previsto))}; duração: ${res(depois.filter(p=>p.fim).map(p=>p.fim-p.inicio),1e3)} s`);
