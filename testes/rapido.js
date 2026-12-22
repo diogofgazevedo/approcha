@@ -20,7 +20,8 @@ for(const f of fs.readdirSync(DB).filter(f=>f.endsWith('.jsonl')))
   if(DIA)await cx.clock.setFixedTime(new Date(DIA+'T10:00:00'));
   const p=await cx.newPage();
   p.on('pageerror',e=>erros.push('erro: '+e.message));
-  p.on('console',m=>{if(m.type()==='error')erros.push('consola: '+m.text())});
+  // as fotografias do pomar só entram no repositório (público) com autorização do dono: a falta delas avisa, não reprova
+  let semFoto=0;p.on('console',m=>{if(m.type()!=='error')return;if(/404/.test(m.text())&&/\/img\/ciclo\/\w+\.webp$/.test(m.location().url)){if(!semFoto++)console.log('Aviso: faltam fotografias em img/ciclo');return}erros.push('consola: '+m.text())});
   if(SUPA)await p.addInitScript(D=>{window.__FALSO={db:JSON.parse(D),sessao:false}},JSON.stringify(db));
   else await p.addInitScript(D=>{const d=JSON.parse(D);window.claude={use:async n=>n==='db'?{collection:c=>({onSnapshot:cb=>{setTimeout(()=>cb({docs:(d[c]||[]).map(o=>({id:o.id,data:()=>o})),metadata:{fromCache:false}}),50);return()=>{}},doc:()=>({set:async()=>{},delete:async()=>{}})})}:null}},JSON.stringify(db));
   // a app é servida num endereço local fictício (os módulos não carregam por file://);

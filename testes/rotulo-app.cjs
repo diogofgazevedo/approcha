@@ -7,7 +7,7 @@ const db={parcelas:[{id:'a',nome:'N',area:1}],config:[{id:'geral',estacao:'e'}],
  insumos:[{id:'i1',nome:'Adubomax Solub 21',cat:'Adubo de solo',n:20}]};
 (async()=>{const b=await chromium.launch(process.env.CHROMIUM?{executablePath:process.env.CHROMIUM}:{});const c=await b.newContext({viewport:{width:390,height:844},serviceWorkers:'block'});const p=await c.newPage();const erros=[];
  p.on('pageerror',e=>erros.push(e.message));
- const confirma=()=>p.evaluate(()=>{document.querySelectorAll('[data-ok]').forEach(x=>{x.checked=true;x.onchange()});document.querySelectorAll('[data-esc][data-v=""]').forEach(b=>b.click())});p.on('console',m=>m.type()==='error'&&erros.push(m.text()));
+ const confirma=()=>p.evaluate(()=>{document.querySelectorAll('[data-ok]').forEach(x=>{x.checked=true;x.onchange()});document.querySelectorAll('[data-esc][data-v=""]').forEach(b=>b.click())});p.on('console',m=>m.type()==='error'&&!/\/img\/ciclo\/\w+\.webp$/.test(m.location().url)&&erros.push(m.text()));
  await p.addInitScript(D=>{window.__FALSO={db:JSON.parse(D),sessao:true}},JSON.stringify(db));
  await p.route(/^https?:/,r=>{const u=new URL(r.request().url());
   if(u.hostname==='approcha.local'){const f=path.join(R,decodeURIComponent(u.pathname));return fs.existsSync(f)?r.fulfill({path:f,contentType:f.endsWith('.js')?'text/javascript':f.endsWith('.css')?'text/css':'text/html'}):r.fulfill({status:404,body:''})}
