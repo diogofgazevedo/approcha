@@ -34,7 +34,7 @@ jobs:
           python3 - "$RUNNER_TEMP/runs" > "$RUNNER_TEMP/gh.jsonl" <<'P'
           import json, os, re, subprocess, sys
           from concurrent.futures import ThreadPoolExecutor
-          gh = lambda c: subprocess.run(['gh', 'api', f"repos/{os.environ['R']}/actions/{c}"], capture_output=True)
+          gh = lambda c: subprocess.run(['gh', 'api', '--allow-escape-sequences', f"repos/{os.environ['R']}/actions/{c}"], capture_output=True)   # os registos têm cores
           def uma(l):
               r = json.loads(l); j = gh(f"runs/{r['id']}/jobs"); x = gh(f"jobs/{json.loads(j.stdout)['jobs'][0]['id']}/logs") if not j.returncode else j
               m = re.search(rb'^\S+ agora: (\{.*\})\s*$', x.stdout, re.M); r['agora'] = json.loads(m[1]) if m else None
