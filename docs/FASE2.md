@@ -1,6 +1,6 @@
 # Fase 2 — tempo atual na Cloudflare
 
-**Estado (22-12-2026): modo sombra aprovado por 48 h.** O código está pronto; o ensaio começa quando o dono criar o Worker e os segredos.
+**Estado: ensaio em modo sombra a decorrer, de 22-12-2026 10:00 a 24-12-2026 10:00.** Primeiras passagens confirmadas nas duas estações; `NTFY_TOPICO` ainda por configurar (os avisos ficam em fila). CPU por confirmar em Metrics.
 A passagem definitiva **só com nova aprovação do dono**.
 
 Objetivo: tempo atual mesmo de 15 em 15 min (o GitHub salta ~70 % das execuções agendadas) e um aviso se o GitHub parar.

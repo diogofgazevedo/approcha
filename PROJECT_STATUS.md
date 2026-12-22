@@ -6,7 +6,7 @@ Publicado a 22-12 (cache da PWA `approcha-v5`): nova navegação, ficha de trata
 - `supabase.py` pede respostas comprimidas e `baixar-hora` decide a passagem (`passagem.py`): leve = só `config` e `estacoes`; completa = tudo. Medido na placa de rede: 14,1 MB → 1,8 MB (completa) e 16 KB (leve), ficheiros iguais. O registo de cada execução mostra «tráfego do Supabase».
 - App (`bd.js`): compara `versao` com a cópia do aparelho e pede só os documentos que mudaram (`testes/sincronizar-app.cjs`).
 - `ubuntu-slim` em hora, testes, sensores e vies; DGAV continua em `ubuntu-latest`. Agendamento de 15 min igual (o GitHub salta a maioria: ~27/dia).
-- Fase 2 (`docs/FASE2.md`): Worker `worker-tempo/` pronto em **modo sombra** (48 h, sem acesso ao Supabase); falta o dono criá-lo na Cloudflare com os segredos. Comparar com `sombra.yml`. A passagem definitiva precisa de aprovação. Repositório privado só depois.
+- Fase 2 (`docs/FASE2.md`): Worker `worker-tempo/` em **modo sombra** até 24-12 10:00 (sem acesso ao Supabase). Comparar com `sombra.yml` (versão do ramo `claude/rotulos-fertilizantes`). A passagem definitiva precisa de aprovação. Repositório privado só depois.
 
 ## Paragem da ILAMAS7 (diagnóstico de 22-12, histórico ainda por mexer)
 - Sem leituras de 19-12 06:45 a 22-12 09:40, nem na Ecowitt nem na WU. A ILAMAS22 falhou também de 19-12 06:50 a 10:45.
