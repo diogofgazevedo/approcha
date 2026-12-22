@@ -1,6 +1,12 @@
-# Estado do projeto — 21-12-2026
+# Estado do projeto — 22-12-2026
 
-`main` = `77e6453`, publicado, CI verde. Sem alterações por guardar no código.
+Publicado a 22-12 (cache da PWA `approcha-v3`): nova navegação, ficha de tratamento com volume total e site sem o histórico do pomar.
+
+## Navegação e ficha de tratamento (22-12, patch do Codex sobre `f7ba53a`, com correções)
+- Barra do telemóvel: Hoje, Pomares, Registar, Caderno, Mais (Previsão, Riscos e Tratamentos dentro de «Mais», com o contador de alertas). Painel com atalhos «Ditar ou escrever», «Tratamento», «Ler rótulo».
+- Ficha: pede a **calda total em litros** (`caldaTotal`); `calda` (L/ha) = total ÷ área e continua a ser a base das quantidades e do stock. Registo antigo ou frase ditada com L/ha: calcula-se o total. «3.200» = 3200. Os avisos à data ficam em `avisos`.
+- Testes em `testes/revisao-app.cjs`.
+- Por decidir: `_headers` tem `microphone=()`, que pode bloquear o ditado da app no Chrome (o microfone do teclado funciona).
 
 ## Implementado (resumo; detalhe em `docs/REFERENCIA.md`)
 - Meteorologia: 2 estações Ecowitt (WU + Ecowitt + ERA5), dia hora a hora, previsão com acerto, horas de frio, comparar anos. Histórico desde 2016 (ILAMAS7 completo; ILAMAS22 2016-2018 e 2023-2026).
@@ -28,17 +34,17 @@
 ## Unidades dos fertilizantes (21-12, integrado na `main`)
 - `js/unidades.js` é o único sítio de conversão. Cada adubação guarda `un` (kg/ha, L/ha, g/ha, mL/ha, kg, L); a ficha tem `teor` (m/m ou m/v) e `dens`. Balanço, stock e tratamentos usam-no; o que não se calcula fica fora, com o motivo.
 - Sem `un` no registo, lê-se da nota da importação (só leitura) se `qtd` já for por hectare: as 178 adubações de 2023 confirmam-se (110 kg/ha, 68 L/ha). `frase.js` guarda a unidade ditada e pede confirmação se for ambígua.
-- Fichas sem `teor` ficam excluídas (Excelis incluído, sem densidade nem base documentadas). Novatec e sulfato de amónio levam `teor:'m/m'` em `dados/historico.json`: **falta correr a importação** («Adubos a completar») para chegar à base. Fichas e fertirregas só com N-P-K precisam de o confirmar na ficha.
+- Fichas sem `teor` ficam excluídas (Excelis incluído, sem densidade nem base documentadas). Novatec e sulfato de amónio levam `teor:'m/m'` em `dados/historico.json`: **falta correr a importação** («Adubos a completar») para chegar à base, mas desde 22-12 o ficheiro não vai para o site: escrever o `teor` na ficha de cada um, ou correr a app a partir do repositório. Fichas e fertirregas só com N-P-K precisam de o confirmar na ficha.
 - Migração das 178 adubações: `sync/migrar_unidades.mjs` (simulação por omissão, cópia em `sync/copias/`, `--reverter`). **Não executada em produção.**
 
-## Leitor de rótulos (21-12, branch `claude/rotulos-fertilizantes`)
+## Leitor de rótulos (21-12, publicado)
 - Várias fotografias (câmara ou galeria) lidas **uma de cada vez** com o Tesseract das faturas (`ocr()` em stock.js, com progresso «Foto 2 de 3» e motor libertado no fim); nada é guardado nem enviado. Texto → `rotulo_ler.js` (sem DOM) → ficha editável com estados lido / confirmar / contraditório / em falta, texto OCR consultável e trecho original por campo.
 - Reconhece N, P₂O₅, K₂O, CaO, MgO, SO₃, B, Cu, Fe, Mn, Mo, Zn, matéria orgânica, carbono orgânico, aminoácidos, formas do azoto, pH, estado físico, embalagem, densidade, fabricante; unidades % m/m, % m/v, g/L, g/kg, mg/L, mg/kg (`teorEmPercentagem` em unidades.js: só muda a escala, o original fica em `rot`).
 - Totais e frações separados (nunca somados); elemento ≠ óxido («Cálcio» sem fórmula fica por classificar); base do teor e densidade só se escritas; título N-P-K só como pista.
 - Produto existente detetado pelo nome: preenche o que está vazio e só substitui o que o utilizador autorizar.
 - Testes: `testes/rotulo.mjs` (texto) e `testes/rotulo-app.cjs` (app).
 
-## Catálogo de fertilizantes (21-12, branch `claude/rotulos-fertilizantes`)
+## Catálogo de fertilizantes (21-12, publicado)
 - `dados/catalogo_fertilizantes.json`: 357 fontes documentais (COMPO EXPERT 182, Fertinagro 89, TIMAC AGRO 69, Asfertglobal 17; 240 ES e 117 PT) com 1295 observações de teores. **Fontes, não produtos**: coleção própria `catfert`, nunca mexe em «Adubos e adjuvantes».
 - Importação (Definições › Catálogo de fertilizantes, `js/catfert.js`): simulação com contagens (novas, ignoradas, a atualizar, preservadas, repetidas por URL, inválidas, pendentes), idempotente por `id` + `hash`, versão anterior guardada, reversão automática se falhar a meio e «Desfazer o último lote». Validadas pelo utilizador (`revisao`) nunca se alteram. **Ainda não importada em produção** (escrita na base real é sua).
 - Leitor de rótulos: depois do OCR sugere até 5 fontes pelo **nome** (nunca pelos nutrientes; 213, 213-S e 213 Leñosos distinguem-se), compara teores (rótulo vs catálogo), pré-preenche só campos vazios como «confirmar» (um valor; vários valores ficam por escolher; Mg≠MgO, S≠SO₃; zero explícito ≠ ausente), liga a ficha à fonte (`catalogo`) e só grava ao confirmar. Edição ES/PT = edição consultada, não disponibilidade em Portugal.
@@ -50,7 +56,7 @@
 - Testado com simulação (Supabase falso) e com o **Tesseract real** sobre imagens de rótulo desenhadas (`testes/tesseract-real.cjs`, fora do CI): 8 de 9 campos certos; «7,2» lido como «17,2» ficou marcado contraditório (comparação com o título 6-3-10). **Falta**: rótulos reais fotografados, iPhone/PWA, importação na base real, 39 fontes (63 pares nutriente) com valores distintos por rever.
 
 ## Ações do utilizador
-- Correr a importação (completa o `teor` do Novatec e do sulfato) e decidir quando executar `sync/migrar_unidades.mjs --aplicar --confirmo`.
+- Pôr o `teor` (m/m) nas fichas do Novatec e do sulfato de amónio (a importação já não corre no site) e decidir quando executar `sync/migrar_unidades.mjs --aplicar --confirmo`.
 - Documentar densidade e base do teor do Excelis (rótulo da Timac) na ficha.
 - Inspecionar a MeteoPóvoa; quando voltar, a troca de estação continua manual.
 - Rodar a chave secreta do Supabase colada no chat numa sessão antiga (nunca foi usada nem guardada).

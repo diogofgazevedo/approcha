@@ -56,7 +56,8 @@ let H=null;
 async function carregar(){
  if(H)return H;
  const r=await fetch('dados/historico.json',{cache:'no-store'});
- if(!r.ok)throw new Error('ficheiro não encontrado ('+r.status+')');
+ if(r.status===404)throw new Error('deixou de ser publicado no site, por privacidade. O que já foi importado continua na app');
+ if(!r.ok)throw new Error('erro '+r.status);
  H=await r.json();
  if(H._formato!=='approcha-historico')throw new Error('ficheiro com outro formato');
  return H;

@@ -9,6 +9,9 @@ Só o que o utilizador decidiu ou o que custou a aprender. Detalhe de implementa
 - Fertirrega de 2023 confirmada pelo produtor (o ano não vem na folha).
 - Preços de orçamentos sem IVA por omissão; a DGAV manda na identidade do produto.
 
+- **`dados/historico.json` não se publica** (22-12-2026, privacidade): fica no repositório, o `publicar.sh` tira-o do site e o que já foi importado fica no Supabase. O repositório é público, por isso continua visível no GitHub.
+- **Calda: regista-se o total gasto** (22-12-2026); L/ha é calculado. Um tratamento novo nunca assume um volume: sem litros, as doses por 100 L não dão quantidades nem descontam stock, e a app avisa. Os avisos informam, nunca impedem de guardar.
+
 ## Estações e meteorologia
 - **Estação base dos modelos: MeteoPóvoa II (ILAMAS22)**, por ter o sensor de folha molhada (WN35, canal 1). MeteoPóvoa (ILAMAS7) é plano B. **A troca é sempre à mão** pelo utilizador; a app só avisa (`estAviso`), nunca troca sozinha.
 - Fonte do histórico por idade: hoje + 7 dias Ecowitt; mais antigo WU; horas em falta ERA5. Anos 2016+ reconstruídos com ERA5 **só temperatura, humidade e chuva**, nas duas estações, **uma por passagem** (alternar por hora; as duas juntas deram HTTP 429 na previsão).
@@ -19,6 +22,7 @@ Só o que o utilizador decidiu ou o que custou a aprender. Detalhe de implementa
 - Vigia: percorre as estações da lista (uma que desapareça do `agora.json` também avisa); só ao 2.º falhanço, 1×/dia, das 7h às 22h.
 
 ## Interface
+- Barra do telemóvel = Hoje, Pomares, Registar, Caderno, Mais (22-12-2026).
 - Limpar informação repetida: gráfico à vista, tabelas atrás de um clique. Comentários automáticos desligados (16-12-2026).
 - Lista de tratamentos = um cartão por tratamento; adubos e adjuvantes com o mesmo peso dos fitofármacos.
 - Escala fenológica = APAS (A…K), não a lista antiga.

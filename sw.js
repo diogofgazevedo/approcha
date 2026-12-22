@@ -1,7 +1,7 @@
 // AppRocha a funcionar sem rede: guarda a própria app (páginas, estilos, código, bibliotecas e letras).
 // Os dados ficam no IndexedDB (js/bd.js). Ficheiros do site: primeiro a rede (para vir sempre a versão nova), se falhar a cópia.
 // Bibliotecas do jsdelivr e letras do Google: primeiro a cópia (os endereços têm versão fixa).
-const V='approcha-v2';
+const V='approcha-v3';
 const APP=['./','index.html','css/estilo.css','manifest.webmanifest','img/icon.png','img/icon512.png','img/logo.png','img/apple.png',
  ...['main','util','aplicacoes','balancos','unidades','rotulo','rotulo_ler','rotulo_ocr','ia','cruzar','catalogo','catfert','dados','bd','config','modelos','alertas','epocas','painel','meteo','registos','tratamentos','parcelas','concelho','graficos','stock','frase','orcamentos'].map(f=>'js/'+f+'.js')];
 const CDN=['https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.js','https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/+esm'];
