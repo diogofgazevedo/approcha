@@ -159,7 +159,7 @@ function vTrat(){
    const chip=p=>{const o=p.tp?null:ORD[x.id+'|'+prodKey(p)],mx=p.tp?null:maxOf(p);
     const a=ambito(x,p),onde=a.pendente?'Parcelas por confirmar':a.ids.length<x.parcelas.length?a.ids.map(pname).join(', '):'';
     return `<span class="pz ${p.tp==='adj'?'zj':p.tp?'za':'zf'}" title="${esc(p.tp?TPN[p.tp]:'Fitofármaco')}${p.ini?' · '+esc(p.ini):''}${p.subst?' · '+esc(p.subst):''}"><b>${esc(p.nome)}</b>${p.dose!==''&&p.dose!=null?` <span class="d">${esc(fdz(p.dose))} ${esc(p.un||'')}</span>`:''}${!p.tp&&p.ini&&inis.length>1?` <span class="i">${esc(p.ini.split(' (')[0])}</span>`:''}${o?` <i class="tag ${mx&&o.n>mx?'t2':'t9'}" title="Maior contagem nas parcelas desta passagem">${o.pendente?'até ':''}${o.n}.ª${mx?' de '+mx:''}</i>`:''}${onde?` <small>${esc(onde)}</small>`:''}</span>`};
-   const pe=[x.calda?fn(x.calda,0)+' L/ha de calda':'',x.estadoFen?x.estadoFen.split(' (')[0]:'',x.just||'',x.notas||''].filter(Boolean);
+   const pe=[x.caldaTotal?fdz(x.caldaTotal)+' L no total':x.calda?fn(x.calda,0)+' L/ha de calda':'',x.estadoFen?x.estadoFen.split(' (')[0]:'',x.just||'',x.notas||''].filter(Boolean);
    return `<article class="trc${x.estado==='Planeado'?' pln':''}">
     <div class="trh"><span class="tnum">${NUMS[x.id]}</span>
      <div class="trq"><b>${fdate(x.data)}</b>${x.hora?' <span class="note">'+esc(x.hora)+'</span>':''}
@@ -167,6 +167,7 @@ function vTrat(){
      <div class="trt">${x.estado==='Planeado'?'<span class="tag t1">Planeado</span>':''}${x.alvo?`<span class="tag t9">${esc(x.alvo.split(' (')[0])}</span>`:''}${fim?`<span class="tag ${fim>=today()&&x.estado==='Realizado'?'t2':'t0'}">IS ${fim>=today()?'até ':''}${fdate(fim)}</span>`:''}</div></div>
     <div class="trp">${produtos.map(chip).join('')||'Sem produtos atribuídos a esta parcela'}</div>
     ${pe.length?`<div class="trf note">${esc(pe.join(' · '))}</div>`:''}
+    ${Array.isArray(x.avisos)&&x.avisos.length?`<details class="arHist"><summary>${x.avisos.length} aviso(s) no registo</summary>${x.avisos.map(a=>`<p>${esc(a)}</p>`).join('')}</details>`:''}
     <div class="tra"><button class="btn sm" data-edit="${esc(x.id)}">Editar</button><button class="btn sm" data-copy="${esc(x.id)}">Repetir</button><button class="btn sm x" data-del="${esc(x.id)}" title="Apagar" aria-label="Apagar tratamento">✕</button></div>
    </article>`}).join('')}</div>`
   :`<div class="empty"><h3>${T.length?'Nenhum resultado com estes filtros':'Ainda não há tratamentos'}</h3><p>${T.length?'Altere a pesquisa ou os filtros.':'Comece por registar os produtos que usa em «Produtos» e depois clique em «+ Novo tratamento».'}</p></div>`}
@@ -460,8 +461,12 @@ function pinfo(p){if(!p.nome)return '';
 // tratamento ou uma fertirrega depois de fechar a respetiva ficha.
 function eventosFicha(form){
  const controlo=new AbortController();
- $('#dlg').addEventListener('close',()=>controlo.abort(),{once:true});
- return (tipo,fn)=>form.addEventListener(tipo,fn,{signal:controlo.signal});
+ // Um evento de fecho anterior pode chegar já com a ficha seguinte aberta.
+ form._arControl?.abort();
+ form._arControl=controlo;
+ const dlg=$('#dlg');
+ dlg.addEventListener('close',()=>{if(!dlg.open)controlo.abort()},{signal:controlo.signal});
+ return (tipo,fn,capture=false)=>form.addEventListener(tipo,fn,{capture,signal:controlo.signal});
 }
 function openTrat(rec={},copy=false){
  rec=rec.id||rec.produto||rec.produtos?TN(rec):{estado:'Realizado',parcelas:[],produtos:[{}]};
@@ -478,8 +483,8 @@ function openTrat(rec={},copy=false){
  const prodOptsSA=(sa,cur)=>{if(!sa){const L=CAT?[...CAT.list].sort((a,b)=>a.nome.localeCompare(b.nome,'pt')):[];return L.length?`<option value="">— escrever o nome comercial (${L.length}) —</option>`+L.map(c=>`<option value="${esc(c.id)}" ${c.id===cur?'selected':''}>${esc(c.nome)} — ${esc(c.subst)}</option>`).join(''):'<option value="">— a carregar o catálogo… —</option>'}if(sa==='__outro')return '<option value="__outro" selected>Escrever o nome…</option>';
   const ps=prodsOfSA(sa);return `<option value="">— escolher produto (${ps.length}) —</option>`+ps.map(c=>`<option value="${esc(c.id)}" ${c.id===cur?'selected':''}>${esc(c.nome)}${fold(c.subst)!==fold(sa)?' — '+esc(c.subst):''}</option>`).join('')};
  const insOpts=(tp,cur)=>{const L=insLib().filter(l=>tp==='adj'?insAdj(l.cat):!insAdj(l.cat));return `<option value="">— escolher ${tp==='adj'?'adjuvante':'adubo'} (${L.length}) —</option>`+L.map(l=>`<option value="${esc(l.id)}" ${l.id===cur?'selected':''}>${esc(l.nome)}${l.comp?' — '+esc(l.comp):''}</option>`).join('')};
- const unSel=u=>`<select data-k="un" aria-label="Unidade"><option value=""></option>${UNID.map(x=>`<option ${x===u?'selected':''}>${x}</option>`).join('')}</select>`;
- const rmB=i=>`<button type="button" class="btn sm x rmx" data-rm="${i}" aria-label="Remover produto ${i+1}" title="Remover" ${P_.length<2?'disabled':''}>✕</button>`;
+ const unSel=u=>`<select data-k="un" aria-label="Unidade"><option value="">Unidade</option>${[...UNID].sort((a,b)=>Number(b.endsWith('/hL'))-Number(a.endsWith('/hL'))).map(x=>`<option value="${x}" ${x===u?'selected':''}>${x.replace('/hL','/100 L')}</option>`).join('')}</select>`;
+ const rmB=i=>`<button type="button" class="arMore" aria-label="Detalhes do produto ${i+1}" aria-expanded="false">•••</button><button type="button" class="btn sm x rmx" data-rm="${i}" aria-label="Remover produto ${i+1}" title="Remover" ${P_.length<2?'disabled':''}>×</button>`;
  const seletorAmbito=p=>{
   const modo=Array.isArray(p.parcelas)?'escolha':(rec.hist||p.porConfirmar)?'rever':'todas';
   return `<details class="amb-prod" data-modo="${modo}"><summary>Parcelas deste produto</summary>
@@ -489,18 +494,18 @@ function openTrat(rec={},copy=false){
   </details>`;
  };
  const irow=(p,i)=>{const l=libOf(p),F_=p.tp==='adj'?ADJ_FIN:ADU_FIN,nm=p.tp==='adj'?'Adjuvante':'Adubo';return `<div class="prow ins" data-i="${i}">
-  <label class="pl2"><span class="lt">${nm}</span> Produto<input data-k="nome" list="thist" autocomplete="off" placeholder="Nome, como vem no saco" value="${esc(p.nome||'')}"></label>
+  <label class="pl2"><span class="lt">${nm}</span> Produto<input aria-label="Produto" data-k="nome" list="thist" autocomplete="off" placeholder="Nome, como vem no saco" value="${esc(p.nome||'')}"></label>
   <label class="pc1">Para quê<select data-k="ini"><option value="">—</option>${F_.map(a=>`<option ${a===p.ini?'selected':''}>${esc(a)}</option>`).join('')}</select></label>
   <div class="pcat"><span>Ou escolher dos que já usou</span><select data-k="lib" aria-label="${nm}s já usados">${insOpts(p.tp,l?.id||'')}</select></div>
-  <label>Dose<span class="du"><input data-k="dose" inputmode="decimal" value="${esc(p.dose??'')}">${unSel(p.un)}</span></label>
+  <label class="arDose">Dose<span class="du"><input aria-label="Dose" data-k="dose" inputmode="decimal" value="${esc(p.dose??'')}">${unSel(p.un)}</span></label>
   <span></span>${rmB(i)}
   <input type="hidden" data-k="is" value=""><input type="hidden" data-k="pid" value="${esc(l?.id||'')}"><input type="hidden" data-k="comp" value="${esc(l?.comp||p.comp||'')}"><input type="hidden" data-k="tp" value="${p.tp}">
   ${seletorAmbito(p)}<div class="pinfo" data-info="${i}">${pinfo(p)}</div></div>`};
  const prow=(p,i)=>{if(p.tp)return irow(p,i);const sa=saOf(p),c=catByName(p.nome,p.sid);return `<div class="prow" data-i="${i}">
-  <label class="pl2"><span class="lt">Fitofármaco</span> Produto<input data-k="nome" list="thist" autocomplete="off" placeholder="Nome, como vem no rótulo" value="${esc(p.nome||'')}"></label>
+  <label class="pl2"><span class="lt">Fitofármaco</span> Produto<input aria-label="Produto" data-k="nome" list="thist" autocomplete="off" placeholder="Nome, como vem no rótulo" value="${esc(p.nome||'')}"></label>
   <label class="pc1">Contra<select data-k="ini">${sa==='__outro'?`<option value="">—</option>${ALVOS.map(a=>`<option ${a===p.ini?'selected':''}>${esc(a)}</option>`).join('')}`:iniOpts(p)}</select></label>
   <div class="pcat"><span>Ou procurar no catálogo da DGAV</span><select data-k="sa" aria-label="Substância ativa">${saOpts(sa)}</select><select data-k="prod" aria-label="Produto do catálogo">${prodOptsSA(sa,c?.id)}</select></div>
-  <label>Dose<span class="du"><input data-k="dose" inputmode="decimal" value="${esc(p.dose??'')}">${unSel(p.un)}</span></label>
+  <label class="arDose">Dose<span class="du"><input aria-label="Dose" data-k="dose" inputmode="decimal" value="${esc(p.dose??'')}">${unSel(p.un)}</span></label>
   <label>IS<span class="du"><input data-k="is" type="number" min="0" step="1" value="${esc(p.is??'')}" aria-label="Intervalo de segurança em dias"><i>dias</i></span></label>
   ${rmB(i)}
   <input type="hidden" data-k="pid" value="${esc(p.pid||'')}"><input type="hidden" data-k="sid" value="${esc(c?.id||p.sid||'')}"><input type="hidden" data-k="subst" value="${esc(p.subst||'')}">
@@ -508,16 +513,17 @@ function openTrat(rec={},copy=false){
  const m=rec.meteo||{};
  const plan0=rec.estado==='Planeado';
  $('#frm').innerHTML=`<div class="row" style="justify-content:space-between"><h2>${rec.id?'Editar':'Novo'} tratamento</h2><button type="button" class="btn sm" id="fx">Fechar</button></div>
- ${repT.length?`<div class="tq1 qrept"><div class="tl">Repetir uma calda recente <span class="note" style="margin:0">— fica tudo preenchido com a data de hoje</span></div><div class="qrep">${repT.map(x=>`<button type="button" class="qr" data-rt="${esc(x.id)}"><b>${esc(x.produto)}</b><span>${fdate(x.data)} · ${esc(x.parcelas.map(pname).join(', ')||'—')}</span></button>`).join('')}</div></div>`:''}
+ ${repT.length?`<details class="tq1 qrept"><summary>Repetir uma calda recente <span class="note" style="margin:0">— fica tudo preenchido com a data de hoje</span></summary><div class="qrep">${repT.map(x=>`<button type="button" class="qr" data-rt="${esc(x.id)}"><b>${esc(x.produto)}</b><span>${fdate(x.data)} · ${esc(x.parcelas.map(pname).join(', ')||'—')}</span></button>`).join('')}</div></details>`:''}
  <div class="tq"><label>Quando?<input type="date" name="data" value="${esc(rec.data||today())}" required></label>
   <label class="chip" style="align-self:end"><input type="checkbox" name="plan" ${plan0?'checked':''}>Ainda por fazer (planeado)</label></div>
  <div class="tq1"><div class="tl">Onde? <span class="note" id="tarea" style="margin:0"></span></div>${parc.length?`<div class="chips">${parc.map(p=>`<label class="chip"><input type="checkbox" name="parc" value="${esc(p.id)}" ${rec.parcelas.includes(p.id)?'checked':''}>${esc(p.nome)}</label>`).join('')}${parc.length>1?'<button type="button" class="chip qall" id="tall">Todas</button>':''}</div>`:'<p class="note">Registe primeiro as parcelas.</p>'}</div>
+ <label class="arVolume">Calda gasta no total<input name="totalL" inputmode="decimal" placeholder="Litros" autocomplete="off"><span>L</span></label>
  <input type="hidden" name="alvo" value="${esc(rec.alvo||'')}">
- <div class="tq1"><div class="tl">O que leva a calda? <span class="tag t9" id="pcount">${P_.length}</span></div><div id="prows">${P_.map(prow).join('')}</div>
+ <div class="tq1"><div class="tl">Produtos <span class="tag t9" id="pcount">${P_.length}</span></div><div class="arCols"><span>Produto</span><span>Dose e unidade</span></div><div id="prows">${P_.map(prow).join('')}</div>
   <datalist id="thist">${histProds().map(h=>`<option value="${esc(h.nome)}">${esc([h.n+(h.n===1?' aplicação':' aplicações'),h.dose?fdz(h.dose)+' '+(h.un||''):'',h.ult?'última a '+fdate(h.ult):''].filter(Boolean).join(' · '))}</option>`).join('')}</datalist>
   <div class="row" style="margin-top:10px"><button type="button" class="btn sm" id="padd">+ Fitofármaco</button><button type="button" class="btn sm" data-addtp="adubo">+ Adubo</button><button type="button" class="btn sm" data-addtp="adj">+ Adjuvante</button></div></div>
- <div class="calc" id="tcalc"></div>
- <details class="tmore" id="tmore"><summary>Mais detalhes <span class="note" style="margin:0">— calda, aplicador, tempo, notas · já vêm preenchidos</span></summary>
+
+ <details class="tmore" id="tmore"><summary>Ver detalhes</summary><div class="calc" id="tcalc"></div>
  <div class="fg">
   <label>Volume de calda (L/ha)<input name="calda" inputmode="decimal" value="${esc(rec.calda??c.caldaDef??1000)}"></label>
   <label>Área tratada (ha)<input name="area" inputmode="decimal" value="${esc(rec.area??'')}"></label>
@@ -533,11 +539,31 @@ function openTrat(rec={},copy=false){
   <label>Vento (km/h)<input name="mv" inputmode="decimal" value="${esc(m.v??'')}"></label></div>
   <div class="row"><button type="button" class="btn sm" id="tmet">Preencher tempo com a estação</button><span class="note" id="tmetn" style="margin:0"></span></div>
   <label class="w" style="margin-top:10px;display:block">Notas<textarea name="notas">${esc(rec.notas||'')}</textarea></label></details>
- <div class="row" style="justify-content:flex-end;margin-top:14px"><button type="button" class="btn" id="fc">Cancelar</button><button class="btn p" id="fs" value="ok">Guardar</button></div>`;
+ <div class="arSave"><div id="arAvisos" aria-live="polite"></div><div class="row" style="justify-content:flex-end;margin-top:14px"><button type="button" class="btn" id="fc">Cancelar</button><button class="btn p" id="fs" value="ok">Guardar</button></div></div>`;
  const F=$('#frm'),E=F.elements,escutar=eventosFicha(F);
  // As caixas de âmbito não têm atributo name. Se só estas mudarem,
  // preservar até os campos antigos que não existem na ficha atual.
  const original=rec.id&&S.tratamentos.get(rec.id);
+ let byTotal=novoT||rec.caldaTotal!=null;
+ const initialVolume=rec.caldaTotal??(num(rec.area)&&num(rec.calda)?+(num(rec.area)*num(rec.calda)).toFixed(6):null);
+ E.totalL.value=initialVolume??'';
+ const litros=()=>{const v=E.totalL.value.trim().replace(/\s/g,'');return /^\d+(?:[.,]\d+)?$/.test(v)&&num(v)>0?num(v):null};
+ const syncVolume=()=>{
+  const area=num(E.area.value),total=litros(),rate=num(E.calda.value);
+  if(byTotal)E.calda.value=area>0&&total>0?total/area:'';
+  else E.totalL.value=area>0&&rate>0?+(area*rate).toFixed(6):'';
+ };
+ const showInvalid=e=>{
+  const row=e.target.closest('.prow');
+  if(row&&!row.classList.contains('arOpen'))row.querySelector('.arMore')?.click();
+  const details=e.target.closest('details');if(details)details.open=true;
+ };
+ escutar('invalid',showInvalid,true);
+ escutar('click',e=>{
+  const btn=e.target.closest('.arMore');
+  if(btn)btn.setAttribute('aria-expanded',btn.closest('.prow').classList.toggle('arOpen'));
+ });
+
  const estadoFicha=()=>JSON.stringify([[...new FormData(F)],Array.from(F.querySelectorAll('[data-k]'),e=>[e.dataset.k,e.value])]);
  const readP=()=>{
   const base=parcSel();
@@ -564,10 +590,14 @@ function openTrat(rec={},copy=false){
   });
  };
  const parcSel=()=>[...F.querySelectorAll('input[name=parc]:checked')].map(e=>e.value);
- const calc=()=>{readP();const area=num(E.area.value)||0,calda=num(E.calda.value)||0,cap=num(E.cap.value)||0;
+ const calc=()=>{syncVolume();readP();const area=num(E.area.value)||0,calda=num(E.calda.value)||0,cap=num(E.cap.value)||0;
   const tot=area&&calda?area*calda:null,dep=tot&&cap?Math.ceil(tot/cap-1e-9):null;
   const isMax=Math.max(0,...P_.map(p=>+p.is||0)),dt_=E.data.value;
-  const w=[];const mv=num(E.mv.value);if(mv!=null&&mv>=19)w.push('Vento forte para pulverizar ('+fn(mv,0)+' km/h)');
+  const w=[];
+  if(litros()>0&&!(area>0))w.push('Falta a área tratada. O volume será guardado, mas o cálculo por hectare fica por apurar.');
+  if(!E.plan.checked&&!E.totalL.value)w.push('Volume total por confirmar.');
+  if(E.totalL.value&&!(litros()>0))w.push('Volume inválido. Confirme os litros antes de guardar.');
+  const mv=num(E.mv.value);if(mv!=null&&mv>=19)w.push('Vento forte para pulverizar ('+fn(mv,0)+' km/h)');
   const ano=campLbl(campOf(dt_)),st=tratStats(campOf(dt_),'',rec.id);
   const atual={parcelas:parcSel(),area,hist:rec.hist};
   const previsao=p=>{
@@ -577,9 +607,17 @@ function openTrat(rec={},copy=false){
   for(const p of P_){
    if(p.tp||!p.nome)continue;
    const {n,rever,mx}=previsao(p);
+   if(!mx)w.push(p.nome+' · máximo de aplicações por confirmar');
+   if(num(p.is)==null)w.push(p.nome+' · intervalo de segurança por confirmar');
+   if(mx&&n===mx)w.push(p.nome+' · '+(rever?'confirmar parcelas · ':'')+'limite atingido · '+n+' de '+mx);
    if(mx&&n>mx)w.push(`${p.nome} · ${rever?'possível excesso, confirmar as parcelas':'limite ultrapassado'} · ${n} de ${mx} em ${ano}`);
   }
   for(const p of P_){const k=catCheck(p,E.alvo.value);if(k&&k.n)w.push(k.t)}
+  const avisos=[...new Set(w)];
+  $('#arAvisos').innerHTML=avisos.map(t=>`<p>${esc(t)}</p>`).join('');
+  $('#fs').textContent=avisos.length?'Guardar mesmo assim':'Guardar tratamento';
+  $('#arAvisos').dataset.lista=JSON.stringify(avisos);
+
   cbAll(F);P_.forEach((p,i)=>{const el=F.querySelector(`[data-info="${i}"]`);if(!el)return;let h=pinfo(p);
    if(!p.tp&&p.nome){
     const {n,rever,mx}=previsao(p);
@@ -591,15 +629,15 @@ function openTrat(rec={},copy=false){
   const pl=P_.filter(p=>p.nome),rows=pl.map(p=>{const q=qtyOf(p,areaProduto(atual,p),calda),l=libOf(p);const qd=cap&&calda?qtyOf(p,cap/calda,calda):null;const cc=q&&l&&num(l.preco)!=null?q.v*num(l.preco):null;if(cc!=null){custo+=cc;hasC=true}
     return `<tr><td>${esc(p.nome)}${tpTag(p)}</td><td>${fq_(q)}</td><td>${fq_(qd)}</td><td>${cc!=null?fn(cc,2)+' €':'–'}</td></tr>`}).join('');
   $('#tcalc').innerHTML=`<div class="tsum">${[tot?`<span><b>${fn(tot,0)} L</b> de calda${dep?` · <b>${dep}</b> depósito${dep>1?'s':''}`:''}</span>`:area?'':'<span class="note" style="margin:0">Escolha as parcelas para calcular as quantidades</span>',
-    isMax?`<span>Pode colher a partir de <b>${fdate(addD(dt_,isMax))}</b> <span class="note" style="margin:0">(IS ${isMax} dias)</span></span>`:'',hasC?`<span>Custo <b>${fn(custo,0)} €</b></span>`:''].filter(Boolean).join('')}</div>
+    isMax?`<span>Fim do maior IS registado em <b>${fdate(addD(dt_,isMax))}</b> <span class="note" style="margin:0">(IS ${isMax} dias)</span></span>`:'',hasC?`<span>Custo <b>${fn(custo,0)} €</b></span>`:''].filter(Boolean).join('')}</div>
    ${pl.length&&area?`<details><summary>Quantidades a pôr no pulverizador</summary><div class="scroll"><table style="margin-top:6px"><thead><tr><th>Produto</th><th>Total</th><th>Por depósito cheio</th><th>Custo</th></tr></thead><tbody>${rows}</tbody></table></div></details>`:''}
-   ${w.map(t=>`<p style="margin:8px 0 0"><span class="tag t2">Atenção</span> ${esc(t)}</p>`).join('')}
+
 `};
  window._tcalc=calc;loadCat();
  window._tcat=()=>{readP();redraw()};
  // escolher um pulverizador registado preenche a capacidade do depósito
  E.equip.onchange=()=>{const v=E.equip.value.trim().toLowerCase(),q=all('equipamentos').find(x=>x.cap&&v.includes(String(x.nome||'').trim().toLowerCase())&&x.nome);if(q){E.cap.value=q.cap;calc()}};
- const sumArea=()=>{const a=sum(parcSel().map(id=>aReal(S.parcelas.get(id))));if(a)E.area.value=+a.toFixed(4);calc()};
+ const sumArea=()=>{const a=sum(parcSel().map(id=>aReal(S.parcelas.get(id))));E.area.value=a&&parcSel().every(id=>aReal(S.parcelas.get(id))>0)?+a.toFixed(4):'';calc()};
  const setAlvo=()=>{const r0=F.querySelector('.prow:not(.ins)')||F.querySelector('.prow');if(!r0)return;if(r0.classList.contains('ins')){const v=r0.querySelector('[data-k=ini]').value;if(v)E.alvo.value=v;return}const ini=r0.querySelector('[data-k=ini]').value;const c=catByName('',r0.querySelector('[data-k=sid]').value);
   E.alvo.value=ini?(ALVOS.includes(ini)?ini:ALVOS.find(a=>a!=='Outro'&&alvoMatch(a,ini,c?.func))||ini):(E.alvo.value||'')};
  // A dose e o IS que estão na linha são o que foi aplicado: o catálogo só os preenche quando estão
@@ -657,6 +695,8 @@ function openTrat(rec={},copy=false){
   setAlvo();calc()};
  let metAuto=!rec.meteo;const autoMet=()=>{if(!metAuto||E.plan.checked)return;const x=meteoAt(E.data.value,E.hora.value);if(!x)return;E.mt.value=x.t??'';E.mhr.value=x.hr??'';E.mv.value=x.v??'';$('#tmetn').textContent='Tempo de '+x.src+' às '+(E.hora.value||'10:00')};
  escutar('input',e=>{if(e.target.classList.contains('cbi'))return;
+  if(e.target.name==='totalL')byTotal=true;
+  if(e.target.name==='calda')byTotal=false;
   if(e.target.matches('[data-amb]'))e.target.closest('.amb-prod').dataset.modo='escolha';
   if(e.target.name==='parc')sumArea();else{if(['mt','mhr','mv'].includes(e.target.name))metAuto=false;calc()}});
  escutar('change',e=>{if(e.target.name==='data'){E.plan.checked=E.data.value>today();autoMet();calc()}if(e.target.name==='hora')autoMet()});
@@ -678,16 +718,20 @@ function openTrat(rec={},copy=false){
 const rt=e.target.closest('[data-rt]');if(rt){const x=tratAll().find(t=>t.id===rt.dataset.rt);if(x){$('#dlg').close();setTimeout(()=>openTrat(x,'hoje'),40)}return}
   if(e.target.id==='tall'){const cb=[...F.querySelectorAll('input[name=parc]')],t=!cb.every(x=>x.checked);cb.forEach(x=>x.checked=t);sumArea();return}
   const rm=e.target.closest('[data-rm]');if(rm){readP();P_.splice(+rm.dataset.rm,1);redraw()}
-  const at=e.target.closest('[data-addtp]');if(at){readP();P_.push({tp:at.dataset.addtp});redraw();const last=F.querySelector('.prow:last-child [data-k=lib]');last.scrollIntoView({block:'center',behavior:'smooth'});last.focus({preventScroll:true})}});
- const redraw=()=>{$('#prows').innerHTML=P_.map(prow).join('');const n=$('#pcount');if(n)n.textContent=P_.filter(p=>p.nome).length||P_.length;calc()};
- $('#padd').onclick=()=>{readP();P_.push({});redraw();const ls=F.querySelector('.prow:last-child [data-k=sa]'),last=ls._cb||ls;last.scrollIntoView({block:'center',behavior:'smooth'});last.focus({preventScroll:true})};
+  const at=e.target.closest('[data-addtp]');if(at){readP();P_.push({tp:at.dataset.addtp});redraw();const last=F.querySelector('.prow:last-child [data-k=nome]');last.scrollIntoView({block:'center',behavior:'smooth'});last.focus({preventScroll:true})}});
+ const redraw=()=>{
+  const opened=new Set([...F.querySelectorAll('.arOpen')].map(r=>r.dataset.i));
+  $('#prows').innerHTML=P_.map(prow).join('');
+  F.querySelectorAll('.prow').forEach(r=>{if(opened.has(r.dataset.i))r.querySelector('.arMore').click()});
+  const n=$('#pcount');if(n)n.textContent=P_.filter(p=>p.nome).length||P_.length;calc()};
+ $('#padd').onclick=()=>{readP();P_.push({});redraw();const ls=F.querySelector('.prow:last-child [data-k=nome]'),last=ls._cb||ls;last.scrollIntoView({block:'center',behavior:'smooth'});last.focus({preventScroll:true})};
  $('#tmet').onclick=()=>{const x=meteoAt(E.data.value,E.hora.value);if(!x){$('#tmetn').textContent='Sem dados para esta data e hora';return}
   E.mt.value=x.t??'';E.mhr.value=x.hr??'';E.mv.value=x.v??'';$('#tmetn').textContent='Valores de '+x.src+' às '+(E.hora.value||'10:00');calc()};
  const close=()=>{$('#dlg').close();render()};$('#fx').onclick=close;$('#fc').onclick=close;
- F.onsubmit=async e=>{e.preventDefault();if(!F.reportValidity())return;readP();
+ F.onsubmit=async e=>{e.preventDefault();if(!F.reportValidity())return;calc();
   const semParc=P_.findIndex(p=>p.nome&&p.parcelas&&!p.parcelas.length);
   if(semParc>=0){
-   const b=F.querySelectorAll('.amb-prod')[semParc];b.open=true;b.querySelector('summary').focus();
+   const b=F.querySelectorAll('.amb-prod')[semParc];b.closest('.prow').classList.add('arOpen');b.open=true;b.querySelector('summary').focus();
    toast('Escolha as parcelas de '+P_[semParc].nome);return;
   }
   const ausente=parcSel().find(id=>!P_.some(p=>p.nome&&(!p.parcelas||p.parcelas.includes(id))));
@@ -717,11 +761,11 @@ const rt=e.target.closest('[data-rt]');if(rt){const x=tratAll().find(t=>t.id===r
   const parcs=parcSel();try{const a=JSON.parse(localStorage.getItem('ar_ult')||'{}');a.tratamentos={_parcs:parcs};localStorage.setItem('ar_ult',JSON.stringify(a))}catch(e){}
   const o={...(copy?{}:rec)};delete o.substancia;delete o.dose;delete o.condicoes;
   Object.assign(o,{data:E.data.value,hora:E.hora.value,estado:E.plan.checked?'Planeado':'Realizado',alvo:E.alvo.value,estadoFen:E.estadoFen.value,just:E.just.value,
-   parcelas:parcs,parcela:parcs[0]||'',area:num(E.area.value),calda:num(E.calda.value),cap:num(E.cap.value),produtos:ps,
+   parcelas:parcs,parcela:parcs[0]||'',area:num(E.area.value),calda:num(E.calda.value),caldaTotal:litros(),avisos:JSON.parse($('#arAvisos').dataset.lista),cap:num(E.cap.value),produtos:ps,
    produto:ps.map(p=>p.nome).join(' + '),is:Math.max(0,...ps.map(p=>+p.is||0))||null,
    operador:E.operador.value.trim(),habil:E.habil.value.trim(),equip:E.equip.value.trim(),notas:E.notas.value.trim()});
   const mt={t:num(E.mt.value),hr:num(E.mhr.value),v:num(E.mv.value)};o.meteo=Object.values(mt).some(v=>v!=null)?mt:null;
-  {const nc={...c,id:'geral'};let ch=false;for(const[k,v]of[['pulvCap',num(E.cap.value)],['caldaDef',num(E.calda.value)],['operador',E.operador.value.trim()],['habil',E.habil.value.trim()],['equip',E.equip.value.trim()]])if(v!=null&&v!==''&&nc[k]!==v){nc[k]=v;ch=true}if(ch)put('config',nc)}
+  {const nc={...c,id:'geral'};let ch=false;for(const[k,v]of[['pulvCap',num(E.cap.value)],['caldaDef',byTotal?null:num(E.calda.value)],['operador',E.operador.value.trim()],['habil',E.habil.value.trim()],['equip',E.equip.value.trim()]])if(v!=null&&v!==''&&nc[k]!==v){nc[k]=v;ch=true}if(ch)put('config',nc)}
   $('#dlg').close();await put('tratamentos',o);toast('Tratamento guardado')};
  $('#dlg').showModal();if(rec.area==null)sumArea();autoMet();calc();
  const inicial=estadoFicha();
@@ -914,7 +958,7 @@ function loadCat(){
   L.sort((a,b)=>a.nome.localeCompare(b.nome,'pt'));
   CAT={list:L,idx:IX,meta,by:new Map(L.map(x=>[x.id,x])),byName:new Map(L.map(x=>[x.nome.toLowerCase(),x])),
    idxBy:new Map(IX.map(x=>[x.id,x]))};
-  if(document.querySelector('dialog[open]')){const f=document.getElementById('tcalc');if(f&&window._tcat)window._tcat()}else if(['catalogo','tratamentos','produtos'].includes(route()))render()},()=>{catSub=null})}catch(e){catSub=null}
+  if(document.querySelector('dialog[open]')){const f=document.getElementById('prows');if(f&&window._tcat)window._tcat()}else if(['catalogo','tratamentos','produtos'].includes(route()))render()},()=>{catSub=null})}catch(e){catSub=null}
 }
 const nrm=s=>String(s||'').replace(/\(.*?\)/g,'').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'').split(/[^a-z0-9]+/).filter(Boolean);
 function alvoMatch(alvo,ini,func){

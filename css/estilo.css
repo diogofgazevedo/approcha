@@ -656,3 +656,84 @@ tr.best td:first-child{box-shadow:inset 3px 0 0 var(--ok)}
 .rt-fonte{border-bottom:1px solid var(--line)}.rt-linha{all:unset;display:block;width:100%;padding:8px 4px;cursor:pointer;font-size:14px;box-sizing:border-box}.rt-linha:focus-visible{outline:2px solid var(--blue)}.rt-det{padding:6px 4px 12px;border-left:3px solid var(--pear);margin:0 0 8px 6px;padding-left:10px}.rt-det label{font-size:13px;display:flex;flex-direction:column;gap:2px}.rt-riscado{opacity:.5;text-decoration:line-through}.rt-acoes{white-space:nowrap}.rt-eqn{width:60px}.rt-eqr{margin:8px 0;padding:6px 0;border-top:1px solid var(--line)}
 .rt-crop{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:6px}.rt-crop label{font-size:.8rem}.rt-info{display:block}
 .rt-row .rt-conf,.rt-conf{display:flex;flex-direction:row;align-items:center;gap:8px;min-height:44px;font-size:13px}.rt-conf input{width:22px;height:22px;flex:none}.rt-esc{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:6px}.rt-esc .btn{min-height:44px}.rt-row input,.rt-row select{font-size:16px;min-width:0}
+/* AppRocha: navegação e registo de campo */
+:root{--bg:light-dark(#f5f8f6,#101914);--ink:light-dark(#122a20,#e9f1eb);--line:light-dark(#dce7df,#32483d);--side:var(--card);--sideink:var(--ink);--arG:light-dark(#07462e,#a9ebbf);--arS:light-dark(#e8f4ec,#243c2b);--arY:#ffd136}
+#navfull a{color:var(--ink);font-weight:500;min-height:48px;margin:3px 0}
+#navfull .brand img{background:white;border-radius:12px;padding:4px}
+#navfull a:hover,.arQuick>*:hover{background:var(--arS)}
+#navfull a.on,.subnav a.on{background:#07462e!important;color:white!important}
+#navfull .status{color:var(--mute)}
+#nav{border-right:1px solid var(--line)}
+#fab,.btn.p:not(.x){background:var(--arY)!important;color:#14251e!important;border-color:transparent!important;box-shadow:none}
+.arQuick{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin:16px 0}
+.arQuick>*{font:600 16px Inter,system-ui;color:var(--arG);border-radius:16px;background:var(--card);border:1px solid var(--line);display:flex;justify-content:center;align-items:center;text-align:center;gap:12px;min-height:72px;cursor:pointer;text-decoration:none}
+.arQuick svg{fill:none;stroke:currentColor;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round;width:25px;height:25px}
+.arQuick .f{fill:var(--arS)}
+#dlg:has(.arVolume){width:min(980px,97vw);max-width:100%;border-radius:22px;padding:22px}
+#frm:has(.arVolume) h2{font-size:28px}
+#frm .arVolume{display:flex;align-items:center;gap:9px;color:white;background:#07462e;padding:10px 18px;font:600 18px Outfit,system-ui;border-radius:14px;margin:16px 0}
+#frm .arVolume input{margin:0 0 0 auto;background:#ffffff19;color:white;border:1px solid #ffffff55;text-align:right;font-size:21px;font-weight:600;width:145px}
+.arVolume input::placeholder{color:#d4e5dc}
+#frm:has(.arVolume) .prow,.arCols{display:grid;grid-template-columns:minmax(0,1fr) 248px 44px 44px!important;align-items:center;gap:6px;border-bottom:1px solid var(--line);padding:3px 0}
+.arCols{font:600 14px Inter,system-ui;background:var(--arS);padding:10px 0;color:var(--arG);border-radius:8px}
+.arCols span{padding-left:9px}
+#frm:has(.arVolume) .prow>:is(.pl2,.arDose){font-size:0;grid-column:auto;display:block;margin:0}
+#frm:has(.arVolume) .prow>.pl2 .lt{display:none}
+#frm:has(.arVolume) .prow :is(input[data-k=nome],input[data-k=dose],select[data-k=un]){font:500 16px Inter,system-ui;height:40px;min-height:40px;margin:0;padding:6px;border:1px solid transparent;background:var(--bg);color:var(--ink);border-radius:7px;width:100%}
+#frm:has(.arVolume) .arDose .du{display:grid;grid-template-columns:1fr 120px;margin:0;gap:4px}
+#frm:has(.arVolume) .prow>.arMore,#frm:has(.arVolume) .prow>.rmx{width:100%;height:40px;min-height:40px;align-self:center;border:none;border-radius:10px;background:var(--arS);color:var(--arG);font-size:14px;cursor:pointer;padding:0}
+#frm:has(.arVolume) .prow>.rmx{font-size:22px;color:var(--mute);background:transparent}
+#frm:has(.arVolume) .prow>:not(.pl2,.arDose,.arMore,.rmx){display:none}
+#frm:has(.arVolume) .arOpen{padding:10px;background:var(--bg);border:1px solid var(--line);border-radius:12px}
+#frm:has(.arVolume) .arOpen>:is(.pc1,.pcat,.amb-prod,.pinfo,label:not(.pl2,.arDose)):not([hidden]){display:block;grid-column:1/-1;order:5}
+#frm:has(.arVolume) .arOpen .arMore{background:#07462e;color:white}
+#frm:has(.arVolume) .arOpen .pl2 .lt{display:inline;font-size:12px}
+#arAvisos:not(:empty){border-radius:12px;padding:10px 14px;color:light-dark(#802f10,#ffd6ad);background:light-dark(#fff1dc,#432d1d);font-size:15px}
+#arAvisos p{margin:4px 0}
+#frm .arSave{position:sticky;bottom:-1px;background:var(--card);padding:6px;border-top:1px solid var(--line);z-index:4;border-radius:12px}
+#frm .arSave .row{margin-top:5px!important}
+#arAvisos{max-height:min(110px,16dvh);overflow:auto}
+.arHist{color:var(--amber);font-size:14px}
+#dlg:has(.arVolume),#frm:has(.arVolume){background:var(--card);scroll-padding-bottom:200px}
+#frm:has(.arVolume){padding:0}
+#frm:has(.arVolume) .prow>.rmx{justify-self:stretch}
+#nav .tabs #navmore{position:relative}
+#nav .tabs #navmore .tbadge{right:0}
+@media(max-height:540px){#frm .arSave{position:static}}
+@media(max-width:900px){
+#nav .tabs{gap:0;background:var(--card);padding:4px;border-radius:20px;box-shadow:0 3px 22px #0f352421}
+#nav .tabs :is(button,a){color:var(--ink)!important;background:transparent!important;border:none!important;box-shadow:none!important;font-size:12px;position:relative}
+#nav .tabs .on{color:var(--arG)!important;background:var(--arS)!important}
+#regCentro strong{font:500 30px/42px Inter,system-ui;color:#162e24;background:var(--arY);width:42px;border-radius:50%;margin-top:-17px}
+#fab{display:none}
+}
+@media(max-width:650px){
+.arQuick{gap:6px}.arQuick>*{flex-direction:column;gap:6px;font-size:13px;padding:10px 4px}
+#dlg:has(.arVolume){padding:14px;width:100vw;max-height:100dvh;border-radius:14px}
+#frm:has(.arVolume) h2{font-size:23px}
+#frm .arVolume{font-size:16px;padding:10px}
+#frm .arVolume input{width:100px}
+#frm:has(.arVolume) .prow,.arCols{grid-template-columns:minmax(0,1fr) 42px 38px!important;gap:4px}
+.arCols{display:none}
+#frm:has(.arVolume) .prow{padding:8px 0}
+#frm:has(.arVolume) .prow>.arDose{grid-row:2;grid-column:1/-1}
+#frm:has(.arVolume) .prow>.arMore{grid-row:1;grid-column:2}
+#frm:has(.arVolume) .prow>.rmx{grid-row:1;grid-column:3}
+#frm:has(.arVolume) .arDose .du{grid-template-columns:1fr 1fr}
+}
+:root{--card:light-dark(#fff,#17271f)}
+body,#main{background:var(--bg)}
+#navfull,#nav .tabs{background:var(--card)}
+#navfull a.on{box-shadow:none}
+@media(min-width:901px){#nav{background:var(--card)}}
+#main>.top:first-child{background:var(--card);color:var(--ink);border:1px solid var(--line);box-shadow:none}
+#main>.top:first-child :is(h1,p){color:inherit}
+#frm .arSave{background:var(--card)}
+@media(min-width:375px) and (max-width:650px){
+ #frm:has(.arVolume) .prow:not(.arOpen){grid-template-columns:minmax(0,1fr) 165px 40px!important;padding:5px 0}
+ #frm:has(.arVolume) .prow:not(.arOpen)>.arDose{grid-row:1;grid-column:2}
+ #frm:has(.arVolume) .prow:not(.arOpen)>.arMore{grid-column:3}
+ #frm:has(.arVolume) .prow:not(.arOpen)>.rmx{display:none}
+ #frm:has(.arVolume) .prow:not(.arOpen) .du{grid-template-columns:58px 1fr}
+ #frm:has(.arVolume) .prow:not(.arOpen) select[data-k=un]{padding:1px}
+}

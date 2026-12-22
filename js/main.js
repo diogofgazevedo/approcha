@@ -1,3 +1,4 @@
+import {openFrase} from './frase.js';
 import {$,COLS,MOD,MODS,esc,today,detSet} from './util.js';
 import {sessao,entrar,sair,abrirBD} from './bd.js';
 import {DB,S,all,cfg,del,expandMeteo,flt,loadLocal,mode,put,putMany,saveLocal,setDB,setMode} from './dados.js';
@@ -25,13 +26,13 @@ const LOGO=`<svg viewBox="0 0 48 48" width="44" height="44" aria-hidden="true"><
 <path d="M25.6 9.4c2.2-3.6 6.6-4.5 9.6-3-1.9 3.8-6 5.1-9.6 3z" fill="url(#lgL)"/><path d="M25.6 9.4c3-1.1 5.8-2 9.6-3" stroke="#3d6e2c" stroke-width=".6" fill="none"/></svg>`;
 const ROUTES_X=[['catalogo','Catálogo DGAV','Caderno de campo','M4 4h12a4 4 0 0 1 4 4v12H8a4 4 0 0 1-4-4zM8 9h8M8 13h6']];
 const ROUTES=[['painel','Painel','Exploração','M3 13h8V3H3zM13 21h8V11h-8zM3 21h8v-6H3zM13 3v6h8V3z'],['mapa','Mapa','Exploração','M9 4L3 6v14l6-2 6 2 6-2V4l-6 2zM9 4v14M15 6v14'],['meteo','Meteorologia','Monitorização','M7 18a4 4 0 0 1 0-8 5 5 0 0 1 9.6-1.5A3.5 3.5 0 1 1 17 18z'],['modelos','Modelos de risco','Monitorização','M3 20h18M6 16l4-5 3 3 5-7'],['previsao','Previsão','Monitorização','M12 3v2M5.6 5.6l1.4 1.4M3 12h2M17 12a5 5 0 1 0-9.9 1M8 19h9a3 3 0 0 0 0-6 4.5 4.5 0 0 0-8.7 1.5A2.3 2.3 0 0 0 8 19z'],['comparar','Comparar anos','Monitorização','M4 20V10M10 20V4M16 20v-8M22 20H2'],['frio','Horas de frio','Monitorização','M12 2v20M4.9 7l14.2 10M4.9 17L19.1 7M9 4l3 2 3-2M9 20l3-2 3 2']];
-let ALN=0;const TABS=['painel','previsao','modelos','tratamentos'],TABN={painel:'Painel',previsao:'Previsão',modelos:'Riscos',tratamentos:'Tratar'};
+let ALN=0;const TABS=['painel','mapa','trabalhos'],TABN={painel:'Hoje',mapa:'Pomares',trabalhos:'Caderno'};
 const ICD='M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM4 12h2M18 12h2M12 4v2M12 18v2';
 // Menu lateral: poucos temas; cada tema abre a primeira página e mostra as restantes como separadores no topo
 const HUBS=[
- ['painel','Painel',[['painel','Painel']]],
- ['pomar','Exploração',[['mapa','Mapa'],['parcelas','Parcelas'],['estacoes','Estações'],['equipamentos','Equipamentos']]],
- ['tempo','Tempo',[['meteo','Meteorologia'],['previsao','Previsão'],['frio','Horas de frio'],['comparar','Comparar anos']]],
+ ['painel','Hoje',[['painel','Painel']]],
+ ['pomar','Pomares',[['mapa','Mapa'],['parcelas','Parcelas'],['estacoes','Estações'],['equipamentos','Equipamentos']]],
+ ['tempo','Meteorologia',[['meteo','Meteorologia'],['previsao','Previsão'],['frio','Horas de frio'],['comparar','Comparar anos']]],
  ['riscos','Riscos',[['modelos','Modelos de risco']]],
  ['tratar','Tratamentos',[['tratamentos','Tratamentos'],['produtos','Fitofármacos'],['insumos','Adubos e adjuvantes'],['catalogo','Catálogo DGAV']]],
  ['armazem','Stock',[['stock','Stock'],['orcamentos','Orçamentos']]],
@@ -51,17 +52,17 @@ const NIC={
  caderno:'<path class="f" d="M4.5 3h9.5a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H4.5z"/><path d="M4.5 3h9.5a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H4.5zM7.8 3v18M10.5 8h3M10.5 11.5h3"/><path d="M19.3 6.2l1.6 1.6-6.2 6.2-2.2.6.6-2.2z"/>',
  colheita:'<path class="f" d="M12 7.2c-2 0-3.1 1.5-3.1 3.3 0 1.5-2.6 2.6-2.6 5.6a5.7 5.7 0 0 0 11.4 0c0-3-2.6-4.1-2.6-5.6 0-1.8-1.1-3.3-3.1-3.3z"/><path d="M12 7.2V4.4"/><path class="f" d="M12 5.2c1-1.9 3.1-2.6 4.8-2.2-.4 1.8-2.6 2.8-4.8 2.2z"/><path d="M10 12.5c-.8.6-1.4 1.6-1.5 2.8"/>',
  definicoes:'<path class="f" d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/>'};
-const NTAB={painel:'painel',previsao:'tempo',modelos:'riscos',tratamentos:'tratar'};
+const NTAB={mapa:'pomar',trabalhos:'caderno',painel:'painel',previsao:'tempo',modelos:'riscos',tratamentos:'tratar'};
 const hubDe=r=>HUBS.find(h=>h[2].some(x=>x[0]===(r==='frio-detalhe'?'frio':r)))||HUBS[0];
 function icone(id){return (ROUTES.find(x=>x[0]===id)||ROUTES_X.find(x=>x[0]===id))?.[3]||MODS.find(m=>m.id===id)?.ic||(id==='definicoes'?ICD:'')}
 function subNav(r){const h=hubDe(r);if(h[2].length<2)return '';const c=r==='frio-detalhe'?'frio':r;
  return `<div class="subnav" role="tablist">${h[2].map(([id,t])=>`<a role="tab" href="#${id}" class="${id===c?'on':''}" aria-selected="${id===c}">${t}</a>`).join('')}</div>`}
 function navHtml(cur){
  const hub=hubDe(cur);
- let h=`<div class="full" id="navfull"><a href="#painel" class="brand" style="padding:4px 6px 18px;min-height:0"><img src="img/icon.png" alt="" width="46" height="46" style="flex:none"><div><span style="font:italic 700 22px/1 Outfit,sans-serif;letter-spacing:-.01em;color:#fff">App<span style="color:#b5d334">Rocha</span></span><small style="margin-top:4px">Gestão do pomar de pera Rocha</small></div></a>`;
+ let h=`<div class="full" id="navfull"><a href="#painel" class="brand" style="padding:4px 6px 18px;min-height:0"><img src="img/logo.png" alt="AppRocha" width="157"></a>`;
  for(const [k,t,subs] of HUBS){const id=subs[0][0];h+=`<a href="#${id}" class="${k===hub[0]?'on':''}"${k===hub[0]?' aria-current="page"':''}><svg viewBox="0 0 24 24">${NIC[k]}</svg>${t}${k==='tratar'&&ALN?`<span class="nbadge" title="Alertas de tratamento">${ALN}</span>`:''}</a>`}
  h+=`<div class="status">Dados: ${esc(mode)}</div></div>`;
- h+=`<div class="tabs">${TABS.map(id=>`<a href="#${id}" class="${id===cur?'on':''}" ${id===cur?'aria-current="page"':''}><svg viewBox="0 0 24 24">${NIC[NTAB[id]]}</svg>${TABN[id]}${id==='tratamentos'&&ALN?`<span class="tbadge">${ALN}</span>`:''}</a>`).join('')}<button type="button" id="navmore" aria-expanded="false" aria-controls="navfull" class="${TABS.includes(cur)?'':'on'}"><svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/></svg>Mais</button></div>`;
+ h+=`<div class="tabs">${TABS.map(id=>`${id==="trabalhos"?'<button id="regCentro" type="button"><strong>+</strong>Registar</button>':""}<a href="#${id}" class="${NTAB[id]===hub[0]?'on':''}" ${NTAB[id]===hub[0]?'aria-current="page"':''}><svg viewBox="0 0 24 24">${NIC[NTAB[id]]}</svg>${TABN[id]}${id==='tratamentos'&&ALN?`<span class="tbadge">${ALN}</span>`:''}</a>`).join('')}<button type="button" id="navmore" aria-expanded="false" aria-controls="navfull" class="${TABS.some(id=>NTAB[id]===hub[0])?'':'on'}"><svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/></svg>Mais${ALN?`<span class="tbadge">${ALN}</span>`:""}</button></div>`;
  return h;
 }
 let charts=[];
@@ -79,8 +80,21 @@ function render(){
  if(LOGIN){$('#nav').classList.remove('open');$('#nav').innerHTML='';killCharts();$('#main').innerHTML=vLogin();ligarLogin();return}
  const r=route();try{ALN=treatAlerts().length}catch(e){ALN=0}$('#nav').classList.remove('open');const pill=$('#navfull a.on')?.getBoundingClientRect();$('#nav').innerHTML=navHtml(r==='frio-detalhe'?'frio':r);deslizaMenu(pill);killCharts();
  if(!$('#fab')){document.body.insertAdjacentHTML('beforeend','<button type="button" id="fab" aria-label="Registar atividade"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg><span>Registar</span></button>');$('#fab').onclick=()=>openQuick(NIC)}
+ $('#regCentro').onclick=()=>openQuick(NIC);
  const m=$('#main');
- if(r==='painel')m.innerHTML=vPainel();
+ if(r==='painel'){
+  m.innerHTML=vPainel();
+  $('#phero')?.insertAdjacentHTML('afterend',`<section class="arQuick" aria-label="Registo rápido">
+   <button id="arFrase"><svg viewBox="0 0 24 24"><path d="M9 5a3 3 0 0 1 6 0v7a3 3 0 0 1-6 0zM5 10v2a7 7 0 0 0 14 0v-2M12 19v3"/></svg>Ditar ou escrever</button>
+   <button id="arTrat"><svg viewBox="0 0 24 24">${NIC.tratar}</svg>Tratamento</button>
+   <button id="arLer"><svg viewBox="0 0 24 24"><path d="M3 6h4l2-3h6l2 3h4v14H3z M16 13a4 4 0 1 1-8 0 4 4 0 1 1 8 0"/></svg>Ler rótulo</button>
+  </section>`);
+  if($('#arTrat')){
+   $('#arTrat').onclick=()=>openTrat();
+   $('#arFrase').onclick=()=>openFrase();
+   document.getElementById("arLer").onclick=()=>import("./rotulo.js").then(m=>m.openRotulo());
+  }
+ }
  else if(r==='meteo')m.innerHTML=vMeteo();
  else if(r==='modelos')m.innerHTML=vModelos();
  else if(r==='frio'||r==='frio-detalhe')m.innerHTML=vFrio();

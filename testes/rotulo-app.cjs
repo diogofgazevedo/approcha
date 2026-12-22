@@ -5,7 +5,7 @@ const TXT=[`ADUBOMAX SOLUB 21\nFertilizante granulado\nComposição (% p/p)\nAzo
 const TXT2=['DURAMON LIQUIDO UNICA 15-5-5 NEUTRO\nFertinagro\nAzoto (N) total 15,0 %'],TXT3=['AGROMIX NOVO\nFertilizante granulado\nComposição (% p/p)\nAzoto (N) total 9,0 %\nÓxido de potássio (K2O) 18 %\nCont. líquido: 5 kg'];
 const db={parcelas:[{id:'a',nome:'N',area:1}],config:[{id:'geral',estacao:'e'}],estacoes:[{id:'e',nome:'S',lat:39,lon:-9}],meteo:[],
  insumos:[{id:'i1',nome:'Adubomax Solub 21',cat:'Adubo de solo',n:20}]};
-(async()=>{const b=await chromium.launch();const c=await b.newContext({viewport:{width:390,height:844},serviceWorkers:'block'});const p=await c.newPage();const erros=[];
+(async()=>{const b=await chromium.launch(process.env.CHROMIUM?{executablePath:process.env.CHROMIUM}:{});const c=await b.newContext({viewport:{width:390,height:844},serviceWorkers:'block'});const p=await c.newPage();const erros=[];
  p.on('pageerror',e=>erros.push(e.message));
  const confirma=()=>p.evaluate(()=>{document.querySelectorAll('[data-ok]').forEach(x=>{x.checked=true;x.onchange()});document.querySelectorAll('[data-esc][data-v=""]').forEach(b=>b.click())});p.on('console',m=>m.type()==='error'&&erros.push(m.text()));
  await p.addInitScript(D=>{window.__FALSO={db:JSON.parse(D),sessao:true}},JSON.stringify(db));

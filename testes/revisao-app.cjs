@@ -117,6 +117,7 @@ const db={
   assert.equal(await p.evaluate(()=>window.__FALSO.escritas||0),0);
   const delimitar=async(id,excluir)=>{
    await p.click('[data-edit="'+id+'"]');
+   await p.locator('#prows .arMore').first().click();
    const caixa=p.locator('#dlg .amb-prod').first();
    await caixa.locator('summary').click();
    await caixa.locator('[data-amb][value="'+excluir+'"]').uncheck();
@@ -148,6 +149,7 @@ const db={
   assert.equal(await p.evaluate(async()=>(await import('./js/tratamentos.js')).csvTrat().split('\n').filter(l=>l.includes('Produto A')).length),1);
   await p.selectOption('#fp','');
   await p.click('[data-edit="x1"]');
+  await p.locator('#prows .arMore').first().click();
   const amb=p.locator('#dlg .amb-prod').first();
   await amb.locator('summary').click();
   assert.equal(await amb.locator('[data-amb][value="b"]').isChecked(),false);
@@ -174,6 +176,39 @@ const db={
    await p.locator('#dlg').waitFor({state:'hidden'});
    await p.waitForFunction(async v=>(await import('./js/dados.js')).all('registos').some(r=>r.sintomas===v&&r.parcela==='a'&&r.data==='2026-12-17'),valor);
   }
+  await p.evaluate(()=>location.hash='painel');
+  await foto('inicio');
+  await p.click('#arLer');
+  await p.waitForSelector('#rtGal',{state:'attached'});
+  await p.click('#fx');
+  await p.click('#regCentro');
+  await p.click('#fx');
+  await p.evaluate(async()=>{
+    const {openTrat}=await import('./js/tratamentos.js');
+    const produtos=Array.from({length:14},(_,i)=>({nome:i?'Exemplo '+i:'Produto A',dose:150,un:'g/hL',
+     ...(i?{tp:'adubo'}:{pid:'x',is:7})}));
+    openTrat({data:'2026-03-26',estado:'Realizado',parcelas:['a','b'],produtos});
+  });
+  assert.equal(await p.locator('#prows .prow').count(),14);
+  await p.fill('[name=totalL]','3 200');
+  assert.equal(await p.inputValue('[name=calda]'),'800');
+  assert.equal(await p.locator('#tcalc').isVisible(),false);
+  assert.match(await texto('#arAvisos'),/limite ultrapassado/i);
+  assert.equal(await texto('#fs'),'Guardar mesmo assim');
+  for(const width of [390,1440]){
+   await p.setViewportSize({width,height:width===390?844:1050});
+   assert.ok(await p.evaluate(()=>document.querySelector('#dlg').scrollWidth<=document.querySelector('#dlg').clientWidth+1));
+   await foto('tratamento-'+width);
+  }
+  await p.click('#fs');
+  await p.waitForFunction(()=>window.__FALSO.db.tratamentos.some(t=>t.caldaTotal===3200));
+  const guardado=await p.evaluate(()=>window.__FALSO.db.tratamentos.find(t=>t.caldaTotal===3200));
+  assert.equal(guardado.produtos.length,14);
+  assert.equal(guardado.is,7);
+  assert.equal(guardado.calda,800);
+  assert.equal(guardado.produtos[0].un,'g/hL');
+  assert.ok(guardado.avisos.some(a=>a.includes('limite ultrapassado')));
+  console.log('OK · Registo com 14 produtos, volume total, IS, avisos e acesso à câmara');
   assert.deepEqual(erros,[]);
   console.log('OK · Observações com data e parcela e validação de contradições');
  }finally{await b.close()}
