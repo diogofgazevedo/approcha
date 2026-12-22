@@ -1,0 +1,42 @@
+# TEMPORÁRIO (estudo de custos): compara executores. Só lê; não grava no Supabase nem envia avisos.
+name: Ensaio de executores
+on: { push: { branches: ['claude/rotulos-fertilizantes'], paths: ['.github/workflows/ensaio-slim.yml'] } }
+permissions: { contents: read }
+jobs:
+  medir:
+    strategy: { fail-fast: false, max-parallel: 1, matrix: { so: [ubuntu-latest, ubuntu-slim] } }
+    runs-on: ${{ matrix.so }}
+    timeout-minutes: 14
+    env: { SUPABASE_URL: '${{ secrets.SUPABASE_URL }}', SUPABASE_SERVICE_KEY: '${{ secrets.SUPABASE_SERVICE_KEY }}', SUPABASE_DONO: '${{ secrets.SUPABASE_DONO }}' }
+    steps:
+      - uses: actions/checkout@v4
+      - name: Ambiente
+        run: nproc; free -m | sed -n 2p; python3 --version; node --version; python3 -c "import zoneinfo;zoneinfo.ZoneInfo('Europe/Lisbon');print('fusos ok')"
+      - name: Descarregar
+        run: python3 sync/supabase.py baixar config meteo estacoes parcelas tratamentos | tail -c 200
+      - name: Hora completa (sem gravar)
+        env: { WU_KEY: '${{ secrets.WU_KEY }}', EC_APP: '${{ secrets.EC_APP }}', EC_KEY: '${{ secrets.EC_KEY }}' }
+        run: |
+          # força a passagem completa sem pedir dias antigos a mais: envelhece só a cópia local
+          python3 - <<'P'
+          import json
+          L=[json.loads(l) for l in open('sync/db/config.jsonl')]
+          for o in L:
+              if o['id']=='sync':
+                  for v in o['data'].values():
+                      if isinstance(v,dict) and v.get('last'): v['last']='2026-01-01T00:00:00+00:00'
+          open('sync/db/config.jsonl','w').writelines(json.dumps(o)+'\n' for o in L)
+          P
+          /usr/bin/env bash -c 'time python3 sync/hora.py > sync/saida.json' 2>&1 | grep -E 'real|user|sys'
+          python3 -c "import json;d=json.load(open('sync/saida.json'));print('erros',len(d['erros']),'lotes',len(d['escritas']))"
+      - uses: actions/setup-node@v4
+        with: { node-version: 20 }
+      - uses: actions/cache@v4
+        with: { path: ~/.cache/ms-playwright, key: pw-1.49-chromium }
+      - name: Playwright
+        run: npm i --no-save --no-audit --no-fund playwright@1.49.1 >/dev/null && (npx playwright install --with-deps chromium || npx playwright install chromium) >/dev/null 2>&1; echo feito
+      - name: Alertas (como na época)
+        working-directory: sync
+        run: |
+          bash -c 'time node alertas.js ../index.html db alertas.json >/dev/null' 2>&1 | grep -E 'real|user|sys'
+          python3 -c "import json;print('alertas ok',len(json.load(open('alertas.json'))['lista']))"
