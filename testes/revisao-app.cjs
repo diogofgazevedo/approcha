@@ -49,6 +49,9 @@ const db={
    await p.evaluate(id=>location.hash=id,id);
    await p.locator('button[data-new="'+id+'"]').first().waitFor();
   };
+  // a app redesenha a página num setTimeout depois de fechar a ficha: esperar por isso antes de ler ou filtrar
+  const assentar=()=>p.evaluate(()=>new Promise(r=>setTimeout(()=>requestAnimationFrame(()=>setTimeout(r,20)),20)));
+  const filtrar=async(sel,v)=>{await assentar();await p.selectOption(sel,v);await assentar();assert.equal(await p.inputValue(sel),v)};
   const texto=async(sel='body')=>(await p.locator(sel).innerText()).replace(/\s+/g,' ');
   const resumo=()=>texto('.resumo-registos');
   const stock=key=>p.evaluate(async k=>(await import('./js/stock.js')).stockTudo().find(x=>x.k===k)?.q,key);
@@ -111,7 +114,7 @@ const db={
   assert.equal(fr.dois.qtd,undefined);assert.match(fr.dois.falta[0],/mais do que um valor/);
   console.log('OK · Adubações, fertirrega, exportação e stock');
   await abrir('tratamentos');
-  await p.selectOption('#fcamp','2025');
+  await filtrar('#fcamp','2025');
   await foto('tratamentos');
   assert.match(await texto(),/possível excesso/i);
   assert.equal(await p.evaluate(()=>window.__FALSO.escritas||0),0);
@@ -125,6 +128,7 @@ const db={
    await p.click('#fs');
    await p.locator('#dlg').waitFor({state:'hidden'});
    await p.waitForFunction(async id=>(await import('./js/dados.js')).S.tratamentos.get(id).produtos[0].parcelas?.length===1,id);
+   await assentar();
   };
   await delimitar('x1','b');
   assert.match(await texto(),/possível excesso/i);
@@ -145,9 +149,9 @@ const db={
     papel:[...impresso.querySelectorAll('tr')].filter(l=>l.textContent.includes('Produto A')).map(l=>l.cells[2].textContent).sort()};
   });
   assert.deepEqual(conta,{total:2,n:1,a:1,b:1,notas:'Nota a conservar',linhas:[['Norte','1'],['Sul','3']],papel:['Norte','Sul']});
-  await p.selectOption('#fp','b');
+  await filtrar('#fp','b');
   assert.equal(await p.evaluate(async()=>(await import('./js/tratamentos.js')).csvTrat().split('\n').filter(l=>l.includes('Produto A')).length),1);
-  await p.selectOption('#fp','');
+  await filtrar('#fp','');
   await p.click('[data-edit="x1"]');
   await p.locator('#prows .arMore').first().click();
   const amb=p.locator('#dlg .amb-prod').first();
