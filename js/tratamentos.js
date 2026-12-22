@@ -1,5 +1,5 @@
 import {abrange,ambito,anteriores,aplicacoes} from './aplicacoes.js';
-import {$,ADJ_FIN,ADU_FIN,ALVOS,BBCH,fenNorm,MOD,addD,det,esc,fdate,fn,insAdj,num,pad,sum,today,year} from './util.js';
+import {mais,$,ADJ_FIN,ADU_FIN,ALVOS,BBCH,fenNorm,MOD,addD,det,esc,fdate,fn,insAdj,num,pad,sum,today,year} from './util.js';
 import {DB,S,all,cfg,flt,put,putMany,stationOf} from './dados.js';
 import {eqList,setCurMod,uniAdu} from './registos.js';
 import {aOfT,aReal} from './parcelas.js';
@@ -134,20 +134,20 @@ function vTrat(){
   <div><h2 style="margin-bottom:4px">Completar o inimigo dos tratamentos</h2>
    <p class="note" style="margin:0"><b>${nSA} ${nSA===1?'linha de produto':'linhas de produto'}</b> em ${tSA} ${tSA===1?'tratamento':'tratamentos'} ainda não dizem contra o que foram — o caderno de campo em Excel não tinha essa coluna. São ${SA.length} produtos diferentes: o que a DGAV autoriza já vem escolhido, o resto diz-se uma vez por produto.</p></div>
   <button class="btn p" id="tAlvo">Completar</button></div></div>`:'';
- const voltasCard=VP.size?`<div class="card" style="margin-bottom:16px"><h2 style="margin-bottom:4px">Voltas por parcela · ${ano}</h2>
+ const voltasCard=VP.size?`<details class="card diVoltas" style="margin-bottom:16px"><summary>Voltas por parcela · ${ano}</summary>
   <p class="note" style="margin:0 0 10px">Quantas vezes se passou em cada pomar nesta campanha. Um tratamento que não apanhe tudo conta só nas parcelas tratadas.</p>
   <div class="scroll"><table><thead><tr><th>Parcela</th><th class="n">Voltas</th><th class="n">Área</th><th></th></tr></thead><tbody>
   ${all('parcelas').filter(p=>VP.has(p.id)).sort((x,y)=>(VP.get(y.id)||0)-(VP.get(x.id)||0)).map(p=>`<tr>
    <td>${esc(p.nome)}</td><td class="n"><b>${VP.get(p.id)}</b></td><td class="n">${p.area?fn(p.area,2)+' ha':''}</td>
    <td style="min-width:90px"><span class="bar"><i style="width:${vmax?Math.round(VP.get(p.id)/vmax*100):0}%"></i></span></td></tr>`).join('')}
-  </tbody></table></div></div>`:'';
+  </tbody></table></div></details>`:'';
  return `<div class="top"><div><h1>Tratamentos</h1><p>Caderno de campo fitossanitário: misturas, calda, intervalos de segurança e limites de aplicação</p></div>
  </div>
  <button class="btn p bignew" data-new="tratamentos">+ Novo tratamento</button>
  ${alvoCard}${voltasCard}
- <div class="row" style="margin-bottom:16px"><a class="btn sm" href="#produtos">Fitofármacos (${all('produtos').length})</a><a class="btn sm" href="#insumos">Adubos e adjuvantes (${all('insumos').length})</a><button class="btn sm" id="bCad">Caderno para imprimir</button><button class="btn sm" id="bCsv">Exportar CSV</button></div>
+ <div class="row" style="margin-bottom:16px"><button class="btn sm" id="bCad">Caderno para imprimir</button><button class="btn sm" id="bCsv">Exportar CSV</button></div>
  <div class="card" style="margin-bottom:16px">
-  <h2 style="margin-bottom:4px">Tratamentos da campanha ${tfCamp()!=null?campLbl(tfCamp()):'(todas)'}</h2><p class="note" style="margin:0 0 10px">Numerados por parcela: o n.º é a volta que esse pomar levou na campanha${tf.parcela?' em '+esc(pname(tf.parcela)):', e aparece como intervalo quando os pomares não vão a par — escolha uma parcela para ver a numeração dela'}${tfCamp()!=null?' (campanha de '+fdate(campStart(tfCamp()))+' até à colheita de '+(tfCamp()+1)+')':''}. A data da colheita vem de Produções; sem registo conta a partir de 1 de setembro.</p>
+  <h2 style="margin-bottom:4px">Tratamentos da campanha ${tfCamp()!=null?campLbl(tfCamp()):'(todas)'}</h2><details class="diComo"><summary>Como são contadas as voltas?</summary><p class="note">Numerados por parcela: o n.º é a volta que esse pomar levou na campanha${tf.parcela?' em '+esc(pname(tf.parcela)):', e aparece como intervalo quando os pomares não vão a par — escolha uma parcela para ver a numeração dela'}${tfCamp()!=null?' (campanha de '+fdate(campStart(tfCamp()))+' até à colheita de '+(tfCamp()+1)+')':''}. A data da colheita vem de Produções; sem registo conta a partir de 1 de setembro.</p></details>
   <div class="row" style="margin-bottom:10px"><input id="fq" type="search" placeholder="Pesquisar produto, inimigo, parcela…" value="${esc(tf.q)}" style="flex:2 1 200px">
   <select id="fp" style="flex:1 1 150px"><option value="">Todas as parcelas</option>${all('parcelas').map(p=>`<option value="${esc(p.id)}" ${p.id===tf.parcela?'selected':''}>${esc(p.nome)}</option>`).join('')}</select>
   <select id="fcamp" style="flex:1 1 140px"><option value="all" ${tf.camp==='all'?'selected':''}>Todas as campanhas</option>${camps.map(a=>`<option value="${a}" ${a===tfCamp()?'selected':''}>Campanha ${campLbl(a)}</option>`).join('')}</select>
@@ -158,16 +158,16 @@ function vTrat(){
    const inis=[...new Set(produtos.filter(p=>!p.tp&&p.ini).map(p=>p.ini))];
    const chip=p=>{const o=p.tp?null:ORD[x.id+'|'+prodKey(p)],mx=p.tp?null:maxOf(p);
     const a=ambito(x,p),onde=a.pendente?'Parcelas por confirmar':a.ids.length<x.parcelas.length?a.ids.map(pname).join(', '):'';
-    return `<span class="pz ${p.tp==='adj'?'zj':p.tp?'za':'zf'}" title="${esc(p.tp?TPN[p.tp]:'Fitofármaco')}${p.ini?' · '+esc(p.ini):''}${p.subst?' · '+esc(p.subst):''}"><b>${esc(p.nome)}</b>${p.dose!==''&&p.dose!=null?` <span class="d">${esc(fdz(p.dose))} ${esc(p.un||'')}</span>`:''}${!p.tp&&p.ini&&inis.length>1?` <span class="i">${esc(p.ini.split(' (')[0])}</span>`:''}${o?` <i class="tag ${mx&&o.n>mx?'t2':'t9'}" title="Maior contagem nas parcelas desta passagem">${o.pendente?'até ':''}${o.n}.ª${mx?' de '+mx:''}</i>`:''}${onde?` <small>${esc(onde)}</small>`:''}</span>`};
+    return `<span class="pz ${p.tp==='adj'?'zj':p.tp?'za':'zf'}" title="${esc(p.tp?TPN[p.tp]:'Fitofármaco')}${p.ini?' · '+esc(p.ini):''}${p.subst?' · '+esc(p.subst):''}"><b>${esc(p.nome)}</b>${p.dose!==''&&p.dose!=null?` <span class="d">${esc(fdz(p.dose))} ${esc((p.un||'').replace(/\/hL$/,'/100 L'))}</span>`:''}${!p.tp&&p.ini&&inis.length>1?` <span class="i">${esc(p.ini.split(' (')[0])}</span>`:''}${o?` <i class="tag ${mx&&o.n>mx?'t2':'t9'}" title="Maior contagem nas parcelas desta passagem">${o.pendente?'até ':''}${o.n}.ª${mx?' de '+mx:''}</i>`:''}${onde?` <small>${esc(onde)}</small>`:''}</span>`};
    const pe=[x.caldaTotal?fdz(x.caldaTotal)+' L no total'+(x.calda?' ('+fn(x.calda,0)+' L/ha)':''):x.calda?fn(x.calda,0)+' L/ha de calda':'',x.estadoFen?x.estadoFen.split(' (')[0]:'',x.just||'',x.notas||''].filter(Boolean);
    return `<article class="trc${x.estado==='Planeado'?' pln':''}">
     <div class="trh"><span class="tnum">${NUMS[x.id]}</span>
      <div class="trq"><b>${fdate(x.data)}</b>${x.hora?' <span class="note">'+esc(x.hora)+'</span>':''}
       <div class="note">${tod?'Todo o pomar':esc(x.parcelas.map(pname).join(', '))}${x.area?' · '+fn(x.area,2)+' ha':''}</div></div>
      <div class="trt">${x.estado==='Planeado'?'<span class="tag t1">Planeado</span>':''}${x.alvo?`<span class="tag t9">${esc(x.alvo.split(' (')[0])}</span>`:''}${fim?`<span class="tag ${fim>=today()&&x.estado==='Realizado'?'t2':'t0'}">IS ${fim>=today()?'até ':''}${fdate(fim)}</span>`:''}</div></div>
-    <div class="trp">${produtos.map(chip).join('')||'Sem produtos atribuídos a esta parcela'}</div>
+    ${produtos.length?`<details class="diMix" ${produtos.length<=3||produtos.some(p=>!p.tp&&maxOf(p)&&ORD[x.id+'|'+prodKey(p)]?.n>=maxOf(p))?'open':''}><summary>${produtos.length} ${produtos.length===1?'produto':'produtos'} · doses${produtos.some(p=>{const a=ambito(x,p);return a.pendente||a.ids.length<x.parcelas.length})?' · verificar parcelas':''}</summary><div class="trp">${produtos.map(chip).join('')}</div></details>`:'<div class="trp">Sem produtos atribuídos a esta parcela</div>'}
     ${pe.length?`<div class="trf note">${esc(pe.join(' · '))}</div>`:''}
-    ${Array.isArray(x.avisos)&&x.avisos.length?`<details class="arHist"><summary>${x.avisos.length} aviso(s) no registo</summary>${x.avisos.map(a=>`<p>${esc(a)}</p>`).join('')}</details>`:''}
+    ${Array.isArray(x.avisos)&&x.avisos.length?`<details class="arHist" open><summary>${x.avisos.length} aviso(s) no registo</summary>${x.avisos.map(a=>`<p>${esc(a)}</p>`).join('')}</details>`:''}
     <div class="tra"><button class="btn sm" data-edit="${esc(x.id)}">Editar</button><button class="btn sm" data-copy="${esc(x.id)}">Repetir</button><button class="btn sm x" data-del="${esc(x.id)}" title="Apagar" aria-label="Apagar tratamento">✕</button></div>
    </article>`}).join('')}</div>`
   :`<div class="empty"><h3>${T.length?'Nenhum resultado com estes filtros':'Ainda não há tratamentos'}</h3><p>${T.length?'Altere a pesquisa ou os filtros.':'Comece por registar os produtos que usa em «Produtos» e depois clique em «+ Novo tratamento».'}</p></div>`}
@@ -859,7 +859,7 @@ function vFert(){
  <button class="btn p bignew" data-new="fertirrega">+ Nova fertirrega</button>
  <div class="row" style="margin-bottom:16px"><a class="btn sm" href="#insumos">Adubos (${aduLib().length})</a><button class="btn sm" id="bCsv">Exportar CSV</button></div>
  <div class="grid k4" style="margin-bottom:16px">${kp.map(([l,v])=>`<div class="card kpi"><div class="l">${l}</div><div class="v">${esc(v)}</div></div>`).join('')}</div>
- <div class="card" style="margin-bottom:16px"><h2>Unidades fertilizantes por parcela em ${ano} (kg/ha)</h2><p class="note">Soma da fertirrega, das adubações registadas e dos adubos foliares nos tratamentos. O quadro usa os registos do ano indicado, mesmo ao pesquisar a lista. A composição em falta pode tornar o balanço parcial.</p>
+ <div class="card" style="margin-bottom:16px"><h2>Unidades fertilizantes por parcela em ${ano} (kg/ha)</h2><div class="note">${mais('Fertirrega, adubações e adubos foliares. A composição em falta pode tornar o balanço parcial.','O quadro usa os registos do ano indicado, mesmo ao pesquisar a lista.')}</div>
   ${ps.length?`<div class="scroll"><table class="stack" style="margin-top:8px"><thead><tr><th>Parcela</th>${NUT.map(([,l])=>`<th>${l}</th>`).join('')}<th>Origem</th></tr></thead><tbody>${ps.filter(p=>!tf.parcela||tf.parcela===p.id).map(p=>{const o=np[p.id],t=tot(o);return `<tr><td>${esc(p.nome)}</td>${NUT.map(([k])=>`<td>${t[k]!=null?fn(t[k],1):'–'}</td>`).join('')}<td class="note" style="margin:0">${o?[['fr','fertirrega'],['ad','adubações'],['fo','foliar']].filter(([s])=>Object.keys(o[s]).length).map(([,l])=>l).join(' + ')||'–':'–'}</td></tr>`}).join('')}</tbody></table></div>`:'<p class="note">Registe as parcelas.</p>'}</div>
  <div class="card">
   <div class="row" style="margin-bottom:10px"><input id="fq" type="search" placeholder="Pesquisar adubo, parcela…" value="${esc(tf.q)}" style="flex:2 1 200px">

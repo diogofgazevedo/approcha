@@ -1,7 +1,7 @@
 // Stock de fitofármacos, adubos e material.
 // Entradas: faturas (PDF, foto lida no telemóvel com Tesseract, ou texto colado) ou à mão; contagens acertam o stock.
 // Saídas: calculadas dos tratamentos, fertirregas e adubações realizados, a partir da primeira entrada de cada produto.
-import {$,esc,fdate,fn,num,today} from './util.js';
+import {mais,$,esc,fdate,fn,num,today} from './util.js';
 import {quantidade,unidadeEfetiva} from './unidades.js';
 import {S,all,put,del} from './dados.js';
 import {areaProduto,TN,FN,libOf,insOf,qtyOf,fertTot,fold,campOf,campLbl,campNow,CAT,loadCat,libFromCat,prodLib,insLib} from './tratamentos.js';
@@ -62,7 +62,7 @@ function vStock(){
    <button type="button" class="qbtn" id="stCola"><svg viewBox="0 0 24 24"><path d="M9 4h6v3H9zM7 5H5v16h14V5h-2M8 12h8M8 16h5"/></svg><span>Colar texto</span></button>
    <button type="button" class="qbtn" id="stMao"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg><span>À mão</span></button>
   </div>
-  <p class="note" style="margin:10px 0 0">A fatura é lida no próprio telemóvel e nada é enviado para fora. Antes de dar entrada vê e corrige as linhas. Fotos: fatura direita, bem iluminada e a ocupar o ecrã. Também pode copiar o texto com o «Texto ao vivo» (iPhone) ou o Google Lens e escolher «Colar texto».</p></div>
+  <div class="note" style="margin:10px 0 0">${mais('A fatura é lida no próprio telemóvel e nada é enviado para fora.','Antes de dar entrada vê e corrige as linhas. Fotos: fatura direita, bem iluminada e a ocupar o ecrã. Também pode copiar o texto com o «Texto ao vivo» (iPhone) ou o Google Lens e escolher «Colar texto».')}</div></div>
  <div class="card sec"><div class="row" style="justify-content:space-between"><h2>Em stock</h2><button type="button" class="btn sm" id="stCont">Contagem / acertar</button></div>
   ${R.length?`<div class="stki">${R.map(r=>`<div class="stkr e${r.estado}"><div><b>${esc(r.nome)}</b> <span class="note" style="margin:0">${TIPN[r.tipo]||''}</span></div><div class="stkq">${fq(r.q,r.u)}</div>
    <div class="stkm">${r.gasto?'gasto na campanha '+fq(r.gasto,r.u):'sem gastos na campanha'}${r.preco!=null?' · '+fn(r.preco,2)+' €/'+r.u:''}</div><div>${tag(r)}</div></div>`).join('')}</div>

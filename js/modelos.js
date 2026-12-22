@@ -161,8 +161,9 @@ function vModelos(){
  if(!M.ok)return head+emptyBox('Sem dados meteorológicos','Os modelos usam as leituras horárias da estação (temperatura, humidade, chuva e humectação foliar).','<a class="btn p" href="#meteo">Ir para Meteorologia</a>');
  const al=alertsFor(M),c=cfg();
  const bf=P.bichado.fases;const maxB=bf[bf.length-1][0];
- return head+riskCalCard()+confCard()+`
- <div class="grid k4">${al.map(a=>`<div class="card"><div class="row" style="justify-content:space-between"><h3>${a.t}</h3><span class="tag t${a.n===9?9:Math.min(a.n,2)}">${a.n===9?'Inativo':a.n>=2?'Risco alto':a.n===1?'Atenção':'Baixo'}</span></div><p class="note" style="font-size:14px">${esc(a.s)}</p></div>`).join('')}</div>
+ return head+`
+ <div class="grid k4 diRisco">${al.map(a=>`<div class="card"><div class="row" style="justify-content:space-between"><h3>${a.t}</h3><span class="tag t${a.n===9?9:Math.min(a.n,2)}">${a.n===9?'Inativo':a.n>=2?'Risco alto':a.n===1?'Atenção':'Baixo'}</span></div><p class="note" style="font-size:14px">${esc(a.s)}</p></div>`).join('')}</div>
+ ${riskCalCard()}${confCard()}
  <div class="card sec"><h2>Pedrado — períodos de infeção (V. pirina, Villalta et al. 2000)</h2>${det('mPed','Como se contam os períodos de infeção',`<p class="note">Períodos húmidos contínuos, contados hora a hora e mesmo que atravessem a meia-noite (o período só acaba ao fim de ${P.ped.seco} h secas seguidas), comparados com as horas de molhagem que a <i>Venturia pirina</i> precisa à temperatura média do período (Villalta et al., 2000: 27 h a 4 °C, 15 h a 8 °C, 11 h a 12 °C, 10 h a 15 °C, 9 h entre 20 e 25 °C; abaixo de 4 °C não conta). Esta tabela é própria do pedrado da pereira; a de Mills foi feita para a macieira. Moderada = 1,33 × o mínimo; grave = 2 ×. Barra = horas húmidas do período; linha = mínimo para infeção leve. Conta-se ${EPOCA.ped[0]}.</p>`)}<div class="chart"><canvas id="chPed"></canvas></div>
   <div class="legend"><span><i style="background:var(--ok)"></i>Sem infeção</span><span><i style="background:var(--amber)"></i>Leve</span><span><i style="background:#ef8a24"></i>Moderada</span><span><i style="background:var(--alert)"></i>Grave</span><span><i class="tr"></i>Mínimo para infeção leve</span></div></div>
  <div class="grid c2e sec">

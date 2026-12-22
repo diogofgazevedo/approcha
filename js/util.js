@@ -80,7 +80,10 @@ const ABERTO=new Set();
 const det=(id,tit,html,sub)=>`<details class="vt" data-det="${esc(id)}"${ABERTO.has(id)?' open':''}><summary>${esc(tit)}${sub?` <span>${esc(sub)}</span>`:''}</summary>${html}</details>`;
 const detSet=(id,ab)=>{ab?ABERTO.add(id):ABERTO.delete(id)};
 
-export {$,esc,pad,ds,today,pd,addD,fdate,num,fn,uid,sum,year,INS_CAT,insAdj,ADU_FIN,ADJ_FIN,ALVOS,BBCH,fenNorm,EQT,TRAB,MODS,MOD,novo,COLS,det,detSet};
+// Explicações: o essencial à vista, o resto atrás de «Saber mais».
+const mais=(curto,longo)=>`<p>${curto}</p><details class="mais"><summary>Saber mais</summary><p>${longo}</p></details>`;
+
+export {mais,$,esc,pad,ds,today,pd,addD,fdate,num,fn,uid,sum,year,INS_CAT,insAdj,ADU_FIN,ADJ_FIN,ALVOS,BBCH,fenNorm,EQT,TRAB,MODS,MOD,novo,COLS,det,detSet};
 
 // Compatibilidade com registos anteriores. Só zero explícito indica ausência.
 export function resultadoObservado(r){

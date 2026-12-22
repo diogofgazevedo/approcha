@@ -1,4 +1,4 @@
-import {$,MOD,esc,fn,num,sum,uid} from './util.js';
+import {mais,$,MOD,esc,fn,num,sum,uid} from './util.js';
 import {S,all,put,putMany} from './dados.js';
 import {P} from './modelos.js';
 import {openForm,setCurMod} from './registos.js';
@@ -191,7 +191,7 @@ function mapCard(){
  return `<div class="card" style="margin-bottom:16px"><div class="row" style="justify-content:space-between"><div><h2>Mapa das parcelas</h2><p class="note" style="margin:4px 0 0">${n} de ${ps.length} com contorno desenhado · toque numa parcela para a abrir no mapa</p></div><a class="btn p" href="#mapa">${n<ps.length?'Desenhar contornos':'Abrir mapa'}</a></div><div style="margin-top:10px">${mapBox(false)}</div></div>`}
 function vMapa(){
  const ps=mParcs();
- return `<div class="top"><div><h1>Mapa das parcelas</h1><p>Ortofoto de satélite da DGT (2023). Escolha uma parcela e toque nos cantos para desenhar o contorno: a área é calculada automaticamente.</p></div><div class="row"><button class="btn" id="bPU">Importar do P3 / parcelário</button><a class="btn" href="#parcelas">Lista de parcelas</a></div></div>
+ return `<div class="top"><div><h1>Mapa das parcelas</h1>${mais('Ortofoto de satélite da DGT (2023)','Escolha uma parcela e toque nos cantos para desenhar o contorno: a área é calculada automaticamente.')}</div><div class="row"><button class="btn" id="bPU">Importar do P3 / parcelário</button><a class="btn" href="#parcelas">Lista de parcelas</a></div></div>
  ${ps.length?'':`<div class="card" style="margin-bottom:16px"><p style="margin:0">Ainda não há parcelas. Importe o P3 ou crie uma parcela e depois desenhe-a aqui.</p></div>`}
  <div class="mapw">${mapBox(true)}<div class="card mside" id="mside">${mapSide()}</div></div>`}
 function mapSide(){

@@ -220,6 +220,20 @@ const db={
   assert.equal(await p.inputValue('[name=calda]'),'900');assert.equal(await p.inputValue('[name=totalL]'),'3600');
   await p.click('#fc');
   console.log('OK · Registo com 14 produtos, volume total, IS, avisos e acesso à câmara');
+  await assentar();
+  await p.evaluate(()=>location.hash='parcelas');
+  await p.click('[data-historia="a"]');
+  await p.waitForSelector('#diLista .diLinha');
+  assert.equal(await p.inputValue('[data-filtro="parcela"]'),'a');
+  await p.selectOption('[data-filtro="tipo"]','tratamentos');
+  assert.ok(await p.locator('#diLista [data-ficha="tratamentos"]').count()>0);
+  await p.click('#diLimpar');
+  assert.equal(await p.inputValue('[data-filtro="parcela"]'),'');
+  assert.equal(await p.inputValue('[data-filtro="tipo"]'),'');
+  await p.click('#diLista [data-ficha="tratamentos"]');
+  await p.waitForSelector('[name=totalL]');
+  await p.click('#fc');
+  console.log('OK · Caderno por pomar, filtros e consulta de tratamento');
   assert.deepEqual(erros,[]);
   console.log('OK · Observações com data e parcela e validação de contradições');
  }finally{await b.close()}

@@ -2,7 +2,7 @@
 name: Testes
 on:
   push:
-    paths: ['index.html', 'css/**', '_headers', 'js/**', 'worker/**', 'worker-tempo/**', 'testes/**', 'sync/alertas.js', 'sync/folha.py', 'sync/sync.py', 'sync/agora.py', 'sync/hora.py', 'sync/passagem.py', 'sync/supabase.py', 'sync/vigia.py', '.github/workflows/testes.yml']
+    paths: ['index.html', 'sw.js', 'css/**', '_headers', 'js/**', 'worker/**', 'worker-tempo/**', 'testes/**', 'sync/alertas.js', 'sync/folha.py', 'sync/sync.py', 'sync/agora.py', 'sync/hora.py', 'sync/passagem.py', 'sync/supabase.py', 'sync/vigia.py', '.github/workflows/testes.yml']
   workflow_dispatch:
 permissions: { contents: read }
 jobs:
@@ -34,3 +34,7 @@ jobs:
         run: node testes/folha-app.cjs
       - name: Revisão (aplicações, balanços, observações)
         run: node --test testes/revisao.mjs testes/epocas.mjs testes/unidades.mjs testes/rotulo.mjs testes/catalogo.mjs testes/ia.mjs testes/cruzar.mjs testes/tempo.mjs && node testes/revisao-app.cjs && node testes/rotulo-app.cjs && node testes/ditado-app.cjs && node testes/sincronizar-app.cjs
+      - name: Todos os ecrãs, telemóvel e computador, claro e escuro
+        run: node testes/ecras.cjs
+      - name: Sem rede e fotografia da época
+        run: node testes/offline-app.cjs

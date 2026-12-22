@@ -1,9 +1,9 @@
 // AppRocha a funcionar sem rede: guarda a própria app (páginas, estilos, código, bibliotecas e letras).
 // Os dados ficam no IndexedDB (js/bd.js). Ficheiros do site: primeiro a rede (para vir sempre a versão nova), se falhar a cópia.
 // Bibliotecas do jsdelivr e letras do Google: primeiro a cópia (os endereços têm versão fixa).
-const V='approcha-v6';
-const APP=['./','index.html','css/estilo.css','manifest.webmanifest','img/icon.png','img/icon512.png','img/logo.png','img/apple.png',
- ...['main','util','aplicacoes','balancos','unidades','rotulo','rotulo_ler','rotulo_ocr','ia','cruzar','catalogo','catfert','dados','bd','config','modelos','alertas','epocas','painel','meteo','registos','tratamentos','parcelas','concelho','graficos','stock','frase','orcamentos'].map(f=>'js/'+f+'.js')];
+const V='approcha-v8';
+const APP=['./','index.html','css/estilo.css','manifest.webmanifest','img/icon.png','img/icon512.png','img/logo.png','img/apple.png',...['inverno','gomos','fim','frutinho','jovem','tres','pera','carga','linhas'].map(f=>'img/ciclo/'+f+'.webp'),'css/pomar.css',
+ ...['caderno','main','util','aplicacoes','balancos','unidades','rotulo','rotulo_ler','rotulo_ocr','ia','cruzar','catalogo','catfert','dados','bd','config','modelos','alertas','epocas','painel','meteo','registos','tratamentos','parcelas','concelho','graficos','stock','frase','orcamentos'].map(f=>'js/'+f+'.js')];
 const CDN=['https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.js','https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/+esm'];
 // o supabase-js do jsdelivr importa outros módulos (/npm/...): guardar também esses
 async function guardarCDN(c,url,vistos){
@@ -22,6 +22,7 @@ self.addEventListener('fetch',e=>{
  if(u.origin===location.origin&&u.pathname.startsWith('/api/'))return;   // serviço de IA: nunca em cache
  if(u.origin===location.origin){
   e.respondWith((async()=>{const c=await caches.open(V);
+   if(u.pathname.includes('/img/ciclo/')){const h=await c.match(r);if(h)return h}   // fotografias: não gastam rede no campo
    try{const n=await fetch(r);if(n.ok&&!u.pathname.startsWith('/orto/'))c.put(r.mode==='navigate'?'index.html':r,n.clone());return n}
    catch(x){return (await c.match(r,{ignoreSearch:true}))||(r.mode==='navigate'?await c.match('index.html'):undefined)||Response.error()}})());
   return}

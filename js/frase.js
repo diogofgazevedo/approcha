@@ -272,7 +272,7 @@ function ligarVoz(ta,ver){
  return cancelar;
 }
 function openFrase(){
- $('#frm').innerHTML=`<div class="row" style="justify-content:space-between"><h2>Escreva o que fez</h2><button type="button" class="btn sm" id="fx">Fechar</button></div>
+ $('#frm').innerHTML=`<div class="row" style="justify-content:space-between"><h2 class="diVoz"><small>Virgulino · Registo rápido</small>Dite ou escreva o que fez</h2><button type="button" class="btn sm" id="fx">Fechar</button></div>
  <p class="note">Numa frase, como lhe sair — a escrever ou a ditar. A app percebe a data, as parcelas, os trabalhos e os produtos do catálogo, e guarda já o registo. O que faltar completa-se depois — fica marcado.</p>
  <textarea id="fz" rows="3" placeholder="Hoje andei a gradar nas parcelas todas" style="width:100%"></textarea>
  <div class="row" style="gap:6px;margin:8px 0;align-items:center">

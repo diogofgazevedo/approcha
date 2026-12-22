@@ -58,6 +58,19 @@ export function fasePainel(hoje,marcos={},producoes=[]){
  return {id,nome:FASES[id],legenda,fonte,datas,obs,lidas,lotes,col,pos,frio};
 }
 
+// Só apresentação. Os intervalos entre marcos não são observações de campo.
+export function fotoPainel(hoje,fase){
+ const {id,datas,obs,col}=fase;
+ if(id===0)return 'inverno';
+ if(id===4)return 'linhas';
+ if(id===3)return 'carga';
+ if(id===2)return hoje>=mais(col,-28)?'pera':'tres';
+ if(hoje>=datas.ff&&(obs.ff||!obs.fi||datas.fi<datas.ff)&&(!obs.pf||datas.pf<datas.ff))
+  return hoje>=mais(datas.ff,10)?'jovem':'frutinho';
+ if(hoje>=datas.fi||(obs.pf&&hoje>=datas.pf))return 'fim';
+ return 'gomos';
+}
+
 // Os valores em falta ficam por preencher. Um total só se apresenta com o âmbito indicado.
 export function destaques(ctx,e=fasePainel(ctx.hoje,ctx.marcos,ctx.producoes)){
  const {hoje,trabalhos=[],regas=[],calibres=[],registos=[],meteo=[],frio,necessidade,media}=ctx;
@@ -154,7 +167,7 @@ export function faixaEpoca(e){
  </section>`;
 }
 
-export function tempoCompacto({hoje,nome,estacoes,est,o,hora,idade,direcao,logo,icone,origem,urlWU}){
+export function tempoCompacto({foto="inverno",hoje,nome,estacoes,est,o,hora,idade,direcao,logo,icone,origem,urlWU}){
  const dia=new Intl.DateTimeFormat('pt-PT',{weekday:'long',day:'numeric',month:'long'}).format(new Date(hoje+'T12:00:00'));
  const nomeDia=dia.charAt(0).toUpperCase()+dia.slice(1);
  const ler=(v,un='',d=1)=>Number.isFinite(valor(v))?nf(valor(v),d)+un:'—';
@@ -171,7 +184,7 @@ export function tempoCompacto({hoje,nome,estacoes,est,o,hora,idade,direcao,logo,
    o.rajMax!=null?'Rajada máxima de '+ler(o.rajMax,' km/h'):'',
    urlWU?`<a href="${seguro(urlWU)}" rel="noopener" target="_blank">Weather Underground</a>`:''
  ].filter(Boolean):[];
- return `<section id="phero" data-dia="${seguro(hoje)}" class="ep-tempo" aria-label="Meteorologia">
+ return `<section id="phero" data-foto="${seguro(foto)}" data-dia="${seguro(hoje)}" class="ep-tempo" aria-label="Meteorologia">
  <div class="ep-top"><h1>${marca}</h1><p>${nomeDia}</p>${estacoes.length>1?`<div class="ep-est" role="group" aria-label="Estação">${estacoes.map(s=>`<button type="button" aria-pressed="${s.id===est?.id}" data-agest="${seguro(s.id)}">${seguro(s.nome||s.id)}</button>`).join('')}</div>`:''}</div>
  ${o?`<div class="ep-meteo">
  <div class="ep-grande"><b>${ler(o.t)}<small> °C</small></b><small>${seguro(est?.nome)}</small></div>

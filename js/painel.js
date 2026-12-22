@@ -1,6 +1,6 @@
 import {$,MOD,addD,det,esc,fdate,fn,pad,pd,sum,today,year} from './util.js';
 import {S,all,cfg,days,lastDay,stationOf,wet} from './dados.js';
-import {destaques,fasePainel,tempoCompacto,faixaEpoca} from './epocas.js';
+import {destaques,fotoPainel,fasePainel,tempoCompacto,faixaEpoca} from './epocas.js';
 import {fen,fenObs,INCUB,LV,P,alertsFor,col,confObs,dhDay,et0,lembretes,models,riskCalCard,stemIdx} from './modelos.js';
 import {alertCard,alertOn} from './alertas.js';
 import {MPP,ORTO,aReal,geoOf,mCol,mParcs,mapBounds,o2px,polys} from './parcelas.js';
@@ -130,11 +130,21 @@ function heroBg(){
 function estDoPainel(){
  return all('estacoes').find(e=>e.id===AG.est)||stationOf()||all('estacoes')[0];
 }
+function marcosPainel(y){
+ const marcos={obs:{},frio:seasonStart(y)};
+ for(const k of ['pv','fi','pf','ff','col']){
+  marcos[k]=fen(k,y);
+  marcos.obs[k]=fenObs(k,y);
+ }
+ return marcos;
+}
 function heroCard(){
+ const hoje=today();
+ const foto=seguro(()=>fotoPainel(hoje,fasePainel(hoje,marcosPainel(+hoje.slice(0,4)),all("producoes"))),"fotografia")||"inverno";
  const e=estDoPainel(),o=e?agoraOf(e):null;
  const ms=o?.ts?o.ts*(o.src==='live'?1000:1):null;
  return tempoCompacto({
-  hoje:today(),nome:cfg().nome,estacoes:porNome(all('estacoes')),est:e,o,
+  hoje,foto,nome:cfg().nome,estacoes:porNome(all('estacoes')),est:e,o,
   hora:ms?new Date(ms).toLocaleTimeString('pt-PT',{hour:'2-digit',minute:'2-digit'}):'',
   idade:ms?Math.round((Date.now()-ms)/60000):null,direcao:o?.dir!=null?cardOf(o.dir):'',
   logo:'img/logo.png',icone:'img/icon.png',origem:o?.src==='live'?'Ecowitt':'Último registo horário',
@@ -146,11 +156,7 @@ function heroCard(){
 function seguro(f,nome){try{return f()}catch(e){console.error('Painel · '+nome,e);return ''}}
 function destaquePainel(){
  const hoje=today(),y=+hoje.slice(0,4),e=estDoPainel(),o=e?agoraOf(e):null;
- const marcos={obs:{},frio:seasonStart(y)};
- for(const k of ['pv','fi','pf','ff','col']){
-  marcos[k]=fen(k,y);
-  marcos.obs[k]=fenObs(k,y);
- }
+ const marcos=marcosPainel(y);
  const meteo=e?days(e.id,addD(hoje,-6),hoje):[];
  // A leitura direta substitui o parcial do próprio dia, sem somar a chuva em duplicado.
  if(o?.src==='live'&&o.dia===hoje&&o.chuvaDia!=null&&o.chuvaDia!=='')

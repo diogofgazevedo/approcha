@@ -1,12 +1,18 @@
 # Estado do projeto — 22-12-2026
 
-Publicado a 22-12 (cache da PWA `approcha-v6`): nova navegação, ficha de tratamento com volume total e site sem o histórico do pomar.
+Publicado a 22-12 (cache da PWA `approcha-v8`): nova navegação, ficha de tratamento com volume total e site sem o histórico do pomar.
 
 ## Tráfego e executores (22-12, fase 1)
 - `supabase.py` pede respostas comprimidas e `baixar-hora` decide a passagem (`passagem.py`): leve = só `config` e `estacoes`; completa = tudo. Medido na placa de rede: 14,1 MB → 1,8 MB (completa) e 16 KB (leve), ficheiros iguais. O registo de cada execução mostra «tráfego do Supabase».
 - App (`bd.js`): compara `versao` com a cópia do aparelho e pede só os documentos que mudaram (`testes/sincronizar-app.cjs`).
 - `ubuntu-slim` em hora, testes, sensores e vies; DGAV continua em `ubuntu-latest`. Agendamento de 15 min igual (o GitHub salta a maioria: ~27/dia).
 - Fase 2 (`docs/FASE2.md`): Worker `worker-tempo/` em **modo sombra** até 24-12 10:00 (sem acesso ao Supabase). Comparar com `sombra.yml` (versão do ramo `claude/rotulos-fertilizantes`). A passagem definitiva precisa de aprovação. Repositório privado só depois.
+
+## Renovação visual (ramo `claude/renovacao-visual`, por aprovar)
+- `css/pomar.css` por cima de `estilo.css`; `js/caderno.js` (cronologia, cartões dos pomares, últimos registos); `fotoPainel` (epocas.js) escolhe a capa pela fenologia.
+- Nove fotografias em `img/ciclo/` (sem metadados, 1,4 MB). Só entram no repositório, que é público, com autorização do dono.
+- Listas no telemóvel: duas linhas por registo e seta para o resto (`RES`, `cel` em registos.js); explicações longas em `mais()` (util.js).
+- Pré-visualizar: `testes/demo.mjs` (dados inventados) e `node testes/ecras.cjs PASTA`; sem rede: `testes/offline-app.cjs`.
 
 ## Horas em falta e paragem da ILAMAS7 (22-12)
 - `sync.py` (`vizinha_fill`): própria estação > vizinha > ERA5, nas duas estações, de 19-12-2026 em diante. Cada hora diz a origem (`viz`, `e`), o dia conta-as (`viz`, `era5`) e o mês guarda em `auditoria` o registo anterior.

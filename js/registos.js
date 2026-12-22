@@ -1,4 +1,4 @@
-import {resultadoObservado,$,BBCH,MOD,addD,det,esc,fdate,fenNorm,fn,novo,num,pd,sum,today,year} from './util.js';
+import {mais,resultadoObservado,$,BBCH,MOD,addD,det,esc,fdate,fenNorm,fn,novo,num,pd,sum,today,year} from './util.js';
 import {S,all,cfg,days,flt,put,stationOf} from './dados.js';
 import {seasonStart} from './meteo.js';
 import {balancoAdubacao,frioHistorico,origemTempo,porAno,receita,receitaLote} from './balancos.js';
@@ -96,6 +96,12 @@ function summaryOf(m,r){
  if(m.id==='calibres'){const cs=r.map(calStats).filter(Boolean);return [['Medições',r.length],['Frutos medidos',fn(sum(cs.map(c=>c.n)),0)],['Última média',cs.length?fn(calStats(r.slice().sort((a,b)=>a.data<b.data?1:-1).find(calStats)).pmed,0)+' g':'–']]}
  return [];
 }
+// No telemóvel cada registo ocupa duas linhas com o que identifica; a seta mostra os restantes campos e ações.
+const RES={parcelas:['nome','variedade','area'],estacoes:['nome','local'],equipamentos:['nome','tipo','marca'],produtos:['nome','subst','_dose','is'],insumos:['nome','cat','_dose'],
+ regas:['data','parcela','horas','mm'],adubacoes:['data','parcela','adubo'],trabalhos:['data','parcela','tipo','estado'],registos:['data','parcela','alvo','sintomas','estado'],calibres:['data','parcela','_dmed','_pmed'],producoes:['data','parcela','kg','categoria']};
+const UNR={is:' dias de IS',horas:' h',mm:' mm',kg:' kg',area:' ha'};
+const cel=(m,x,k)=>{const i=(RES[m.id]||m.cols.slice(0,3)).indexOf(k),h=k==='_dose'?cellHtml(m,x,k).replace(/\/hL\b/,'/100 L'):cellHtml(m,x,k),u=UNR[k]&&h!==''&&!/[a-zA-Z²³]\s*$/.test(h.replace(/<[^>]*>/g,''))?UNR[k]:'';
+ return `<td${i<0||!x[k]&&!/^_/.test(k)&&x[k]!==0||x[k]==='—'?'':` class="k${i?'':' k0'}"${u?` data-u="${u}"`:''}`}>${h}</td>`};
 function vMod(m){
  curMod=m;const r=rowsOf(m),hasP=m.f.some(f=>f[2]==='parcela');
  const anos=m.date?[...new Set(all(m.id).map(x=>year(x[m.date])).filter(Boolean))].sort().reverse():[];
@@ -104,18 +110,17 @@ function vMod(m){
  const filtros=`<div class="row" style="margin-bottom:10px"><input id="fq" type="search" placeholder="Pesquisar…" value="${esc(flt.q)}" style="flex:2 1 200px">
   ${hasP?`<select id="fp" style="flex:1 1 150px"><option value="">Todas as parcelas</option>${all('parcelas').map(p=>`<option value="${esc(p.id)}" ${p.id===flt.parcela?'selected':''}>${esc(p.nome)}</option>`).join('')}</select>`:''}
   ${anos.length?`<select id="fa" style="flex:1 1 120px"><option value="">Todos os anos</option>${anos.map(a=>`<option ${a===flt.ano?'selected':''}>${a}</option>`).join('')}</select>`:''}</div>`;
- const intro={calibres:'Diâmetro dos frutos ao longo do crescimento: peso estimado e previsão do calibre à colheita',parcelas:'Unidades de gestão do pomar',estacoes:'Estações meteorológicas da exploração',equipamentos:'Tratores, pulverizadores e alfaias. As datas da inspeção, do seguro e da revisão aparecem no Painel 30 dias antes de caducarem; os nomes são sugeridos nas fichas de tratamento e de trabalho',tratamentos:'Caderno de campo fitossanitário com intervalos de segurança',insumos:'A sua base de dados de adubos e adjuvantes. Registe aqui ou escreva um nome novo na ficha de tratamento ou de fertirrega: na primeira vez que o usar fica guardado para as próximas. Com a composição (% de N, P₂O₅, K₂O…) a aplicação calcula as unidades fertilizantes.',produtos:'Biblioteca dos produtos que usa: dose, intervalo de segurança, limite de aplicações, grupo de resistência e preço. Confirme sempre o rótulo e o SIFITO (DGAV).',regas:'Registo de regas por parcela',adubacoes:'Fertilização e unidades fertilizantes',trabalhos:'Operações culturais feitas e planeadas',registos:'Estimativa de risco, armadilhas e estados fenológicos',producoes:'Colheitas, calibres e valorização'}[m.id];
- return `<div class="top"><div><h1>${m.t}</h1><p>${intro}</p></div><div class="row">${m.id==='parcelas'?'<button class="btn" id="bPU">Importar do P3 / parcelário</button>':''}${m.id==='insumos'?'<button class="btn" id="bRot">Ler rótulo</button><a class="btn" href="#fertirrega">Fertirrega</a><a class="btn" href="#tratamentos">Tratamentos</a>':''}<button class="btn" id="bCsv">Exportar CSV</button><button class="btn p" data-new="${m.id}">+ ${novo(m)}</button></div></div>
+ const intro={calibres:'Diâmetro dos frutos ao longo do crescimento: peso estimado e previsão do calibre à colheita',parcelas:'Unidades de gestão do pomar',estacoes:'Estações meteorológicas da exploração',equipamentos:['Tratores, pulverizadores e alfaias','As datas da inspeção, do seguro e da revisão aparecem no Painel 30 dias antes de caducarem; os nomes são sugeridos nas fichas de tratamento e de trabalho.'],tratamentos:'Caderno de campo fitossanitário com intervalos de segurança',insumos:['A sua base de dados de adubos e adjuvantes','Registe aqui ou escreva um nome novo na ficha de tratamento ou de fertirrega: na primeira vez que o usar fica guardado para as próximas. Com a composição (% de N, P₂O₅, K₂O…) a aplicação calcula as unidades fertilizantes.'],produtos:'Os produtos que usa. Confirme sempre o rótulo e o SIFITO (DGAV).',regas:'Registo de regas por parcela',adubacoes:'Fertilização e unidades fertilizantes',trabalhos:'Operações culturais feitas e planeadas',registos:'Estimativa de risco, armadilhas e estados fenológicos',producoes:'Colheitas, calibres e valorização'}[m.id];
+ const corpo=`${m.id==='producoes'?'':filtros}
+  ${r.length?`<div class="scroll"><table class="stack lst"><thead><tr>${m.cols.map((k,i)=>`<th data-sort="${k}">${heads[i]}${(flt.sort||m.date||m.cols[0])===k?(flt.dir<0?' ↓':' ↑'):''}</th>`).join('')}<th></th></tr></thead>
+  <tbody>${r.map(x=>`<tr>${m.cols.map(k=>cel(m,x,k)).join('')}<td class="acoes"><button class="btn sm" data-edit="${esc(x.id)}">Editar</button> <button class="btn sm" data-copy="${esc(x.id)}" title="Duplicar" aria-label="Duplicar"><span>Duplicar</span></button> <button class="btn sm x" data-del="${esc(x.id)}" title="Apagar" aria-label="Apagar"><span>Apagar</span></button> <button class="btn sm lm" data-abre aria-expanded="false" aria-label="Ver todos os campos"></button></td></tr>`).join('')}</tbody></table></div>`
+  :`<div class="empty"><h3>${all(m.id).length?'Nenhum resultado com estes filtros':'Ainda não há registos'}</h3><p>${all(m.id).length?'Altere a pesquisa ou os filtros.':'Clique em «+ '+novo(m)+'» para começar.'}</p></div>`}`;
+ return `<div class="top"><div><h1>${m.t}</h1>${Array.isArray(intro)?mais(...intro):`<p>${intro}</p>`}</div><div class="row">${m.id==='parcelas'?'<button class="btn" id="bPU">Importar do P3 / parcelário</button>':''}${m.id==='insumos'?'<button class="btn" id="bRot">Ler rótulo por fotografia</button><a class="btn" href="#fertirrega">Fertirrega</a>':''}<button class="btn" id="bCsv">Exportar CSV</button><button class="btn p" data-new="${m.id}">+ ${novo(m)}</button></div></div>
  ${m.id==='producoes'?filtros:''}
  ${sm.length?`<div class="grid k4${['adubacoes','producoes'].includes(m.id)?' resumo-registos':''}" style="margin-bottom:16px">${sm.map(([l,v,nota])=>`<div class="card kpi"><div class="l">${esc(l)}</div><div class="v">${esc(v)}</div>${nota?`<div class="s">${esc(nota)}</div>`:''}</div>`).join('')}</div>`:''}
  ${m.id==='parcelas'?mapCard():''}
  ${m.id==='producoes'?prodCards():''}
- <div class="card">
-  ${m.id==='producoes'?'':filtros}
-  ${r.length?`<div class="scroll"><table class="stack"><thead><tr>${m.cols.map((k,i)=>`<th data-sort="${k}">${heads[i]}${(flt.sort||m.date||m.cols[0])===k?(flt.dir<0?' ↓':' ↑'):''}</th>`).join('')}<th></th></tr></thead>
-  <tbody>${r.map(x=>`<tr>${m.cols.map(k=>`<td>${cellHtml(m,x,k)}</td>`).join('')}<td style="white-space:nowrap"><button class="btn sm" data-edit="${esc(x.id)}">Editar</button> <button class="btn sm" data-copy="${esc(x.id)}" title="Duplicar">Duplicar</button> <button class="btn sm x" data-del="${esc(x.id)}">Apagar</button></td></tr>`).join('')}</tbody></table></div>`
-  :`<div class="empty"><h3>${all(m.id).length?'Nenhum resultado com estes filtros':'Ainda não há registos'}</h3><p>${all(m.id).length?'Altere a pesquisa ou os filtros.':'Clique em «+ '+novo(m)+'» para começar.'}</p></div>`}
- </div>
+ ${m.id==='parcelas'?`<div class="card">${det('tbParc','Ver as parcelas em tabela',corpo,r.length+' parcelas')}</div>`:`<div class="card">${corpo}</div>`}
  ${m.id==='parcelas'&&all('producoes').length?prodParc():''}
  ${m.id==='calibres'?calibreCard():''}
  ${m.id==='producoes'&&all('producoes').length?`<div class="card sec"><h2>Produtividade por parcela e ano (t/ha)</h2><div class="chart"><canvas id="chProd"></canvas></div></div>`:''}

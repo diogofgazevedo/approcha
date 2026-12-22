@@ -1,0 +1,79 @@
+import {all,S} from './dados.js';
+import {MOD,esc,fn,fdate,today} from './util.js';
+import {aReal} from './parcelas.js';
+
+const tipos={tratamentos:'Tratamento',trabalhos:'Trabalho',registos:'Observação',regas:'Rega',fertirrega:'Fertirrega',adubacoes:'Adubação',calibres:'Calibre',producoes:'Colheita'};
+const parcs=x=>x.parcelas?.length&&Array.isArray(x.parcelas)?x.parcelas:x.parcela?[x.parcela]:[];
+const nomes=x=>parcs(x).length>1&&parcs(x).length>=S.parcelas.size?'Todo o pomar':parcs(x).map(k=>S.parcelas.get(k)?.nome||'Parcela removida').join(' · ');
+const numero=(n,u)=>n!=null&&n!==''?fn(+n,2).replace(/,00$/,'')+' '+u:'';
+function detalhe(k,x){
+ const medidas={regas:[numero(x.horas,'h'),numero(x.mm,'mm'),numero(x.m3,'m³')],producoes:[numero(x.kg,'kg')],
+  tratamentos:[x.produtos?.length?x.produtos.length+' prod.':x.produto,numero(x.caldaTotal,'L'),x.alvo],
+  adubacoes:[x.adubo,numero(x.qtd,x.un||'')],registos:[x.alvo==='—'?'':x.alvo,x.sintomas],trabalhos:[x.tipo],calibres:[x.diam],fertirrega:[x.adubo]};
+ return [...medidas[k]||[],x.notas].filter(Boolean).join(' · ');
+}
+function operacoes(){
+ return Object.keys(tipos).flatMap(k=>all(k).map(x=>({k,x}))).sort((a,b)=>
+  [b.x.data||'',b.x.hora||''].join(' ').localeCompare([a.x.data||'',a.x.hora||''].join(' ')));
+}
+function linha({k,x},curta=false){
+ const nota=detalhe(k,x);
+ return `<button class="diLinha" data-ficha="${k}" data-chave="${esc(x.id)}">
+ <svg viewBox="0 0 24 24" aria-hidden="true"><path d="${MOD[k].ic}"/></svg>
+ <span><b>${tipos[k]}</b>${x.estado==='Planeado'?' <em>Planeado</em>':''} ${esc(nomes(x))}
+ ${nota?'<small>'+esc(nota)+'</small>':''}</span>
+ <time>${esc(curta&&x.data?fdate(x.data):x.hora||'')}</time><span aria-hidden="true">›</span></button>`;
+}
+export function recentes(){
+ const itens=operacoes().filter(({x})=>x.estado!=='Planeado'&&x.data&&x.data<=today()).slice(0,4);
+ return itens.length?`<section class="card diRec"><div class="diHead"><h2>Últimos registos</h2><a href="#caderno">Ver caderno ↗</a></div>${itens.map(z=>linha(z,true)).join('')}</section>`:'';
+}
+const filtros={parcela:'',tipo:'',mes:'',limite:40};
+const op=(id,t,val)=>`<option value="${esc(id)}" ${val===id?'selected':''}>${esc(t)}</option>`;
+export function caderno(){
+ return `<div class="top"><div><h1>Caderno de campo</h1><p>Todas as operações por dia e por pomar</p></div><button class="btn p" data-voz>Ditar ou escrever</button></div>
+ <section class="card"><div class="diFiltros">
+ <select aria-label="Pomar" data-filtro="parcela"><option value="">Todos os pomares</option>${all('parcelas').map(p=>op(p.id,p.nome,filtros.parcela)).join('')}</select>
+ <select aria-label="Operação" data-filtro="tipo"><option value="">Todas as operações</option>${Object.entries(tipos).map(([k,t])=>op(k,t,filtros.tipo)).join('')}</select>
+ <input type="month" aria-label="Mês" data-filtro="mes" value="${esc(filtros.mes)}">
+ <button class="btn" id="diLimpar">Limpar</button></div><div id="diLista"></div></section>`;
+}
+export function ligarCaderno(m,abrir){
+ m.onclick=e=>{
+  const b=e.target.closest('[data-ficha]');
+  if(b){const k=b.dataset.ficha,x=S[k]?.get(b.dataset.chave);if(x)abrir(k,x)}
+ };
+ const lista=m.querySelector('#diLista');if(!lista)return;
+ const itens=operacoes(),campos=[...m.querySelectorAll('[data-filtro]')];
+ function mostrar(){
+  const {tipo,parcela,mes,limite}=filtros;
+  const r=itens.filter(({k,x})=>(!tipo||tipo===k)&&(!parcela||parcs(x).includes(parcela))&&(!mes||x.data?.startsWith(mes)));
+  let dia,html='';
+  for(const z of r.slice(0,limite)){
+   const d=z.x.data||'';
+   if(d!==dia){dia=d;html+='<h3 class="diDia">'+(d?esc(fdate(d)):'Sem data')+'</h3>'}
+   html+=linha(z);
+  }
+  lista.innerHTML=(html||'<p>Sem registos para esta seleção.</p>')+(r.length>limite?'<button class="btn" id="diMais">Ver mais registos</button>':'');
+  const mais=lista.querySelector('#diMais');if(mais)mais.onclick=()=>{filtros.limite+=40;mostrar()};
+ }
+ const atualizar=()=>{for(const c of campos)filtros[c.dataset.filtro]=c.value;filtros.limite=40;mostrar()};
+ for(const c of campos)c.onchange=atualizar;
+ m.querySelector('#diLimpar').onclick=()=>{for(const c of campos)c.value='';atualizar()};
+ mostrar();
+}
+export function pomares(){
+ const ops=operacoes().filter(({x})=>x.estado!=='Planeado'&&x.data&&x.data<=today());
+ const ano=today().slice(0,4);
+ return '<div class="diPomares">'+all('parcelas').map(p=>{
+  const hist=ops.filter(z=>parcs(z.x).includes(p.id));
+  const prod=hist.filter(z=>z.k==='producoes'&&z.x.data.startsWith(ano)&&z.x.kg!=null);
+  const kg=prod.reduce((s,z)=>s+(+z.x.kg||0),0);
+  return `<article class="card diPomar"><div class="diHead"><h2>${esc(p.nome)}</h2><button class="btn sm" data-ficha="parcelas" data-chave="${esc(p.id)}">Ficha</button></div>
+  <p>${esc([p.variedade,numero(aReal(p),'ha'),p.arvores?p.arvores+' árvores':''].filter(Boolean).join(' · '))}</p>
+  <small>Última operação</small><strong>${hist.length?tipos[hist[0].k]+' · '+esc(fdate(hist[0].x.data)):'Sem registos'}</strong>
+  <small>Colheita de ${ano}</small><strong>${prod.length?fn(kg,0)+' kg':'Sem registos'}</strong>
+  <a href="#caderno" data-historia="${esc(p.id)}">Ver caderno deste pomar →</a></article>`;
+ }).join('')+'</div>';
+}
+export function selecionarPomar(id){Object.assign(filtros,{parcela:id,tipo:'',mes:'',limite:40})}

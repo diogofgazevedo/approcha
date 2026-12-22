@@ -1,7 +1,7 @@
 // Execução local com Node 22.12 ou posterior, sem instalar dependências.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {fasePainel,destaques,tempoCompacto,faixaEpoca} from '../js/epocas.js';
+import {fotoPainel,fasePainel,destaques,tempoCompacto,faixaEpoca} from '../js/epocas.js';
 
 const d=m=>'2026-'+m;
 const fase=(dia,marcos,prods)=>fasePainel(d(dia),marcos,prods).nome;
@@ -86,4 +86,10 @@ test('Textos de utilizador, leituras antigas e temperatura negativa',()=>{
  assert.match(html,/desatualizada/);
  assert.doesNotMatch(html,/Chuva hoje/);
  assert.match(faixaEpoca(destaques({hoje:d('12-06')})),/href="#frio"/);
+});
+test('Capas sazonais seguem a fenologia, a produção e o reinício do ciclo',()=>{
+ const foto=(dia,m,l)=>fotoPainel(d(dia),fasePainel(d(dia),m,l));
+ for(const [dia,nome] of Object.entries({'01-01':'inverno','03-10':'gomos','04-01':'fim','04-26':'frutinho','05-18':'jovem','06-12':'tres','08-01':'pera','08-21':'carga','09-30':'linhas','12-01':'inverno'}))assert.equal(foto(dia),nome);
+ assert.equal(foto('03-19',{fi:d('03-18'),obs:{fi:true}}),'fim');
+ assert.equal(foto('08-08',{},[lote('08-07',120,1)]),'carga');
 });

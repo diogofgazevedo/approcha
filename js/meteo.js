@@ -208,7 +208,7 @@ const fcTxt=f=>!f?'Previsão quando houver épocas anteriores completas':f.done?
 function vFrio(){
  const tab=route()==='frio-detalhe'?'det':'res';
  const ests=all('estacoes');
- const tabs=`<div class="row" role="tablist" style="margin:-8px 0 18px;border-bottom:1px solid var(--line)">${[['frio','Resumo','res'],['frio-detalhe','Detalhe por modelo','det']].map(([h,l,k])=>`<a role="tab" aria-selected="${k===tab}" href="#${h}" style="padding:10px 14px;text-decoration:none;font-weight:600;border-bottom:3px solid ${k===tab?'var(--side)':'transparent'};color:${k===tab?'var(--ink)':'var(--mute)'};margin-bottom:-1px">${l}</a>`).join('')}</div>`;
+ const tabs=`<div class="row" role="tablist" style="margin:-8px 0 18px;border-bottom:1px solid var(--line)">${[['frio','Resumo','res'],['frio-detalhe','Detalhe por modelo','det']].map(([h,l,k])=>`<a role="tab" aria-selected="${k===tab}" href="#${h}" style="padding:10px 14px;text-decoration:none;font-weight:600;border-bottom:3px solid ${k===tab?'var(--arG)':'transparent'};color:${k===tab?'var(--ink)':'var(--mute)'};margin-bottom:-1px">${l}</a>`).join('')}</div>`;
  const head=`<div class="top"><div><h1>Horas de frio</h1><p>Acumulação de frio invernal e calor de pré-floração, por época</p></div>`;
  if(!ests.length)return head+'</div>'+tabs+emptyBox('Sem estações','Registe uma estação e os seus dados horários.','');
  const est=S.estacoes.get(frEst)||stationOf();frEst=est.id;
@@ -232,7 +232,7 @@ function frioResumo(F,sub){
  return `<div class="hero" style="grid-template-columns:minmax(0,1fr)"><div><div style="opacity:.8;font-size:14px">${sub}</div>
   <h1 style="margin-top:8px">${pd_>=100?'Necessidade de frio satisfeita':`Frio a ${fn(pd_,0)} % do objetivo`}</h1>
   <div style="margin-top:6px;opacity:.85">Referência: Modelo Dinâmico, ${fn(now.dyn,1)} de ${fn(necOf('dyn'),1)} porções · ${fcTxt(F.fc('dyn'))}</div></div></div>
-  <div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(170px,1fr))">${cards}</div>
+  <div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(min(160px,46%),1fr))" data-frio>${cards}</div>
   <div class="card sec"><h2>Progresso de todos os modelos</h2><p class="note">Percentagem da necessidade atingida em cada dia da época atual. Toque num modelo acima para ver o detalhe.</p><div class="chart" style="height:300px"><canvas id="chFrioAll"></canvas></div></div>`;
 }
 function frioDetalhe(F,sub){

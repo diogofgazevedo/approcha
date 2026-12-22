@@ -1,3 +1,4 @@
+import {caderno,ligarCaderno,recentes,pomares,selecionarPomar} from './caderno.js';
 import {openFrase} from './frase.js';
 import {$,COLS,MOD,MODS,esc,today,detSet} from './util.js';
 import {sessao,entrar,sair,abrirBD} from './bd.js';
@@ -26,17 +27,17 @@ const LOGO=`<svg viewBox="0 0 48 48" width="44" height="44" aria-hidden="true"><
 <path d="M25.6 9.4c2.2-3.6 6.6-4.5 9.6-3-1.9 3.8-6 5.1-9.6 3z" fill="url(#lgL)"/><path d="M25.6 9.4c3-1.1 5.8-2 9.6-3" stroke="#3d6e2c" stroke-width=".6" fill="none"/></svg>`;
 const ROUTES_X=[['catalogo','Catálogo DGAV','Caderno de campo','M4 4h12a4 4 0 0 1 4 4v12H8a4 4 0 0 1-4-4zM8 9h8M8 13h6']];
 const ROUTES=[['painel','Painel','Exploração','M3 13h8V3H3zM13 21h8V11h-8zM3 21h8v-6H3zM13 3v6h8V3z'],['mapa','Mapa','Exploração','M9 4L3 6v14l6-2 6 2 6-2V4l-6 2zM9 4v14M15 6v14'],['meteo','Meteorologia','Monitorização','M7 18a4 4 0 0 1 0-8 5 5 0 0 1 9.6-1.5A3.5 3.5 0 1 1 17 18z'],['modelos','Modelos de risco','Monitorização','M3 20h18M6 16l4-5 3 3 5-7'],['previsao','Previsão','Monitorização','M12 3v2M5.6 5.6l1.4 1.4M3 12h2M17 12a5 5 0 1 0-9.9 1M8 19h9a3 3 0 0 0 0-6 4.5 4.5 0 0 0-8.7 1.5A2.3 2.3 0 0 0 8 19z'],['comparar','Comparar anos','Monitorização','M4 20V10M10 20V4M16 20v-8M22 20H2'],['frio','Horas de frio','Monitorização','M12 2v20M4.9 7l14.2 10M4.9 17L19.1 7M9 4l3 2 3-2M9 20l3-2 3 2']];
-let ALN=0;const TABS=['painel','mapa','trabalhos'],TABN={painel:'Hoje',mapa:'Pomares',trabalhos:'Caderno'};
+let ALN=0;const TABS=['painel','parcelas','caderno'],TABN={painel:'Hoje',parcelas:'Pomares',caderno:'Caderno'};
 const ICD='M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM4 12h2M18 12h2M12 4v2M12 18v2';
 // Menu lateral: poucos temas; cada tema abre a primeira página e mostra as restantes como separadores no topo
 const HUBS=[
  ['painel','Hoje',[['painel','Painel']]],
- ['pomar','Pomares',[['mapa','Mapa'],['parcelas','Parcelas'],['estacoes','Estações'],['equipamentos','Equipamentos']]],
+ ['pomar','Pomares',[['parcelas','Parcelas'],['mapa','Mapa'],['estacoes','Estações'],['equipamentos','Equipamentos']]],
  ['tempo','Meteorologia',[['meteo','Meteorologia'],['previsao','Previsão'],['frio','Horas de frio'],['comparar','Comparar anos']]],
  ['riscos','Riscos',[['modelos','Modelos de risco']]],
  ['tratar','Tratamentos',[['tratamentos','Tratamentos'],['produtos','Fitofármacos'],['insumos','Adubos e adjuvantes'],['catalogo','Catálogo DGAV']]],
  ['armazem','Stock',[['stock','Stock'],['orcamentos','Orçamentos']]],
- ['caderno','Caderno de campo',[['trabalhos','Trabalhos'],['registos','Observações'],['calibres','Calibres'],['regas','Regas'],['fertirrega','Fertirrega'],['adubacoes','Adubações']]],
+ ['caderno','Caderno de campo',[['caderno','Cronologia'],['trabalhos','Trabalhos'],['registos','Observações'],['calibres','Calibres'],['regas','Regas'],['fertirrega','Fertirrega'],['adubacoes','Adubações']]],
  ['colheita','Colheita',[['producoes','Produções']]],
  ['definicoes','Definições',[['definicoes','Definições']]]
 ];
@@ -52,7 +53,7 @@ const NIC={
  caderno:'<path class="f" d="M4.5 3h9.5a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H4.5z"/><path d="M4.5 3h9.5a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H4.5zM7.8 3v18M10.5 8h3M10.5 11.5h3"/><path d="M19.3 6.2l1.6 1.6-6.2 6.2-2.2.6.6-2.2z"/>',
  colheita:'<path class="f" d="M12 7.2c-2 0-3.1 1.5-3.1 3.3 0 1.5-2.6 2.6-2.6 5.6a5.7 5.7 0 0 0 11.4 0c0-3-2.6-4.1-2.6-5.6 0-1.8-1.1-3.3-3.1-3.3z"/><path d="M12 7.2V4.4"/><path class="f" d="M12 5.2c1-1.9 3.1-2.6 4.8-2.2-.4 1.8-2.6 2.8-4.8 2.2z"/><path d="M10 12.5c-.8.6-1.4 1.6-1.5 2.8"/>',
  definicoes:'<path class="f" d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/>'};
-const NTAB={mapa:'pomar',trabalhos:'caderno',painel:'painel',previsao:'tempo',modelos:'riscos',tratamentos:'tratar'};
+const NTAB={caderno:'caderno',parcelas:'pomar',trabalhos:'caderno',painel:'painel',previsao:'tempo',modelos:'riscos',tratamentos:'tratar'};
 const hubDe=r=>HUBS.find(h=>h[2].some(x=>x[0]===(r==='frio-detalhe'?'frio':r)))||HUBS[0];
 function icone(id){return (ROUTES.find(x=>x[0]===id)||ROUTES_X.find(x=>x[0]===id))?.[3]||MODS.find(m=>m.id===id)?.ic||(id==='definicoes'?ICD:'')}
 function subNav(r){const h=hubDe(r);if(h[2].length<2)return '';const c=r==='frio-detalhe'?'frio':r;
@@ -62,7 +63,7 @@ function navHtml(cur){
  let h=`<div class="full" id="navfull"><a href="#painel" class="brand" style="padding:4px 6px 18px;min-height:0"><img src="img/logo.png" alt="AppRocha" width="157"></a>`;
  for(const [k,t,subs] of HUBS){const id=subs[0][0];h+=`<a href="#${id}" class="${k===hub[0]?'on':''}"${k===hub[0]?' aria-current="page"':''}><svg viewBox="0 0 24 24">${NIC[k]}</svg>${t}${k==='tratar'&&ALN?`<span class="nbadge" title="Alertas de tratamento">${ALN}</span>`:''}</a>`}
  h+=`<div class="status">Dados: ${esc(mode)}</div></div>`;
- h+=`<div class="tabs">${TABS.map(id=>`${id==="trabalhos"?'<button id="regCentro" type="button"><strong>+</strong>Registar</button>':""}<a href="#${id}" class="${NTAB[id]===hub[0]?'on':''}" ${NTAB[id]===hub[0]?'aria-current="page"':''}><svg viewBox="0 0 24 24">${NIC[NTAB[id]]}</svg>${TABN[id]}${id==='tratamentos'&&ALN?`<span class="tbadge">${ALN}</span>`:''}</a>`).join('')}<button type="button" id="navmore" aria-expanded="false" aria-controls="navfull" class="${TABS.some(id=>NTAB[id]===hub[0])?'':'on'}"><svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/></svg>Mais${ALN?`<span class="tbadge">${ALN}</span>`:""}</button></div>`;
+ h+=`<div class="tabs">${TABS.map(id=>`${id==="caderno"?'<button id="regCentro" type="button"><strong>+</strong>Registar</button>':""}<a href="#${id}" class="${NTAB[id]===hub[0]?'on':''}" ${NTAB[id]===hub[0]?'aria-current="page"':''}><svg viewBox="0 0 24 24">${NIC[NTAB[id]]}</svg>${TABN[id]}${id==='tratamentos'&&ALN?`<span class="tbadge">${ALN}</span>`:''}</a>`).join('')}<button type="button" id="navmore" aria-expanded="false" aria-controls="navfull" class="${TABS.some(id=>NTAB[id]===hub[0])?'':'on'}"><svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/></svg>Mais${ALN?`<span class="tbadge">${ALN}</span>`:""}</button></div>`;
  return h;
 }
 let charts=[];
@@ -73,11 +74,12 @@ let ULT_R=null;const MOV=()=>!matchMedia('(prefers-reduced-motion: reduce)').mat
 function direcao(de,para){if(!de)return 'up';const f=x=>x==='frio-detalhe'?'frio':x,h=hubDe(para);if(hubDe(de)!==h)return 'up';const i=h[2].findIndex(x=>x[0]===f(de)),j=h[2].findIndex(x=>x[0]===f(para));return i<0||j<0||i===j?'up':j>i?'r':'l'}
 function deslizaMenu(antes){const a=$('#navfull a.on');if(!a||!antes||!MOV()||!a.animate)return;const d=antes.top-a.getBoundingClientRect().top;if(Math.abs(d)<2||antes.width<10)return;
  a.animate([{transform:`translateY(${d}px)`,boxShadow:'0 0 0 rgba(0,0,0,0)'},{transform:'translateY(0)'}],{duration:420,easing:'cubic-bezier(.3,1.35,.5,1)'})}
-function route(){const r=(location.hash||'#painel').slice(1);return [...ROUTES.map(x=>x[0]),...MODS.map(m=>m.id),'definicoes','frio-detalhe','catalogo','stock','orcamentos'].includes(r)?(r==='entradas'?'stock':r):'painel'}
+addEventListener('click',e=>{const b=e.target.closest?.('[data-abre]');if(!b)return;const a=b.closest('tr').classList.toggle('ab');b.setAttribute('aria-expanded',a);b.setAttribute('aria-label',a?'Ver menos':'Ver todos os campos')});
+function route(){const r=(location.hash||'#painel').slice(1);return ['caderno',...ROUTES.map(x=>x[0]),...MODS.map(m=>m.id),'definicoes','frio-detalhe','catalogo','stock','orcamentos'].includes(r)?(r==='entradas'?'stock':r):'painel'}
 function render(){
  if(document.querySelector('dialog[open]'))return; // não refazer com formulário aberto
  document.body.classList.toggle('login',LOGIN);
- if(LOGIN){$('#nav').classList.remove('open');$('#nav').innerHTML='';killCharts();$('#main').innerHTML=vLogin();ligarLogin();return}
+ if(LOGIN){delete $('#main').dataset.vista;$('#main').onclick=null;$('#nav').classList.remove('open');$('#nav').innerHTML='';killCharts();$('#main').innerHTML=vLogin();ligarLogin();return}
  const r=route();try{ALN=treatAlerts().length}catch(e){ALN=0}$('#nav').classList.remove('open');const pill=$('#navfull a.on')?.getBoundingClientRect();$('#nav').innerHTML=navHtml(r==='frio-detalhe'?'frio':r);deslizaMenu(pill);killCharts();
  if(!$('#fab')){document.body.insertAdjacentHTML('beforeend','<button type="button" id="fab" aria-label="Registar atividade"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg><span>Registar</span></button>');$('#fab').onclick=()=>openQuick(NIC)}
  $('#regCentro').onclick=()=>openQuick(NIC);
@@ -95,6 +97,7 @@ function render(){
    document.getElementById("arLer").onclick=()=>import("./rotulo.js").then(m=>m.openRotulo());
   }
  }
+ else if(r==='caderno')m.innerHTML=caderno();
  else if(r==='meteo')m.innerHTML=vMeteo();
  else if(r==='modelos')m.innerHTML=vModelos();
  else if(r==='frio'||r==='frio-detalhe')m.innerHTML=vFrio();
@@ -108,7 +111,35 @@ function render(){
  else if(r==='orcamentos')m.innerHTML=vOrc();
  else if(r==='mapa')m.innerHTML=vMapa();
  else m.innerHTML=vMod(MOD[r]);
- m.insertAdjacentHTML('afterbegin',subNav(r));
+ m.dataset.vista=r;
+ const voz='<svg aria-hidden="true" viewBox="0 0 32 24"><path d="M2 10v4m5-9v14m6-17v20m6-16v12m6-10v8m5-6v4"/></svg>';
+ m.insertAdjacentHTML('afterbegin',`<header class="diBar"><a href="#painel"><img src="img/logo.png" alt="AppRocha"></a><span>${hubDe(r)[1]}</span>
+ <button data-voz aria-label="Virgulino · ditar ou escrever um registo">${voz} Virgulino</button>
+ <button class="btn p" id="diNovo">＋ Registar</button></header>${subNav(r)}`);
+ const tab=m.querySelector('.subnav .on');
+ if(tab)tab.parentElement.scrollLeft=Math.max(0,tab.offsetLeft-tab.parentElement.offsetLeft-16);
+ $('#diNovo').onclick=()=>openQuick(NIC);
+ for(const b of m.querySelectorAll('[data-voz]'))b.onclick=()=>openFrase();
+ if(r==='painel'){
+  const h=$('#phero'),hora=new Date().getHours();
+  const titulo=hora<12?'Bom dia':hora<19?'Boa tarde':'Boa noite';
+  const data=h?.querySelector('.ep-top p');
+  if(h&&data){
+   const marca=h.querySelector('h1'),nome=marca.querySelector('img')?'':marca.textContent;
+   h.insertAdjacentHTML('beforebegin',`<div class="diDiaHoje"><h1>${titulo}${nome?', '+esc(nome):''}</h1><p>${esc(data.textContent)}</p></div>`);
+   marca.remove();data.remove();
+  }
+  $('.arQuick')?.insertAdjacentHTML('afterend',recentes());
+ }
+ if(r==='parcelas'){
+  m.querySelector('.top')?.insertAdjacentHTML('afterend',pomares());
+  for(const a of m.querySelectorAll('[data-historia]'))a.onclick=()=>selecionarPomar(a.dataset.historia);
+ }
+ if(r==='stock'){
+  m.querySelector('.top').insertAdjacentHTML('beforeend','<div class="row"><a class="btn" href="#produtos">Fitofármacos</a><a class="btn" href="#insumos">Adubos</a><button class="btn p" id="diRot">Ler rótulo de adubo</button></div>');
+  $('#diRot').onclick=()=>import('./rotulo.js').then(mod=>mod.openRotulo());
+ }
+ ligarCaderno(m,openForm);
  const nova=r!==ULT_R;window.__novaPag=nova;if(nova){m.dataset.dir=direcao(ULT_R,r);ULT_R=r}
  after(r);animIn(r);window.__novaPag=false;
 }
@@ -131,9 +162,8 @@ function vDef(){
   ${FEN.map(([k,t,d])=>`<label for="c_f_${k}">${t} (dia-mês)<input id="c_f_${k}" name="fen_${k}" placeholder="${d}" value="${esc(c['fen_'+k]||d)}"></label>`).join('')}
   </div><h2 style="margin-top:18px">Fenologia observada</h2>
   <p class="note">As datas de cima são médias da região. Quando puser aqui as datas <b>deste pomar</b>, os modelos passam a usá-las nesse ano — e a duração da floração é o que mais pesa no fogo bacteriano.</p>
-  <div class="fg">
-  ${[y0,y0-1,y0-2].map(y=>FEN.map(([k,t])=>`<label for="c_fo_${k}_${y}">${t} ${y}<input id="c_fo_${k}_${y}" type="date" name="fen_${k}_${y}" value="${esc(c['fen_'+k+'_'+y]||'')}"></label>`).join('')).join('')}
-  </div><h2 style="margin-top:18px">Outros modelos</h2>
+  ${[y0,y0-1,y0-2].map(y=>`<details class="anoF" ${y===y0?'open':''}><summary>${y}<span>${FEN.filter(([k])=>c['fen_'+k+'_'+y]).length} de ${FEN.length} datas</span></summary><div class="fg">${FEN.map(([k,t])=>`<label for="c_fo_${k}_${y}">${t} ${y}<input id="c_fo_${k}_${y}" type="date" name="fen_${k}_${y}" value="${esc(c['fen_'+k+'_'+y]||'')}"></label>`).join('')}</div></details>`).join('')}
+  <h2 style="margin-top:18px">Outros modelos</h2>
   <div class="fg">
   <label for="c_bio">Biofix do bichado (1.ª captura contínua)<input id="c_bio" type="date" name="biofix" value="${esc(c.biofix||'')}"></label>
   <label for="c_fri">Início da contagem de frio (dia-mês)<input id="c_fri" name="frioIni" placeholder="15-10" value="${esc(c.frioIni||'15-10')}"></label>
@@ -188,7 +218,7 @@ function after(r){
   $('#bDay')&&($('#bDay').onclick=openDay);
   $('#bDemo')&&($('#bDemo').onclick=async()=>{toast('A gerar dados de exemplo…');await putMany('meteo',demoData(metEst))});
  }
- if(r==='modelos')drawModelos();
+ if(r==='modelos'){drawModelos();rcBind()}
  if(r==='previsao')drawPrev();
  if(r==='catalogo')afterCat();
  if(r==='stock')afterStock();
@@ -249,7 +279,7 @@ matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change',render);
 new MutationObserver(render).observe(document.documentElement,{attributes:true,attributeFilter:['data-theme']});
 /* ---------- entrada (Supabase) ---------- */
 let LOGIN=false,SUPA=false;
-const vLogin=()=>`<div class="card sec" style="max-width:420px;margin:40px auto"><div style="display:flex;align-items:center;gap:12px;margin-bottom:14px">${LOGO}<h2 style="margin:0">Entrar na AppRocha</h2></div>
+const vLogin=()=>`<div class="card sec" style="max-width:420px;margin:40px auto"><div style="display:flex;align-items:center;gap:12px;margin-bottom:14px"><img src="img/icon.png" width="48" alt=""><h2 style="margin:0">Entrar na AppRocha</h2></div>
  <form id="fLogin" class="fg" style="grid-template-columns:1fr"><label for="lg_e">Email<input id="lg_e" type="email" name="email" autocomplete="username" required></label>
  <label for="lg_s">Palavra-passe<input id="lg_s" type="password" name="senha" autocomplete="current-password" required></label>
  <p class="note" id="lg_m" role="alert" style="margin:0"></p>
