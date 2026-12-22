@@ -43,6 +43,8 @@ const db={meteo,estacoes:['a','b','c','d','e'].map((id,i)=>({id,nome:'Estação 
   await p.waitForFunction(()=>document.body.textContent.includes('Dados: base de dados partilhada'));
   const cartao=p.locator('#sensorFolha');
   const ler=async()=>(await cartao.innerText()).replace(/\s+/g,' ');
+  // o redesenho vem uns instantes depois de gravar: espera pelo texto, e reprova se não chegar em 5 s
+  const surge=async re=>{let t='';for(const fim=Date.now()+5000;Date.now()<fim;await p.waitForTimeout(50)){t=await ler();if(re.test(t))return}assert.match(t,re)};
   const foto=async file=>{if(process.env.CAPTURAS)await p.screenshot({path:path.join(process.env.CAPTURAS,file+'.png')})};
   assert.match(await ler(),/Folha molhada.*75 %.*Canal 4.*09:55/i);
   await foto('auto');
@@ -75,7 +77,7 @@ const db={meteo,estacoes:['a','b','c','d','e'].map((id,i)=>({id,nome:'Estação 
    testes:[false,false,true,true,false,true,false,true]});
   console.log('OK · Canal automático, histórico, regra horária e cobertura do modelo');
   for(const [id,re] of [['c',/Folha seca.*0 %/i],['d',/Leitura antiga/i],['b',/Escolher canal/i]]){
-   await p.selectOption('#metEst',id);assert.match(await ler(),re);
+   await p.selectOption('#metEst',id);await surge(re);
    if(id==='d')assert.doesNotMatch(await ler(),/Folha molhada/i);
    assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
   }
@@ -91,9 +93,9 @@ const db={meteo,estacoes:['a','b','c','d','e'].map((id,i)=>({id,nome:'Estação 
   await p.selectOption('#folhaCanal','8');
   await p.click('#folhaGuardar');
   await p.waitForFunction(()=>window.__FALSO.escritas===1);
-  assert.match(await ler(),/A sincronizar.*Canal 8/i);
+  await surge(/A sincronizar.*Canal 8/i);
   assert.equal(await p.evaluate(async()=>(await import('./js/dados.js')).S.estacoes.get('b').canalFolha),8);
-  await p.selectOption('#metEst','a');assert.match(await ler(),/Canal 4/i);
+  await p.selectOption('#metEst','a');await surge(/Canal 4/i);
   await p.evaluate(()=>location.hash='modelos');
   await p.locator('[data-det="mStem"] summary').click();
   // A estação 'a' tem a série medida pelo canal 4, por isso o texto é o do sensor. O estado
