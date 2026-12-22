@@ -109,6 +109,7 @@ canais_folha = {}
 if os.environ.get('EC_APP') and os.environ.get('EC_KEY'):
     try:
         correr('python3', 'agora.py'); A = json.load(open(os.path.join(B, 'agora.json'))); escrever('agora', A)
+        print('agora:', json.dumps(A, ensure_ascii=False), file=sys.stderr)   # fica no registo, para comparar com o Worker (docs/FASE2.md)
         # A lista vazia também vale: diz ao sync.py que já se perguntou e a estação não tem sonda,
         # para ele não gastar outro pedido no device/callbacks a cada passagem.
         canais_folha = {est: (o['folha'].get('canais') or []) for est, o in A.items()

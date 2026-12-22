@@ -15,6 +15,9 @@ Só o que o utilizador decidiu ou o que custou a aprender. Detalhe de implementa
 - **Passagem leve ou completa decide-se uma só vez**, ao descarregar (22-12-2026), e o `hora.py` obedece: sem isso o histórico podia correr sem os dados e ser refeito do vazio.
 - A vigia não dá por resolvido o que uma passagem leve não verificou.
 
+- **O Worker do tempo atual não toca na produção sem aprovação** (22-12-2026): em sombra não tem chave do Supabase. `worker-tempo/tempo.mjs` e `sync/agora.py` têm de dar o mesmo.
+- A vigia de fora só avisa às 3 h sem atualizações: o agendamento do GitHub já teve intervalos normais de 146 min.
+
 ## Estações e meteorologia
 - **Estação base dos modelos: MeteoPóvoa II (ILAMAS22)**, por ter o sensor de folha molhada (WN35, canal 1). MeteoPóvoa (ILAMAS7) é plano B. **A troca é sempre à mão** pelo utilizador; a app só avisa (`estAviso`), nunca troca sozinha.
 - Fonte do histórico por idade: hoje + 7 dias Ecowitt; mais antigo WU; horas em falta ERA5. Anos 2016+ reconstruídos com ERA5 **só temperatura, humidade e chuva**, nas duas estações, **uma por passagem** (alternar por hora; as duas juntas deram HTTP 429 na previsão).
