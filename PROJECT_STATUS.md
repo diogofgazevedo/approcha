@@ -1,6 +1,6 @@
 # Estado do projeto — 22-12-2026
 
-Publicado a 22-12 (cache da PWA `approcha-v5`): nova navegação, ficha de tratamento com volume total e site sem o histórico do pomar.
+Publicado a 22-12 (cache da PWA `approcha-v6`): nova navegação, ficha de tratamento com volume total e site sem o histórico do pomar.
 
 ## Tráfego e executores (22-12, fase 1)
 - `supabase.py` pede respostas comprimidas e `baixar-hora` decide a passagem (`passagem.py`): leve = só `config` e `estacoes`; completa = tudo. Medido na placa de rede: 14,1 MB → 1,8 MB (completa) e 16 KB (leve), ficheiros iguais. O registo de cada execução mostra «tráfego do Supabase».
@@ -8,11 +8,11 @@ Publicado a 22-12 (cache da PWA `approcha-v5`): nova navegação, ficha de trata
 - `ubuntu-slim` em hora, testes, sensores e vies; DGAV continua em `ubuntu-latest`. Agendamento de 15 min igual (o GitHub salta a maioria: ~27/dia).
 - Fase 2 (`docs/FASE2.md`): Worker `worker-tempo/` em **modo sombra** até 24-12 10:00 (sem acesso ao Supabase). Comparar com `sombra.yml` (versão do ramo `claude/rotulos-fertilizantes`). A passagem definitiva precisa de aprovação. Repositório privado só depois.
 
-## Paragem da ILAMAS7 (diagnóstico de 22-12, histórico ainda por mexer)
-- Sem leituras de 19-12 06:45 a 22-12 09:40, nem na Ecowitt nem na WU. A ILAMAS22 falhou também de 19-12 06:50 a 10:45.
-- O contador mensal/anual subiu 28,7 mm nesse intervalo (ILAMAS22: 32,1): é medição real, mas só o total. A Ecowitt voltou com 12,0 mm já contados e o `ec_day` põe-nos todos na hora 9 de 22-12.
-- O dia 20-12 ficou marcado em `ecvazios`: mesmo que apareçam leituras, já não são pedidas. O ERA5 preenche 19-12 a partir de 25-12, e 20 e 21-12 a partir de 26 e 27-12.
-- Por aprovar pelo dono: corrigir a chuva dessa hora e desmarcar os dias se aparecerem dados da consola.
+## Horas em falta e paragem da ILAMAS7 (22-12)
+- `sync.py` (`vizinha_fill`): própria estação > vizinha > ERA5, nas duas estações, de 19-12-2026 em diante. Cada hora diz a origem (`viz`, `e`), o dia conta-as (`viz`, `era5`) e o mês guarda em `auditoria` o registo anterior.
+- ILAMAS7 parada de 19-12 06:45 a 22-12 09:40: 47 h da ILAMAS22. As 7h–9h de 19-12 faltam nas duas e vêm do ERA5 a partir de 25-12.
+- Os 12,0 mm do regresso ficaram fora da chuva (`pac` na hora 9 de 22-12). Contador anual: +28,7 mm na paragem (ILAMAS22: 32,1), não distribuídos.
+- O histórico não guarda pressão em nenhuma estação (só o tempo atual).
 
 ## Navegação e ficha de tratamento (22-12, patch do Codex sobre `f7ba53a`, com correções)
 - Barra do telemóvel: Hoje, Pomares, Registar, Caderno, Mais (Previsão, Riscos e Tratamentos dentro de «Mais», com o contador de alertas). Painel com atalhos «Ditar ou escrever», «Tratamento», «Ler rótulo».

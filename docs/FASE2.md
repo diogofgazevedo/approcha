@@ -1,6 +1,6 @@
 # Fase 2 — tempo atual na Cloudflare
 
-**Estado: ensaio em modo sombra a decorrer, de 22-12-2026 10:00 a 24-12-2026 10:00.** Primeiras passagens confirmadas nas duas estações; `NTFY_TOPICO` ainda por configurar (os avisos ficam em fila). CPU por confirmar em Metrics.
+**Estado: ensaio em modo sombra a decorrer, de 22-12-2026 10:00 a 24-12-2026 10:00.** Primeiras passagens confirmadas nas duas estações; `NTFY_TOPICO` ainda por configurar (os avisos ficam em fila). CPU às 10:30 de 22-12: 1 ms, 8 invocações, zero erros (visto pelo dono).
 A passagem definitiva **só com nova aprovação do dono**.
 
 Objetivo: tempo atual mesmo de 15 em 15 min (o GitHub salta ~70 % das execuções agendadas) e um aviso se o GitHub parar.
@@ -27,6 +27,9 @@ Histórico, previsão, modelos e alertas continuam no GitHub, com o mesmo códig
 ## Critérios para propor a passagem definitiva
 48 h seguidas; ≥ 98 % das passagens feitas e nenhuma interrompida; valores iguais aos do GitHub quando a hora da estação é a mesma;
 humectação foliar presente sempre que a ILAMAS22 responde; CPU abaixo de 10 ms; aviso do ntfy recebido.
+
+Pedido pelo dono para a avaliação final: picos de CPU (Metrics, P99 e máximo, não só a mediana), regularidade das recolhas e consumo previsto
+depois da passagem definitiva **com a escrita no Supabase** (pedidos, tráfego, linhas), tudo dentro dos planos gratuitos.
 
 ## Passagem definitiva (por aprovar)
 1. O Worker grava `config/agora` (o mesmo id: substitui, não duplica). O `hora.yml` só o grava se o existente tiver mais de 30 min.

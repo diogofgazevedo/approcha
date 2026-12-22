@@ -19,6 +19,8 @@ Só o que o utilizador decidiu ou o que custou a aprender. Detalhe de implementa
 - A vigia de fora só avisa às 3 h sem atualizações: o agendamento do GitHub já teve intervalos normais de 146 min.
 
 ## Estações e meteorologia
+- **Horas em falta: própria estação > vizinha > ERA5** (22-12-2026). A própria manda sempre, mesmo que chegue depois; só as horas próprias dão um dia por completo. A humectação foliar não se empresta. O histórico anterior a 19-12-2026 não se mexe.
+- **A chuva acumulada no regresso não se atribui a nenhuma hora**: usa-se a da vizinha e o valor do contador fica em `pac`.
 - **Estação base dos modelos: MeteoPóvoa II (ILAMAS22)**, por ter o sensor de folha molhada (WN35, canal 1). MeteoPóvoa (ILAMAS7) é plano B. **A troca é sempre à mão** pelo utilizador; a app só avisa (`estAviso`), nunca troca sozinha.
 - Fonte do histórico por idade: hoje + 7 dias Ecowitt; mais antigo WU; horas em falta ERA5. Anos 2016+ reconstruídos com ERA5 **só temperatura, humidade e chuva**, nas duas estações, **uma por passagem** (alternar por hora; as duas juntas deram HTTP 429 na previsão).
 - Calibração ERA5 por estação (`ERA5_CAL`: chuva ×1,75/×1,57; humidade +3/+6). Fatores medem-se em **anos**, não em dois anos. Mudar constantes exige subir `ERA5_VER`. Vento e radiação ficam de fora até se medir o desvio.
