@@ -2,7 +2,7 @@
 name: Testes
 on:
   push:
-    paths: ['index.html', 'sw.js', 'css/**', '_headers', 'js/**', 'dados/**', '.gitignore', 'worker/**', 'worker-tempo/**', 'testes/**', 'sync/alertas.js', 'sync/folha.py', 'sync/sync.py', 'sync/agora.py', 'sync/hora.py', 'sync/passagem.py', 'sync/supabase.py', 'sync/vigia.py', '.github/workflows/testes.yml']
+    paths: ['index.html', 'sw.js', 'css/**', '_headers', 'js/**', 'dados/**', '.gitignore', 'worker/**', 'worker-tempo/**', 'testes/**', 'sync/alertas.js', 'sync/folha.py', 'sync/sync.py', 'sync/agora.py', 'sync/hora.py', 'sync/passagem.py', 'sync/supabase.py', 'sync/copia.py', 'sync/vigia.py', '.github/workflows/testes.yml']
   workflow_dispatch:
 permissions: { contents: read }
 # um envio novo no mesmo ramo substitui o teste anterior: poupa minutos num repositório privado
@@ -16,6 +16,8 @@ jobs:
       SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
     steps:
       - uses: actions/checkout@v4
+      - name: Cópia de segurança (sem rede nem segredos)
+        run: python3 testes/test_copia.py
       - name: Nada de privado no repositório
         run: node --test testes/privacidade.mjs
       - name: Humectação foliar (Python, sem rede nem segredos)

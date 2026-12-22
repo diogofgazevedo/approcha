@@ -39,7 +39,7 @@ App de gestão de um pomar de pera Rocha (Póvoa/Lamas, Cadaval, 5,46 ha, nove p
 - Commits: `git -c user.name="AppRocha" -c user.email="noreply@anthropic.com" commit`; terminar com as linhas de atribuição que a sessão indicar.
 - Fluxo normal: commit → `git push origin main` (publica o site sozinho) → confirmar `testes.yml` verde. O Claude **publica**; o utilizador reserva para si apenas: escritas na base real, importação de histórico e alteração de limiares agronómicos.
 - `gh` GraphQL está bloqueado: disparar workflows com `gh api repos/diogofgazevedo/approcha/actions/workflows/<f>/dispatches -f ref=main -F 'inputs[x]=y'` (um workflow acabado de empurrar dá 404 ~20 s).
-- Workflows: `hora.yml` (4×/h: tempo atual, histórico, previsão, alertas, vigia), `dgav.yml` (mensal), `testes.yml`, `sensores.yml` (sonda às estações, input `estacao`), `vies.yml` (calibração ERA5).
+- Workflows: `hora.yml` (4×/h: tempo atual, histórico, previsão, alertas, vigia), `dgav.yml` (mensal), `testes.yml`, `sensores.yml` (sonda às estações, input `estacao`), `vies.yml` (calibração ERA5), `copia.yml` (cópia cifrada com ensaio de reposição, `docs/COPIAS.md`).
 
 ## Segurança (inegociável)
 
