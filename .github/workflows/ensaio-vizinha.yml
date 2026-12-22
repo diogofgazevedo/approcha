@@ -1,0 +1,38 @@
+# TEMPORÁRIO: ensaio do preenchimento com a estação vizinha nos dados reais. Só lê; não grava no Supabase.
+name: Ensaio vizinha
+on: { push: { branches: ['claude/rotulos-fertilizantes'], paths: ['.github/workflows/ensaio-vizinha.yml'] } }
+permissions: { contents: read }
+jobs:
+  ver:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env: { SUPABASE_URL: '${{ secrets.SUPABASE_URL }}', SUPABASE_SERVICE_KEY: '${{ secrets.SUPABASE_SERVICE_KEY }}', WU_KEY: '${{ secrets.WU_KEY }}', EC_APP: '${{ secrets.EC_APP }}', EC_KEY: '${{ secrets.EC_KEY }}' }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/cache@v4
+        with: { path: ~/.cache/ms-playwright, key: pw-1.49-chromium }
+      - run: npm i --no-save --no-audit --no-fund playwright@1.49.1 && npx playwright install chromium
+      - run: python3 sync/supabase.py baixar config meteo estacoes parcelas tratamentos insumos
+      - run: |
+          cp -r sync/db /tmp/antes; cp -r sync/db /tmp/depois
+          for n in 1 2; do (cd sync && FOLHA_CANAIS='{"ILAMAS7":[],"ILAMAS22":[1]}' python3 sync.py /tmp/depois/meteo.jsonl 55 | tail -1 | cut -c1-400)
+          python3 - $n <<'P'
+          import json,glob,os,sys
+          le=lambda p:{o['id']:o for o in map(json.loads,open(p))}
+          A,D=le('/tmp/antes/meteo.jsonl'),le('/tmp/depois/meteo.jsonl');P0={k:json.dumps(v['data'].get('dias'),sort_keys=True) for k,v in D.items()}
+          for f in glob.glob('sync/months/*.json'): i=os.path.basename(f)[:-5];D[i]={**D.get(i,{}),'id':i,'data':json.load(open(f))}
+          open('/tmp/depois/meteo.jsonl','w').writelines(json.dumps(o)+'\n' for o in D.values())
+          print('ENSAIO passagem',sys.argv[1],'documentos',len(A),'→',len(D),'alterados nesta passagem',[k for k in D if json.dumps(D[k]['data'].get('dias'),sort_keys=True)!=P0.get(k)])
+          o=lambda x:'.' if not x else 'v' if x.get('viz') else 'e' if x.get('e') else 'P'
+          for k in sorted(D):
+              a,d=(A.get(k) or {'data':{}})['data'].get('dias',{}),D[k]['data'].get('dias',{})
+              if '2026-12' in k or a!=d:
+                  m=[x for x in sorted(set(a)|set(d)) if a.get(x)!=d.get(x)]
+                  if len(m)>8: print('ENSAIO',k,len(m),'dias mudados',m[0],m[-1],{(a.get(x) or {}).get('fonte') for x in m},'→',{d[x]['fonte'] for x in m});continue
+                  for x in m: print('ENSAIO',k,x,'antes',''.join(map(o,(a.get(x) or {}).get('h',[]))) or 'sem dia',(a.get(x) or {}).get('chuva'),'| depois',''.join(map(o,d[x]['h'])),d[x]['chuva'],d[x]['tmin'],d[x]['tmax'],d[x]['molh'],d[x]['fonte'])
+          d=D['ILAMAS7_2026-12']['data'];print('ENSAIO hora 9:',d['dias']['2026-12-22']['h'][9],'| hora 5 de 20:',d['dias']['2026-12-20']['h'][5]);print('ENSAIO auditoria',{k:(v['antes'] or {}).get('chuva') if v['antes'] else None for k,v in d.get('auditoria',{}).items()},'tamanho do mês',len(json.dumps(d)))
+          own=lambda S,k:{(x,h['h']):{c:v for c,v in h.items() if c not in('pviz','pac','p')} for x,r in S[k]['data']['dias'].items() for h in r.get('h',[]) if h and o(h)=='P' and x<'2026-12-22'}
+          for k in('ILAMAS7_2026-12','ILAMAS22_2026-12'): a,b=own(A,k),own(D,k);print('ENSAIO medições próprias',k,len(a),'→',len(b),'perdidas ou mudadas',sum(b.get(q)!=v for q,v in a.items()))
+          P
+          done
+          for x in antes depois; do echo "MODELOS $x $(node testes/ensaios/modelos_estacao.cjs /tmp/$x)"; done; echo "RAPIDO $(node testes/rapido.js /tmp/depois)"

@@ -84,6 +84,7 @@ test('O frio utiliza só horas válidas e assinala a presença do ERA5',()=>{
  dias[0]={fonte:'ERA5 (estimado)',era5:24,h:[null,{t:7.2},{t:0},{t:null}]};
  assert.equal(frioHistorico(dias).valor,3265);
  assert.equal(origemTempo(dias),'Estação + ERA5');assert.equal(origemTempo(dias.slice(0,1)),'ERA5');
+ const V={fonte:'MeteoPóvoa II (estação vizinha)',viz:1,h:[{t:1,viz:'ILAMAS22'}]};assert.equal(origemTempo([V]),'estação vizinha');assert.equal(origemTempo([{...V,h:[...V.h,{t:2}]}]),'Estação + estação vizinha');
 });
 test('Não observado é diferente de uma observação negativa',()=>{
  assert.equal(resultadoObservado({}),null);

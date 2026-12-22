@@ -89,12 +89,12 @@ export function ligarSensor(){
  };
 }
 
-function hoursCell(d){const n=(d.h||[]).filter(Boolean).length;if(!n)return 'diário';const full=d.data<today()?24:new Date().getHours()+1;return n>=full?String(n):`<span class="tag t1" title="Horas em falta">${n}/${full}</span>`}
+function hoursCell(d){const n=(d.h||[]).filter(Boolean).length;if(!n)return 'diário';const full=d.data<today()?24:new Date().getHours()+1;const viz=d.viz?` <span class="note" title="Horas medidas pela estação vizinha">(${d.viz} da vizinha)</span>`:'';return (n>=full?String(n):`<span class="tag t1" title="Horas em falta">${n}/${full}</span>`)+viz}
 function syncBox(est){
  const s=S.config.get('sync')?.[est.id];const src=[est.ecowitt&&'Ecowitt',est.wu&&'Weather Underground',est.wcloud&&'Weathercloud'].filter(Boolean);
  if(!src.length)return `<div class="card" style="margin-bottom:16px"><b>Sincronização automática não configurada</b><p class="note" style="margin-top:4px">Edite a estação em <a href="#estacoes">Estações</a> e indique o MAC Ecowitt, o ID Weather Underground e/ou o ID Weathercloud.</p></div>`;
  const age=s?.last?(Date.now()-Date.parse(s.last))/36e5:null;const n=age==null?9:age<2?0:age<6?1:2;
- return `<div class="card" style="margin-bottom:16px"><div class="row" style="justify-content:space-between"><b>Sincronização automática · ${esc(src.join(' + '))}</b><span class="tag t${n}">${age==null?'Ainda sem sincronização':age<2?'Em dia':'Atrasada'}</span></div><p class="note" style="margin-top:4px">${s?.last?'Última: '+esc(new Date(s.last).toLocaleString('pt-PT'))+' via '+esc(s.fonte||'?')+(s.emFalta?' · '+esc(s.emFalta)+' dias antigos ainda por descarregar':'')+(s.era5?' · '+esc(s.era5)+' (estimado, corrigido pela estação)':'')+(s.era5h?' · '+esc(s.era5h)+' (temperatura, humidade e chuva, aferidas pela estação)':'')+(s.dif?' · a WU não bateu certo com a Ecowitt: '+esc(s.dif):'')+(s.erro?' · aviso: '+esc(s.erro):''):'Os dados chegam de hora a hora; a fonte principal é usada e as horas em falta são preenchidas com as outras.'}</p></div>`;
+ return `<div class="card" style="margin-bottom:16px"><div class="row" style="justify-content:space-between"><b>Sincronização automática · ${esc(src.join(' + '))}</b><span class="tag t${n}">${age==null?'Ainda sem sincronização':age<2?'Em dia':'Atrasada'}</span></div><p class="note" style="margin-top:4px">${s?.last?'Última: '+esc(new Date(s.last).toLocaleString('pt-PT'))+' via '+esc(s.fonte||'?')+(s.emFalta?' · '+esc(s.emFalta)+' dias antigos ainda por descarregar':'')+(s.viz?' · em falta na estação: '+esc(s.viz):'')+(s.era5?' · '+esc(s.era5)+' (estimado, corrigido pela estação)':'')+(s.era5h?' · '+esc(s.era5h)+' (temperatura, humidade e chuva, aferidas pela estação)':'')+(s.dif?' · a WU não bateu certo com a Ecowitt: '+esc(s.dif):'')+(s.erro?' · aviso: '+esc(s.erro):''):'Os dados chegam de hora a hora; a fonte principal é usada e as horas em falta são preenchidas com as outras.'}</p></div>`;
 }
 
 /* ---------- Precipitação: ano hidrológico (out–set), mês e dia ---------- */
@@ -404,6 +404,7 @@ function diaDados(estId,last){
  return {dia,d,H,sem,comDados,tem:k=>H.some(x=>x&&x[k]!=null),
   prev:days(estId,addD(dia,-1),addD(dia,-1)).length>0,next:dia<last};
 }
+const nomeEst=x=>{const id=x?.viz||x?.pviz;return S.estacoes.get(id)?.nome||id||'estação vizinha'};
 function vDia(est,last){
  if(!last)return '';
  const D=diaDados(est.id,last),hs=D.H.filter(Boolean);
@@ -423,7 +424,8 @@ function vDia(est,last){
   [fn(chuva,1)+' mm',`${hs.filter(x=>(x.p||0)>=0.2).length} h com chuva`,'Chuva'],
   [vv.length?fn(Math.max(...vv))+' km/h':'—',gg.length?'rajada '+fn(Math.max(...gg))+' km/h':'média horária mais alta','Vento'],
   [molh+' h',cobertura,'Folha molhada']];
- const col=[['h','Hora',x=>pad(x.h)+'h',''],['t','T °C',x=>fn(x.t),'n'],['hr','HR %',x=>fn(x.hr,0),'n'],['p','Chuva mm',x=>fn(x.p,1),'n'],
+ const nViz=hs.filter(x=>x.viz).length,nEra=hs.filter(x=>x.e).length,nPviz=hs.filter(x=>x.pviz).length,nomeViz=esc(nomeEst(hs.find(x=>x.viz||x.pviz)));
+ const col=[['h','Hora',x=>pad(x.h)+'h'+(x.viz?' <span class="tag t9">vizinha</span>':x.e?' <span class="tag t9">ERA5</span>':''),''],['t','T °C',x=>fn(x.t),'n'],['hr','HR %',x=>fn(x.hr,0),'n'],['p','Chuva mm',x=>fn(x.p,1),'n'],
   ['v','Vento km/h',x=>fn(x.v),'n'],['g','Rajada km/h',x=>fn(x.g),'n'],['rad','Rad. W/m²',x=>fn(x.rad,0),'n'],['w','Folha',x=>{
    const n=canalMedido(D.d,x),v=valorFolha(x.w);
    return n?fn(v,1)+' % · C'+n:v==null?'Estimada':fn(v,1)+' (reg.)';
@@ -433,7 +435,7 @@ function vDia(est,last){
   <div class="chart" style="height:240px"><canvas id="chDia" aria-label="Temperatura e chuva hora a hora"></canvas></div>
   ${det('diaTab','Ver as horas em tabela',`<div class="scroll" style="margin-top:12px"><table><thead><tr>${col.map(([,l,,c])=>`<th class="${c}">${esc(l)}</th>`).join('')}</tr></thead>
   <tbody>${hs.map(x=>`<tr${wet(x)?' style="background:color-mix(in srgb,var(--blue) 12%,transparent)"':''}>${col.map(([,,f,c])=>`<td class="${c}">${f(x)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`,`${hs.length} ${hs.length===1?'hora':'horas'}`)}
-  <p class="note">As horas a azul contam como folha molhada.${medidas?' A percentagem é o máximo horário e C indica o canal da Ecowitt.':''}${estimadas?' Nas horas estimadas usam-se a chuva e a humidade relativa.':''}</p></div>`;
+  <p class="note">As horas a azul contam como folha molhada.${medidas?' A percentagem é o máximo horário e C indica o canal da Ecowitt.':''}${estimadas?' Nas horas estimadas usam-se a chuva e a humidade relativa.':''}${nViz?` ${nViz} ${nViz===1?'hora medida':'horas medidas'} pela ${nomeViz}, porque esta estação esteve parada.`:''}${nPviz?` A chuva da hora em que a estação voltou é a da ${nomeViz}: o contador trazia chuva acumulada.`:''}${nEra?` ${nEra} ${nEra===1?'hora estimada':'horas estimadas'} pelo ERA5.`:''}</p></div>`;
 }
 
 /* ---------- Leitura diária & importação ---------- */

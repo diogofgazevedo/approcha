@@ -115,7 +115,7 @@ if os.path.exists(cam):
         if not linha.strip(): continue
         m = (json.loads(linha).get('data') or {})
         for ds, rec in (m.get('dias') or {}).items():
-            if rec.get('era5') or rec.get('tmed') is None: continue   # só dias medidos
+            if rec.get('era5') or rec.get('viz') or rec.get('tmed') is None: continue   # só dias medidos
             por_est.setdefault(m.get('est') or '?', {})[ds] = rec
     nomes = sorted(por_est)
     if len(nomes) == 2:

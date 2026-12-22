@@ -25,7 +25,7 @@ for line in open(dump):
     if not isinstance(d.get('dias'), dict) or d.get('est') != EST: continue
     for k, v in d['dias'].items():
         for x in (v.get('h') or []):
-            if x and not x.get('e') and x.get('t') is not None: S[(k, x['h'])] = x
+            if x and not x.get('e') and not x.get('viz') and x.get('t') is not None: S[(k, x['h'])] = x
 if not S: sys.exit(f'{EST}: sem horas da estação no dump')
 ds = sorted({k for k, _ in S}); a, b = ds[0], ds[-1]
 print(f'{EST}: {len(S)} horas da estação, de {a} a {b}')

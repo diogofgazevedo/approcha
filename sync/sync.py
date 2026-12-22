@@ -93,9 +93,14 @@ LIM_EC = str(today - dt.timedelta(days=EC_JAN))   # dias a partir daqui (inclusi
 def so_era5(d):
     return bool(d) and bool(d.get('era5')) and str(d.get('fonte') or '').startswith('ERA5')
 
+# Hora medida pela própria estação: nem da vizinha ('viz') nem estimada pelo ERA5 ('e'). Só estas contam para
+# dar um dia por completo — uma hora emprestada nunca pode impedir que se vá buscar a verdadeira.
+propria = lambda x: bool(x) and not x.get('viz') and not x.get('e')
+proprias = lambda d: sum(1 for x in (d or {}).get('h') or [] if propria(x))
+
 def complete(k, d):
     st, ds = k.rsplit('_', 1)
-    n = sum(1 for x in d.get('h', []) if x)
+    n = proprias(d)
     # dia reconstruído com o ERA5: dentro do período da estação a WU ainda o pode dar, e manda ela
     if so_era5(d) and ds >= STATIONS.get(st, '9999'): return False
     if 'Ecowitt' in str(d.get('fonte') or ''):
@@ -187,6 +192,12 @@ def ec_historico(st, d, grupos):
                      wind_speed_unitid=7, rainfall_unitid=12, solar_irradiance_unitid=16)
 
 
+def regresso(h, hh, conta, prev):
+    """Primeira hora depois de uma falha: o contador do dia volta com a chuva que caiu entretanto (ou que a consola
+    juntou), e não se sabe a que horas. Não se atribui a esta hora: fica em `pac`, só para auditoria. Devolve esse valor."""
+    return round(max(0.0, conta - prev), 2) if hh and not h[hh - 1] else 0
+
+
 def ec_day(st, d):
     grupos = 'outdoor,rainfall,wind,solar_and_uvi'
     n = sensores[st]['canal']
@@ -214,9 +225,11 @@ def ec_day(st, d):
         if not ts: continue
         m = lambda S: (lambda a: round(sum(a) / len(a), 1) if a else None)([S[t] for t in ts if S.get(t) is not None])
         rr = [R[t] for t in ts if R.get(t) is not None]
+        pac = regresso(h, hh, rr[0], prev) if rr else 0
+        if pac: prev = rr[0]
         end = rr[-1] if rr else prev
         p = end - prev if end >= prev else end; prev = end
-        x = {'h': hh, 't': m(T), 'hr': (lambda v: None if v is None else round(v))(m(HR)), 'p': round(max(0.0, p), 2)}
+        x = {'h': hh, 't': m(T), 'hr': (lambda v: None if v is None else round(v))(m(HR)), 'p': round(max(0.0, p), 2), **({'pac': pac} if pac else {})}
         if m(V) is not None: x['v'] = m(V)
         gst = [G[t] for t in ts if G.get(t) is not None]
         if gst: x['g'] = max(gst)
@@ -237,7 +250,7 @@ def folha_fill(st):
         d = today - dt.timedelta(days=i)
         rec = atual(st, d)
         if (st, d) in consultados or not rec: continue
-        if not any(x and x.get('w') is None for x in rec.get('h', [])): continue   # já está completo
+        if not any(propria(x) and x.get('w') is None for x in rec.get('h', [])): continue   # já está completo
         try:
             W = por_hora(ec_historico(st, d, f'leaf_ch{n}'), n, d)
         except RuntimeError as e:
@@ -277,7 +290,7 @@ def retificar(velho, novo):
     vh = velho.get('h') or []
     for i in range(24):
         x = vh[i] if i < len(vh) else None
-        if x and not h[i]: h[i] = x; add += 1
+        if propria(x) and not h[i]: h[i] = x; add += 1
     # a molhagem foliar que só a Ecowitt dá vai pelo `anterior` do resume, que a devolve hora a hora
     r = resume(h, 'Weather Underground' + (' + Ecowitt' if add else ''), velho)
     # o que não bate certo entre as duas fontes fica apontado: por norma os valores têm de ser iguais
@@ -291,14 +304,16 @@ def day(st, d):
     if not KEY: raise RuntimeError('sem chave WU')
     url = f"https://api.weather.com/v2/pws/history/hourly?stationId={st}&format=json&units=e&date={d:%Y%m%d}&apiKey={KEY}"
     obs = get(url).get('observations', [])
-    h = [None] * 24; prev = 0.0
+    h = [None] * 24; prev = 0.0; ult = -1
     for o in sorted(obs, key=lambda x: x['obsTimeLocal']):
         hh = int(o['obsTimeLocal'][11:13]); im = o.get('imperial') or {}
         tot = im.get('precipTotal') or 0.0
-        p = max(0.0, tot - prev) if tot >= prev else tot; prev = tot
+        falha = hh > ult + 1; ult = hh   # horas sem resposta nenhuma (uma hora só sem temperatura não é falha do contador)
+        pac = round(max(0.0, tot - prev) * 25.4, 2) if falha else 0
+        p = 0.0 if pac else max(0.0, tot - prev) if tot >= prev else tot; prev = tot
         t = f2c(im.get('tempAvg'))
         if t is None: continue
-        x = {'h': hh, 't': t, 'hr': o.get('humidityAvg'), 'p': round(p * 25.4, 2)}
+        x = {'h': hh, 't': t, 'hr': o.get('humidityAvg'), 'p': round(p * 25.4, 2), **({'pac': pac} if pac else {})}
         if im.get('windspeedAvg') is not None: x['v'] = round(im['windspeedAvg'] * 1.609, 1)
         if im.get('windgustHigh') is not None: x['g'] = round(im['windgustHigh'] * 1.609, 1)
         if o.get('solarRadiationHigh') is not None: x['rad'] = o['solarRadiationHigh']
@@ -308,6 +323,59 @@ def day(st, d):
     if antigo and 'Ecowitt' in str(antigo.get('fonte') or ''):
         antigo = None
     return resume(h, 'Weather Underground', antigo) if any(h) else None
+
+# ---------- horas em falta: estação vizinha e, na falta dela, ERA5 ----------
+# Prioridade, sempre: a própria estação > a vizinha > o ERA5. Cada hora emprestada diz de onde veio (`viz`), sem a
+# humectação foliar, que é de um sensor de outro sítio. Decisão do produtor de 22-12-2026: vale para as interrupções
+# daí em diante (e para a de 19 a 22-12); o histórico anterior não se mexe.
+VIZINHA = {'ILAMAS7': 'ILAMAS22', 'ILAMAS22': 'ILAMAS7'}
+NOME = {'ILAMAS7': 'MeteoPóvoa', 'ILAMAS22': 'MeteoPóvoa II'}
+VIZ_DESDE = '2026-12-19'
+
+def compor(h, v, base=None):
+    """O registo do dia a partir das horas, com a contagem e a origem de cada parte. v: o registo anterior."""
+    v = v or {}
+    nv, ne = sum(1 for x in h if x and x.get('viz')), sum(1 for x in h if x and x.get('e'))
+    base = str(base or v.get('fonte') or 'Weather Underground').split(' + ERA5')[0]
+    for n in NOME.values(): base = base.replace(f' + {n} (estação vizinha)', '')
+    if not any(propria(x) for x in h): base = None
+    viz = next((NOME[x['viz']] + ' (estação vizinha)' for x in h if x and x.get('viz')), None)
+    fonte = ' + '.join(x for x in (base, viz, 'ERA5' if ne else None) if x)
+    r = resume(h, 'ERA5 (estimado)' if fonte == 'ERA5' else fonte, v)
+    if not r: return r
+    if nv: r['viz'] = nv
+    if ne: r['era5'] = ne
+    if v.get('wu0'): r['wu0'] = 1
+    return r
+
+def guardar_preenchidas(rec, velho):
+    """Um dia pedido de novo traz só as horas da estação: as que já estavam preenchidas mantêm-se onde ela não mediu."""
+    vh = (velho or {}).get('h') or []; h = list(rec['h'])
+    falta = [i for i, x in enumerate(vh) if x and not propria(x) and i < len(h) and not h[i]]
+    if not falta: return rec
+    for i in falta: h[i] = vh[i]
+    return compor(h, {**rec, 'wu0': (velho or {}).get('wu0')})
+
+def vizinha_fill(st):
+    nb = VIZINHA.get(st); d = dt.date.fromisoformat(VIZ_DESDE); n = 0
+    while nb and d <= today:
+        v, u = atual(st, d), atual(nb, d)
+        if u:
+            h = list((v or {}).get('h') or []); h += [None] * (24 - len(h)); antes = list(h)
+            for y in u.get('h') or []:
+                if not propria(y) or y.get('t') is None: continue
+                hh = y['h']; x = h[hh]
+                if d == today and hh >= dt.datetime.now(LX).hour: continue   # a hora em curso ainda pode chegar
+                if propria(x):   # medida pela própria; só a chuva da hora do regresso vem da vizinha
+                    if x.get('pac') and not y.get('pac'): h[hh] = {**x, 'p': y.get('p') or 0, 'pviz': nb}
+                else: h[hh] = {**{k: y[k] for k in ('h', 't', 'hr', 'p', 'v', 'g', 'rad') if y.get(k) is not None}, 'viz': nb}
+            n += sum(1 for x in h if x and x.get('viz'))
+            if h != antes:
+                k = f'{st}_{d}'; orig = have.get(k); put(st, d, compor(h, v))
+                # como estava antes de se lhe mexer pela primeira vez (null: o dia não existia)
+                months[k[:-3]].setdefault('auditoria', {}).setdefault(str(d), {'quando': dt.datetime.now(dt.timezone.utc).isoformat(timespec='seconds'), 'antes': orig})
+        d += dt.timedelta(days=1)
+    return n
 
 changed, got, stop, errors, difs = set(), 0, None, [], []
 
@@ -339,10 +407,10 @@ for st, d in need:
         except Exception as e:
             errors.append(f'{st} {d} Ecowitt: {e}')
         if rec:
-            put(st, d, rec); continue
+            put(st, d, guardar_preenchidas(rec, atual(st, d))); continue
         if (today - d).days > 1:
             ec_vazio(st, d)                      # sem dados na Ecowitt: não lho voltar a pedir
-            if atual(st, d): continue            # e, se o dia já tem dados, não gastar pedidos da WU
+            if proprias(atual(st, d)): continue  # e, se o dia já tem dados da estação, não gastar pedidos da WU
     if stop: continue
     try:
         rec = day(st, d)
@@ -355,14 +423,19 @@ for st, d in need:
     if rec:
         if velho and 'Ecowitt' in str(velho.get('fonte') or ''):
             rec['_dia'] = f'{st} {d}'; rec = retificar(velho, rec); rec.pop('_dia', None)
-        put(st, d, rec)
+        put(st, d, guardar_preenchidas(rec, velho))
     elif velho and 'Ecowitt' in str(velho.get('fonte') or ''):  # a WU não tem este dia: manter o da Ecowitt e não voltar a pedir
         old = dict(velho); old['wu0'] = 1; put(st, d, old)
-    elif (today - d).days > 3 and (f'{st}_{d}' not in have or so_era5(atual(st, d))):  # resposta sem temperatura: marcar para não repetir
+    elif (today - d).days > 3 and (f'{st}_{d}' not in have or not proprias(atual(st, d))):  # resposta sem temperatura: marcar para não repetir
         mid = f'{st}_{str(d)[:7]}'
         m = months.setdefault(mid, {'id': mid, 'est': st, 'mes': str(d)[:7], 'fonte': 'Weather Underground', 'dias': {}})
         m['vazios'] = sorted(set(m.get('vazios', [])) | {str(d)}); changed.add(mid)
     time.sleep(2.1)
+
+viz_n = {}
+for st in STATIONS:
+    try: viz_n[st] = vizinha_fill(st)
+    except Exception as e: errors.append(f'{st} vizinha: {type(e).__name__}')
 
 # ---------- preencher buracos com ERA5 (Open-Meteo, estimado e corrigido pela estação) ----------
 EC_POS = {'ILAMAS7': (39.22978, -9.054172), 'ILAMAS22': (39.232568, -9.050087)}
@@ -442,7 +515,7 @@ def era5_fill(st):
         if v.get('era5'): continue
         for x in v.get('h', []):
             e = x and E.get((k, x['h']))
-            if not e or x.get('t') is None: continue
+            if not e or x.get('t') is None or not propria(x): continue
             a_ = S.setdefault(dt.date.fromisoformat(k), [0, 0.0, 0, 0.0, 0.0, 0.0])
             a_[0] += 1; a_[1] += x['t'] - e['t']
             if x.get('hr') is not None and e['hr'] is not None: a_[2] += 1; a_[3] += x['hr'] - e['hr']
@@ -470,8 +543,7 @@ def era5_fill(st):
             if e['rad'] is not None: x['rad'] = round(e['rad'])
             h[hh] = x; add += 1
         if not add: continue
-        rec = resume(h, ('ERA5 (estimado)' if not v else (v.get('fonte') or 'Weather Underground') + ' + ERA5'), v)
-        rec['era5'] = add; put(st, k, rec); nd += 1; nh += add
+        rec = compor(h, v); put(st, k, rec); nd += 1; nh += add
     era5_info[st] = f'{nd} dias / {nh} horas preenchidos com ERA5'
 
 if not os.environ.get('SEM_ERA5'):
@@ -523,6 +595,7 @@ now = dt.datetime.now(dt.timezone.utc).isoformat(timespec='seconds')
 src = f'Ecowitt ({EC_JAN} dias) + Weather Underground' if EC_APP and EC_KEY else 'Weather Underground'
 status = {st: {'last': now, 'folha': sensores[st], 'fonte': src, 'pedidos': got, 'pedidosEcowitt': ecn,
                'emFalta': sum(1 for d, s in wu_miss[maxd:] if s == st),
+               **({'viz': f'{viz_n[st]} h da {NOME[VIZINHA[st]]}, desde {VIZ_DESDE}'} if viz_n.get(st) else {}),
                **({'era5': era5_info[st]} if st in era5_info else {}),
                **({'era5h': era5_hinfo[st]} if st in era5_hinfo else {}),
                **({'dif': '; '.join(d for d in difs if d.startswith(st))[:200]} if any(d.startswith(st) for d in difs) else {}),

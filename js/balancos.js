@@ -73,13 +73,14 @@ export function balancoAdubacao(linhas,chaves,areaDe,unidadeDe){
 }
 
 export function origemTempo(dias){
- let estacao=false,era=false;
+ let estacao=false,era=false,viz=false;
  for(const d of dias){
   const fonte=String(d.fonte||'').trim();
   if(d.era5||/ERA5/i.test(fonte))era=true;
-  if(!/^ERA5/i.test(fonte)&&(!d.era5||fonte||d.era5<(d.h||[]).filter(Boolean).length))estacao=true;
+  if(d.viz)viz=true;
+  if(d.viz?(d.h||[]).some(x=>x&&!x.viz&&!x.e):!/^ERA5/i.test(fonte)&&(!d.era5||fonte||d.era5<(d.h||[]).filter(Boolean).length))estacao=true;
  }
- return era?(estacao?'Estação + ERA5':'ERA5'):'Estação';
+ return [estacao&&'Estação',viz&&'estação vizinha',era&&'ERA5'].filter(Boolean).join(' + ')||'Estação';
 }
 
 // O quadro de Produções termina em fevereiro. O módulo de frio vai até abril.
