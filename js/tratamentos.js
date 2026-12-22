@@ -159,7 +159,7 @@ function vTrat(){
    const chip=p=>{const o=p.tp?null:ORD[x.id+'|'+prodKey(p)],mx=p.tp?null:maxOf(p);
     const a=ambito(x,p),onde=a.pendente?'Parcelas por confirmar':a.ids.length<x.parcelas.length?a.ids.map(pname).join(', '):'';
     return `<span class="pz ${p.tp==='adj'?'zj':p.tp?'za':'zf'}" title="${esc(p.tp?TPN[p.tp]:'Fitofármaco')}${p.ini?' · '+esc(p.ini):''}${p.subst?' · '+esc(p.subst):''}"><b>${esc(p.nome)}</b>${p.dose!==''&&p.dose!=null?` <span class="d">${esc(fdz(p.dose))} ${esc(p.un||'')}</span>`:''}${!p.tp&&p.ini&&inis.length>1?` <span class="i">${esc(p.ini.split(' (')[0])}</span>`:''}${o?` <i class="tag ${mx&&o.n>mx?'t2':'t9'}" title="Maior contagem nas parcelas desta passagem">${o.pendente?'até ':''}${o.n}.ª${mx?' de '+mx:''}</i>`:''}${onde?` <small>${esc(onde)}</small>`:''}</span>`};
-   const pe=[x.caldaTotal?fdz(x.caldaTotal)+' L no total':x.calda?fn(x.calda,0)+' L/ha de calda':'',x.estadoFen?x.estadoFen.split(' (')[0]:'',x.just||'',x.notas||''].filter(Boolean);
+   const pe=[x.caldaTotal?fdz(x.caldaTotal)+' L no total'+(x.calda?' ('+fn(x.calda,0)+' L/ha)':''):x.calda?fn(x.calda,0)+' L/ha de calda':'',x.estadoFen?x.estadoFen.split(' (')[0]:'',x.just||'',x.notas||''].filter(Boolean);
    return `<article class="trc${x.estado==='Planeado'?' pln':''}">
     <div class="trh"><span class="tnum">${NUMS[x.id]}</span>
      <div class="trq"><b>${fdate(x.data)}</b>${x.hora?' <span class="note">'+esc(x.hora)+'</span>':''}
@@ -544,14 +544,17 @@ function openTrat(rec={},copy=false){
  // As caixas de âmbito não têm atributo name. Se só estas mudarem,
  // preservar até os campos antigos que não existem na ficha atual.
  const original=rec.id&&S.tratamentos.get(rec.id);
- let byTotal=novoT||rec.caldaTotal!=null;
+ // Manda o total, salvo se o registo já traz o volume por hectare (registos antigos, frase ditada).
+ let byTotal=rec.caldaTotal!=null||(novoT&&rec.calda==null);
+ const virg=v=>v==null?'':String(v).replace('.',',');
  const initialVolume=rec.caldaTotal??(num(rec.area)&&num(rec.calda)?+(num(rec.area)*num(rec.calda)).toFixed(6):null);
- E.totalL.value=initialVolume??'';
- const litros=()=>{const v=E.totalL.value.trim().replace(/\s/g,'');return /^\d+(?:[.,]\d+)?$/.test(v)&&num(v)>0?num(v):null};
+ E.totalL.value=virg(initialVolume);
+ // «3.200» e «3 200» são três mil e duzentos: o ponto seguido de três algarismos separa milhares
+ const litros=()=>{let v=E.totalL.value.trim().replace(/\s/g,'');if(/^[1-9]\d{0,2}(\.\d{3})+(,\d+)?$/.test(v))v=v.replace(/\./g,'');return /^\d+(?:[.,]\d+)?$/.test(v)&&num(v)>0?num(v):null};
  const syncVolume=()=>{
   const area=num(E.area.value),total=litros(),rate=num(E.calda.value);
-  if(byTotal)E.calda.value=area>0&&total>0?total/area:'';
-  else E.totalL.value=area>0&&rate>0?+(area*rate).toFixed(6):'';
+  if(byTotal)E.calda.value=area>0&&total>0?+(total/area).toFixed(2):'';
+  else E.totalL.value=area>0&&rate>0?virg(+(area*rate).toFixed(2)):'';
  };
  const showInvalid=e=>{
   const row=e.target.closest('.prow');

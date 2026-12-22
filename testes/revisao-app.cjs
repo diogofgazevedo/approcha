@@ -190,6 +190,9 @@ const db={
     openTrat({data:'2026-03-26',estado:'Realizado',parcelas:['a','b'],produtos});
   });
   assert.equal(await p.locator('#prows .prow').count(),14);
+  assert.equal(await p.inputValue('[name=totalL]'),'');
+  for(const [v,lha] of [['3.200','800'],['1.234,5','308.63'],['997,5','249.38'],['abc','']]){
+   await p.fill('[name=totalL]',v);assert.equal(await p.inputValue('[name=calda]'),lha,v)}
   await p.fill('[name=totalL]','3 200');
   assert.equal(await p.inputValue('[name=calda]'),'800');
   assert.equal(await p.locator('#tcalc').isVisible(),false);
@@ -208,6 +211,10 @@ const db={
   assert.equal(guardado.calda,800);
   assert.equal(guardado.produtos[0].un,'g/hL');
   assert.ok(guardado.avisos.some(a=>a.includes('limite ultrapassado')));
+  // o volume por hectare que já vem no registo (frase ditada) não se perde
+  await p.evaluate(async()=>(await import('./js/tratamentos.js')).openTrat({data:'2026-03-27',parcelas:['a','b'],calda:900,produtos:[{nome:'Produto A'}]}));
+  assert.equal(await p.inputValue('[name=calda]'),'900');assert.equal(await p.inputValue('[name=totalL]'),'3600');
+  await p.click('#fc');
   console.log('OK · Registo com 14 produtos, volume total, IS, avisos e acesso à câmara');
   assert.deepEqual(erros,[]);
   console.log('OK · Observações com data e parcela e validação de contradições');

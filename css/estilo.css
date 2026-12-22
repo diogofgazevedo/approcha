@@ -737,3 +737,8 @@ body,#main{background:var(--bg)}
  #frm:has(.arVolume) .prow:not(.arOpen) .du{grid-template-columns:58px 1fr}
  #frm:has(.arVolume) .prow:not(.arOpen) select[data-k=un]{padding:1px}
 }
+/* ficha de tratamento: campos com contorno no tema claro, margem do produto aberto e barra de guardar encostada ao fundo */
+#frm:has(.arVolume) :is(input:not([type=checkbox]):not([name=totalL]),select,textarea),#frm:has(.arVolume) .chip:not(:has(:checked)){border-color:var(--line)}
+#frm:has(.arVolume) .prow.arOpen{padding:10px}
+#frm .arSave{bottom:-22px;padding-bottom:20px}
+@media(max-width:650px){#frm .arSave{bottom:-14px;padding-bottom:12px}}
