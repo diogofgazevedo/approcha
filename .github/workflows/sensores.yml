@@ -11,7 +11,7 @@ on:
 permissions: { contents: read }
 jobs:
   sensores:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-slim
     timeout-minutes: 10
     env:
       EC_APP: ${{ secrets.EC_APP }}

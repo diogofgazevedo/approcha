@@ -18,7 +18,8 @@ const IDB={db:null,
  abrir(){if(this.db)return this.db;this.db=new Promise((ok,er)=>{try{const r=indexedDB.open('approcha',1);r.onupgradeneeded=()=>{const d=r.result;d.createObjectStore('col');d.createObjectStore('fila',{keyPath:'k'})};r.onsuccess=()=>ok(r.result);r.onerror=()=>er(r.error)}catch(e){er(e)}});return this.db},
  async op(st,modo,f){const d=await this.abrir();return new Promise((ok,er)=>{const t=d.transaction(st,modo),o=t.objectStore(st);let res;const q=f(o);if(q)q.onsuccess=()=>res=q.result;t.oncomplete=()=>ok(res);t.onerror=()=>er(t.error);t.onabort=()=>er(t.error)})},
  lerCol:c=>IDB.op('col','readonly',o=>o.get(c)).catch(()=>null),
- gravarCol:(c,m)=>IDB.op('col','readwrite',o=>o.put(Object.fromEntries(m),c)).catch(()=>{}),
+ // a cópia e as versões gravam-se na mesma transação: nunca ficam dados velhos com a versão nova
+ gravarCol:(c,m,v)=>IDB.op('col','readwrite',o=>{o.put(Object.fromEntries(v||[]),'versoes:'+c);return o.put(Object.fromEntries(m),c)}).catch(()=>{}),
  fila:()=>IDB.op('fila','readonly',o=>o.getAll()).then(l=>(l||[]).sort((a,b)=>a.t-b.t)).catch(()=>[]),
  porNaFila:x=>IDB.op('fila','readwrite',o=>o.put(x)),
  tirarDaFila:k=>IDB.op('fila','readwrite',o=>o.delete(k)).catch(()=>{})
@@ -28,20 +29,31 @@ const semRede=e=>!navigator.onLine||!e||!e.code||/fetch|network|load failed|time
 const avisarFila=d=>window.dispatchEvent(new CustomEvent('approcha-fila',{detail:d}));
 
 const PAG=1000;
-async function lerColecao(c){
- await cliente();
- const m=new Map();
+// Lê todas as páginas de uma pergunta (o PostgREST devolve no máximo 1000 linhas de cada vez).
+async function paginas(c,campos,ids){
+ await cliente();const l=[];
  for(let i=0;;i+=PAG){
-  const {data,error}=await sb.from('docs').select('id,dados').eq('colecao',c).order('id').range(i,i+PAG-1);
+  let q=sb.from('docs').select(campos).eq('colecao',c);if(ids)q=q.in('id',ids);
+  const {data,error}=await q.order('id').range(i,i+PAG-1);
   if(error)throw error;
-  for(const r of data)m.set(r.id,r.dados);
-  if(data.length<PAG)break;
+  l.push(...data);if(data.length<PAG)return l;
  }
- return m;
+}
+// Traz só o que mudou: pergunta as versões (a base sobe `versao` a cada escrita) e pede os documentos novos ou com
+// outra versão. Sem cópia, ou se mudou muita coisa, lê a coleção inteira. m: id → dados; v: id → versao.
+async function lerColecao(c,m,v){
+ const inteira=async()=>{const l=await paginas(c,'id,dados,versao');return {docs:l,ids:new Set(l.map(r=>r.id))}};
+ if(!m?.size||!v?.size)return inteira();
+ const vs=await paginas(c,'id,versao'),mudou=vs.filter(r=>r.versao==null||!m.has(r.id)||v.get(r.id)!==r.versao).map(r=>r.id);
+ if(mudou.length>Math.max(20,vs.length/2))return inteira();
+ const docs=[];for(let i=0;i<mudou.length;i+=50)docs.push(...await paginas(c,'id,dados,versao',mudou.slice(i,i+50)));
+ return {docs,ids:new Set(vs.map(r=>r.id))};
 }
 
 function criarBD(){
  const cache=new Map();      // colecao → Map(id → dados)
+ const versoes=new Map();    // colecao → Map(id → versao); sem versão = alterado aqui, volta a pedir-se
+ const vDe=c=>{if(!versoes.has(c))versoes.set(c,new Map());return versoes.get(c)};
  const ouvintes=new Map();   // colecao → Set({ok,err})
  let canal=null,offline=false,nFila=0,aEnviar=null;
  const snap=(c,fc=false)=>({docs:[...(cache.get(c)||new Map())].map(([id,d])=>({id,data:()=>d})),metadata:{fromCache:fc}});
@@ -53,12 +65,12 @@ function criarBD(){
   if(canal)return;try{await cliente()}catch(e){return}if(canal)return;
   canal=sb.channel('docs').on('postgres_changes',{event:'*',schema:'public',table:'docs'},p=>{
    const r=p.eventType==='DELETE'?p.old:p.new;const c=r?.colecao;if(!c||!cache.has(c))return;
-   if(p.eventType==='DELETE')cache.get(c).delete(r.id);else cache.get(c).set(r.id,r.dados);
+   if(p.eventType==='DELETE'){cache.get(c).delete(r.id);vDe(c).delete(r.id)}else{cache.get(c).set(r.id,r.dados);r.versao==null?vDe(c).delete(r.id):vDe(c).set(r.id,r.versao)}
    agendar(c);guardarCopia(c);
   }).subscribe();
  }
- const gT={};const guardarCopia=c=>{clearTimeout(gT[c]);gT[c]=setTimeout(()=>cache.has(c)&&IDB.gravarCol(c,cache.get(c)),1500)};
- const local=(c,id,d)=>{if(!cache.has(c))return;if(d===undefined)cache.get(c).delete(id);else cache.get(c).set(id,d);agendar(c);guardarCopia(c)};
+ const gT={};const guardarCopia=c=>{clearTimeout(gT[c]);gT[c]=setTimeout(()=>cache.has(c)&&IDB.gravarCol(c,cache.get(c),vDe(c)),1500)};
+ const local=(c,id,d)=>{if(!cache.has(c))return;vDe(c).delete(id);if(d===undefined)cache.get(c).delete(id);else cache.get(c).set(id,d);agendar(c);guardarCopia(c)};
  // envia a fila pela ordem em que foi feita; para na primeira falha de rede
  async function enviar(){
   if(aEnviar)return aEnviar;
@@ -84,8 +96,11 @@ function criarBD(){
  document.addEventListener('visibilitychange',()=>{if(!document.hidden&&(offline||nFila))refrescar()});
  setInterval(()=>{if(nFila&&navigator.onLine)enviar()},60000);
  async function ler(c,silencioso){
-  try{const m=await lerColecao(c);for(const x of await IDB.fila())if(x.c===c){if(x.dados===null)m.delete(x.id);else m.set(x.id,x.dados)}
-   cache.set(c,m);offline=false;estado();avisar(c);IDB.gravarCol(c,m)}
+  try{const antes=new Set(cache.get(c)?.keys()),{docs,ids}=await lerColecao(c,cache.get(c),vDe(c)),m=new Map(cache.get(c)),v=vDe(c);
+   for(const id of antes)if(!ids.has(id)){m.delete(id);v.delete(id)}              // apagado noutro sítio
+   for(const r of docs)if(!(v.get(r.id)>r.versao)){m.set(r.id,r.dados);r.versao==null?v.delete(r.id):v.set(r.id,r.versao)}   // o tempo real pode já ter trazido uma versão mais nova
+   for(const x of await IDB.fila())if(x.c===c){v.delete(x.id);if(x.dados===null)m.delete(x.id);else m.set(x.id,x.dados)}
+   cache.set(c,m);offline=false;estado();avisar(c);IDB.gravarCol(c,m,v)}
   catch(e){if(semRede(e)&&cache.has(c)){offline=true;estado();if(!silencioso)avisar(c,true)}else if(!silencioso)for(const x of ouvintes.get(c)||[])x.err(e)}
  }
  IDB.fila().then(l=>{nFila=l.length;if(nFila)enviar();else estado()});
@@ -111,7 +126,7 @@ function criarBD(){
     const o={ok,err:err||(()=>{})};const novo=!ouvintes.has(c);if(novo)ouvintes.set(c,new Set());ouvintes.get(c).add(o);
     ligarTempoReal();
     if(cache.has(c))setTimeout(()=>ok(snap(c,offline)),0);
-    else if(novo)(async()=>{const g=await IDB.lerCol(c);if(g&&!cache.has(c)){const m=new Map(Object.entries(g));for(const x of await IDB.fila())if(x.c===c){if(x.dados===null)m.delete(x.id);else m.set(x.id,x.dados)}cache.set(c,m);avisar(c,true)}ler(c)})();
+    else if(novo)(async()=>{const gv=await IDB.lerCol('versoes:'+c),g=await IDB.lerCol(c);/* versões primeiro: outro separador pode gravar a meio */if(g&&!cache.has(c)){versoes.set(c,new Map(Object.entries(gv||{})));const m=new Map(Object.entries(g));for(const x of await IDB.fila())if(x.c===c){if(x.dados===null)m.delete(x.id);else m.set(x.id,x.dados)}cache.set(c,m);avisar(c,true)}ler(c)})();
     return()=>ouvintes.get(c)?.delete(o);
    }
   }}

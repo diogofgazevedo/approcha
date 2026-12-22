@@ -25,6 +25,7 @@ Imprime UMA linha JSON:
 """
 import json, os, sys, glob, subprocess, datetime as dt
 from zoneinfo import ZoneInfo
+import passagem
 
 B = os.path.dirname(os.path.abspath(__file__)); DB = os.path.join(B, 'db'); W = os.path.join(B, 'escritas')
 agora_lx = dt.datetime.now(ZoneInfo('Europe/Lisbon')); mmdd = agora_lx.strftime('%m-%d')
@@ -57,11 +58,10 @@ def ler_jsonl(nome):
 cfg = {o['id']: (o.get('data') or {}, o.get('version')) for o in ler_jsonl('config')}
 # a tarefa corre 4 vezes por hora (o GitHub salta muitas execuções agendadas): o tempo atual é lido sempre;
 # o histórico WU (limite diário de pedidos), a previsão e os alertas só se a última sincronização tiver 50 min ou mais
-def _ultima():
-    try: return max(dt.datetime.fromisoformat(v['last']) for v in cfg.get('sync', ({}, None))[0].values() if isinstance(v, dict) and v.get('last'))
-    except ValueError: return None
-_u = _ultima()
-HIST = TUDO or _u is None or dt.datetime.now(dt.timezone.utc) - _u >= dt.timedelta(minutes=50)
+_sync = cfg.get('sync', ({}, None))[0]
+_u = passagem.ultima(_sync)
+_dec = passagem.ler(DB)
+HIST = passagem.completa(_sync, TUDO) if _dec is None else _dec
 
 def escrever(doc_id, obj):
     """Prepara a escrita de config/<doc_id> (set, com a versão atual se o documento existir)."""
@@ -166,4 +166,4 @@ if FORMATO == 'artifactdata':
     escritas = [[{'op': e['op'], 'collection': e['path'].split('/')[0], 'doc_id': e['path'].split('/', 1)[1], 'file_path': e['file_path'],
                   **({'if_version': e['ifVersion']} if e.get('ifVersion') else {})} for e in lote] for lote in escritas]
 print('; '.join(resumo + erros) or 'nada a fazer', file=sys.stderr)  # o stdout é o JSON das escritas; o resumo vai para o registo da tarefa
-print(json.dumps({'escritas': escritas, 'push': push, 'resumo': '; '.join(resumo + erros) or 'nada a fazer', 'erros': erros}, ensure_ascii=False))
+print(json.dumps({'escritas': escritas, 'push': push, 'resumo': '; '.join(resumo + erros) or 'nada a fazer', 'erros': erros, 'completa': HIST}, ensure_ascii=False))

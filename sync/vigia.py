@@ -27,9 +27,11 @@ prob = {}
 falhou = os.environ.get('FALHOU', '').strip()
 if falhou: prob['tarefa'] = f'a atualização horária falhou ({falhou})'
 saida = sys.argv[1] if len(sys.argv) > 1 else None
+completa = True   # numa passagem leve, o histórico, a previsão e os alertas não foram verificados
 if saida and os.path.exists(saida) and os.path.getsize(saida):
     try:
-        for e in json.load(open(saida)).get('erros') or []:
+        S_ = json.load(open(saida)); completa = S_.get('completa', True)
+        for e in S_.get('erros') or []:
             prob['passo:' + e.split(':')[0].strip()] = e
     except Exception as e: prob['saida'] = f'resultado da hora ilegível ({e})'
 ag = os.environ.get('VIGIA_AGORA_JSON') or os.path.join(B, 'agora.json')
@@ -93,7 +95,8 @@ for k, txt in prob.items():
     if p['n'] < 2 or not horas_ok: continue
     if not p['avisado']: novos.append(p)
     elif agora - dt.datetime.fromisoformat(p['avisado']) >= dt.timedelta(hours=24): lembrar.append(p)
-for k in [k for k in P if k not in prob and not (falhou and k != 'tarefa')]:   # com a tarefa falhada o resto não foi verificado
+por_ver = lambda k: (falhou and k != 'tarefa') or (not completa and k.startswith('passo:') and k != 'passo:tempo atual' and 'EC_APP' not in k)
+for k in [k for k in P if k not in prob and not por_ver(k)]:   # o que esta passagem não verificou fica como estava
     if P[k].get('avisado'): resolvidos.append(P[k])
     del P[k]
 

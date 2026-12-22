@@ -5,26 +5,34 @@ Variáveis de ambiente: SUPABASE_URL, SUPABASE_SERVICE_KEY (chave secreta), SUPA
                        NTFY_TOPICO (opcional, para as notificações).
 Uso (na pasta do projeto):
   python3 sync/supabase.py baixar COL [COL...]   → sync/db/<col>.jsonl  ({id, data, version}, como o db_list)
+  python3 sync/supabase.py baixar-hora [--tudo]  → o que a tarefa horária precisa nesta passagem (ver passagem.py)
   python3 sync/supabase.py gravar FICHEIRO        → grava as escritas de FICHEIRO no Supabase:
         saída do hora.py ({"escritas": [[...]], "push": ..., "resumo": ...}) ou lista de lotes (batches*.json);
         cada escrita é {op, path: "colecao/id", file_path}. Se houver "push", envia-o pelo ntfy.
   python3 sync/supabase.py ntfy "mensagem"
 """
-import json, os, sys, time, urllib.request, urllib.parse, urllib.error
+import gzip, http.client, json, os, sys, time, zlib, urllib.request, urllib.parse, urllib.error
 
 B = os.path.dirname(os.path.abspath(__file__))
 URL = os.environ.get('SUPABASE_URL', '').rstrip('/')
 KEY = os.environ.get('SUPABASE_SERVICE_KEY', '')
 DONO = os.environ.get('SUPABASE_DONO', '')
 
+TRAFEGO = {'rede': 0, 'dados': 0}   # bytes recebidos (como vieram pela rede, e já descomprimidos)
+
 def pedido(metodo, caminho, corpo=None, cab=None):
-    h = {'apikey': KEY, 'Content-Type': 'application/json', **(cab or {})}
+    h = {'apikey': KEY, 'Content-Type': 'application/json', 'Accept-Encoding': 'gzip', **(cab or {})}
     if KEY.startswith('eyJ'): h['Authorization'] = 'Bearer ' + KEY  # chave service_role antiga (JWT)
     dados = json.dumps(corpo, ensure_ascii=False, separators=(',', ':')).encode() if corpo is not None else None
     for i in range(4):
         try:
             with urllib.request.urlopen(urllib.request.Request(URL + caminho, data=dados, method=metodo, headers=h), timeout=120) as r:
-                t = r.read(); return json.loads(t) if t else None
+                t = r.read(); TRAFEGO['rede'] += len(t)
+                if r.headers.get('Content-Encoding') == 'gzip': t = gzip.decompress(t)
+                TRAFEGO['dados'] += len(t)
+                return json.loads(t) if t else None
+        except (EOFError, zlib.error, gzip.BadGzipFile, http.client.IncompleteRead) as e:   # resposta cortada: nunca aceitar metade
+            if i == 3: raise SystemExit(f'Supabase: resposta incompleta ({e})')
         except urllib.error.HTTPError as e:
             msg = e.read().decode(errors='replace')[:300]
             if e.code < 500 or i == 3: raise SystemExit(f'Supabase {e.code}: {msg}')
@@ -44,6 +52,20 @@ def baixar(cols):
             ini += 1000
         open(os.path.join(B, 'db', c + '.jsonl'), 'w').write('\n'.join(linhas) + ('\n' if linhas else ''))
         print(f'{c}: {len(linhas)}', file=sys.stderr)
+
+def baixar_hora(tudo=False):
+    import passagem
+    baixar(passagem.LEVE)
+    db = os.path.join(B, 'db')
+    cfg = {o['id']: o['data'] for o in map(json.loads, open(os.path.join(db, 'config.jsonl')))}
+    sim = passagem.completa(cfg.get('sync'), tudo)
+    if sim: baixar(passagem.COMPLETA)
+    passagem.gravar(db, sim)      # só depois de estar tudo descarregado
+    if os.environ.get('GITHUB_OUTPUT'):
+        with open(os.environ['GITHUB_OUTPUT'], 'a') as f: f.write('completa=sim\n' if sim else '')
+    print('passagem', 'completa' if sim else 'leve', file=sys.stderr)
+
+def trafego(): print(f"tráfego do Supabase: {TRAFEGO['rede'] / 1e3:.0f} KB recebidos ({TRAFEGO['dados'] / 1e3:.0f} KB descomprimidos)", file=sys.stderr)
 
 def gravar(ficheiro):
     o = json.load(open(ficheiro))
@@ -88,7 +110,8 @@ if __name__ == '__main__':
     if not (URL and KEY): raise SystemExit('faltam SUPABASE_URL / SUPABASE_SERVICE_KEY')
     a = sys.argv[1:]
     if not a: raise SystemExit(__doc__)
-    if a[0] == 'baixar': baixar(a[1:])
+    if a[0] == 'baixar': baixar(a[1:]); trafego()
+    elif a[0] == 'baixar-hora': baixar_hora('--tudo' in a); trafego()
     elif a[0] == 'gravar':
         if not DONO: raise SystemExit('falta SUPABASE_DONO')
         gravar(a[1])

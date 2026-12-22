@@ -14,8 +14,8 @@ concurrency: { group: dados, cancel-in-progress: false }
 permissions: { contents: read }
 jobs:
   hora:
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
+    runs-on: ubuntu-slim   # 1 CPU, no máximo 15 min por tarefa; demora ~1 min (~3 na época, com o navegador)
+    timeout-minutes: 14
     env:
       SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
       SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
@@ -31,19 +31,20 @@ jobs:
         run: |
           md=$(TZ=Europe/Lisbon date +%m-%d)
           if [[ "$md" > "02-31" && "$md" < "09-01" ]]; then echo "sim=1" >> "$GITHUB_OUTPUT"; fi
-      - uses: actions/setup-node@v4
-        if: steps.epoca.outputs.sim
-        with: { node-version: 20 }
-      - name: Playwright (só na época dos alertas)
-        if: steps.epoca.outputs.sim
-        uses: actions/cache@v4
-        with: { path: ~/.cache/ms-playwright, key: pw-1.49-chromium }
-      - if: steps.epoca.outputs.sim
-        id: pw
-        run: npm i --no-save --no-audit --no-fund playwright@1.49.1 && (npx playwright install --with-deps chromium || npx playwright install chromium)
+      # só o tempo atual na maior parte das passagens; o resto (10 MB) apenas quando há histórico a atualizar
       - name: Descarregar dados do Supabase
         id: baixar
-        run: python3 sync/supabase.py baixar config meteo estacoes parcelas tratamentos
+        run: python3 sync/supabase.py baixar-hora ${{ inputs.tudo && '--tudo' || '' }}
+      - uses: actions/setup-node@v4
+        if: steps.epoca.outputs.sim && steps.baixar.outputs.completa
+        with: { node-version: 20 }
+      - name: Playwright (só na época dos alertas)
+        if: steps.epoca.outputs.sim && steps.baixar.outputs.completa
+        uses: actions/cache@v4
+        with: { path: ~/.cache/ms-playwright, key: pw-1.49-chromium }
+      - if: steps.epoca.outputs.sim && steps.baixar.outputs.completa
+        id: pw
+        run: npm i --no-save --no-audit --no-fund playwright@1.49.1 && (npx playwright install --with-deps chromium || npx playwright install chromium)
       - name: Correr a hora
         id: correr
         run: python3 sync/hora.py ${{ inputs.tudo && '--tudo' || '' }} > sync/saida.json

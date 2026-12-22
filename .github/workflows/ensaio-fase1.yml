@@ -1,0 +1,43 @@
+# TEMPORÁRIO: mede o tráfego antes/depois e os testes no ubuntu-slim. Só lê o Supabase.
+name: Ensaio fase 1
+on: { push: { branches: ['claude/rotulos-fertilizantes'], paths: ['.github/workflows/ensaio-fase1.yml'] } }
+permissions: { contents: read }
+jobs:
+  trafego:
+    runs-on: ubuntu-slim
+    timeout-minutes: 10
+    env: { SUPABASE_URL: '${{ secrets.SUPABASE_URL }}', SUPABASE_SERVICE_KEY: '${{ secrets.SUPABASE_SERVICE_KEY }}' }
+    steps:
+      - uses: actions/checkout@v4
+      - name: Medir
+        run: |
+          C="config meteo estacoes parcelas tratamentos"; bytes(){ awk '$1=="lo:"{next} NR>2{sub(/^.*:/,"");s+=$1}END{print s}' /proc/net/dev; }
+          grep -v "'gzip'" sync/supabase.py > /dev/null; mkdir -p antes; cp sync/passagem.py antes/; sed "s/'Accept-Encoding': 'gzip', //" sync/supabase.py > antes/supabase.py
+          for i in antes sync; do a=$(bytes); python3 $i/supabase.py baixar $C 2>&1 | tail -1; b=$(bytes); echo "MEDIDO $i placa de rede: $(( (b-a)/1000 )) KB"; done
+          for c in $C; do cmp antes/db/$c.jsonl sync/db/$c.jsonl && echo "MEDIDO igual $c"; done
+          a=$(bytes); python3 sync/supabase.py baixar config estacoes 2>&1 | tail -1; b=$(bytes); echo "MEDIDO leve placa de rede: $(( (b-a)/1000 )) KB"
+          python3 testes/ensaios/contar.py antes/db
+  testes-slim:
+    runs-on: ubuntu-slim
+    timeout-minutes: 14
+    env: { SUPABASE_URL: '${{ secrets.SUPABASE_URL }}', SUPABASE_SERVICE_KEY: '${{ secrets.SUPABASE_SERVICE_KEY }}' }
+    steps:
+      - uses: actions/checkout@v4
+      - name: Humectação foliar (Python, sem rede nem segredos)
+        run: python3 testes/test_folha.py
+      - name: Passagem leve/completa, compressão e vigilância (sem rede nem segredos)
+        run: python3 testes/test_passagem.py
+      - uses: actions/setup-node@v4
+        with: { node-version: 20 }
+      - uses: actions/cache@v4
+        with: { path: ~/.cache/ms-playwright, key: pw-1.49-chromium }
+      - run: npm i --no-save --no-audit --no-fund playwright@1.49.1 && (npx playwright install --with-deps chromium || npx playwright install chromium)
+      - name: Dados de teste (do Supabase)
+        run: python3 sync/supabase.py baixar config meteo estacoes parcelas tratamentos insumos
+      - run: node testes/rapido.js sync/db
+      - run: node testes/rapido.js --supabase sync/db
+      - run: node testes/rapido.js sync/db 2026-05-15
+      - name: Humectação foliar na app (estações simuladas)
+        run: node testes/folha-app.cjs
+      - name: Revisão (aplicações, balanços, observações)
+        run: node --test testes/revisao.mjs testes/epocas.mjs testes/unidades.mjs testes/rotulo.mjs testes/catalogo.mjs testes/ia.mjs testes/cruzar.mjs && node testes/revisao-app.cjs && node testes/rotulo-app.cjs && node testes/ditado-app.cjs && node testes/sincronizar-app.cjs

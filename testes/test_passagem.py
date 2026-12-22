@@ -1,0 +1,62 @@
+"""Passagem leve/completa, compressão e vigilância (sem rede nem segredos): python3 testes/test_passagem.py"""
+import datetime as dt, gzip, json, os, shutil, subprocess, sys, tempfile, threading, unittest
+from http.server import BaseHTTPRequestHandler, HTTPServer
+from pathlib import Path
+SYNC = Path(__file__).resolve().parent.parent / 'sync'; sys.path.insert(0, str(SYNC))
+import passagem
+UTC = dt.timezone.utc
+ha = lambda m: (dt.datetime.now(UTC) - dt.timedelta(minutes=m)).isoformat()
+
+class Falso(BaseHTTPRequestHandler):
+    docs, pedidos, cortar = {}, [], 0
+    def log_message(self, *a): pass
+    def do_GET(self):
+        from urllib.parse import urlparse, parse_qs
+        q = parse_qs(urlparse(self.path).query); col = q['colecao'][0][3:]; ini, fim = map(int, self.headers['Range'].split('-'))
+        Falso.pedidos.append(col)
+        c = json.dumps(Falso.docs.get(col, [])[ini:fim + 1]).encode(); z = 'gzip' in (self.headers.get('Accept-Encoding') or '')
+        if z: c = gzip.compress(c)
+        if Falso.cortar and z: Falso.cortar -= 1; c = c[:len(c) // 2]
+        self.send_response(200)
+        if z: self.send_header('Content-Encoding', 'gzip')
+        self.send_header('Content-Length', str(len(c))); self.end_headers(); self.wfile.write(c)
+
+class T(unittest.TestCase):
+    def setUp(self):
+        self.p = Path(tempfile.mkdtemp()); self.s = self.p / 'sync'; shutil.copytree(SYNC, self.s, ignore=shutil.ignore_patterns('db', '*.json', 'months', '__pycache__'))
+        self.srv = HTTPServer(('127.0.0.1', 0), Falso); threading.Thread(target=self.srv.serve_forever, daemon=True).start()
+        d = lambda i, x: {'id': i, 'dados': x, 'versao': 3}
+        Falso.pedidos, Falso.cortar = [], 0
+        Falso.docs = {'config': [d('sync', {'ILAMAS7': {'last': ha(10)}})], 'estacoes': [d('e', {'canalFolha': 1})], 'parcelas': [d('p', {'nome': 'Vinhão çã'})],
+                      'tratamentos': [d('t', {})], 'meteo': [d(f'm{i:04}', {'x': i}) for i in range(2300)]}
+    def tearDown(self): self.srv.shutdown(); self.srv.server_close(); shutil.rmtree(self.p)
+    def corre(self, *a, **env):
+        r = subprocess.run([sys.executable, *a], cwd=self.s, capture_output=True, text=True, env={'PATH': os.environ['PATH'], 'no_proxy': '*', 'SUPABASE_URL': f'http://127.0.0.1:{self.srv.server_port}', 'SUPABASE_SERVICE_KEY': 'x', **env})
+        self.assertEqual(r.returncode, 0, r.stderr); return r
+    def sync(self, m): Falso.docs['config'][0]['dados'] = {'ILAMAS7': {'last': ha(m)}}
+
+    def test_decisao(self):
+        n = dt.datetime(2026, 12, 22, 10, tzinfo=UTC); s = lambda m: {'a': {'last': (n - dt.timedelta(minutes=m)).isoformat()}, 'id': 'sync'}
+        self.assertFalse(passagem.completa(s(49), agora=n)); self.assertTrue(passagem.completa(s(50), agora=n))
+        for x in (None, {}, {'a': {'last': 'lixo'}}): self.assertTrue(passagem.completa(x, agora=n))
+        self.assertTrue(passagem.completa(s(1), True, n))
+    def test_leve_nao_descarrega_o_historico(self):
+        r = self.corre('supabase.py', 'baixar-hora'); self.assertEqual(Falso.pedidos, ['config', 'estacoes']); self.assertIn('passagem leve', r.stderr)
+        # a hora vira entre a descarga e o cálculo: continua leve, sem tocar no histórico
+        c = self.s / 'db/config.jsonl'; o = json.loads(c.read_text()); o['data']['ILAMAS7']['last'] = ha(55); c.write_text(json.dumps(o) + '\n')
+        d = json.loads(self.corre('hora.py', WU_KEY='x').stdout); self.assertFalse(d['completa']); self.assertFalse((self.s / 'batches.json').exists())
+        self.assertFalse([e for l in d['escritas'] for e in l if e['path'].startswith('meteo/') or e['path'] == 'config/sync'])
+    def test_completa_traz_tudo_igual(self):
+        self.sync(51); g = self.p / 'out'; r = self.corre('supabase.py', 'baixar-hora', GITHUB_OUTPUT=str(g)); self.assertEqual(g.read_text(), 'completa=sim\n')
+        self.assertEqual(sorted(set(Falso.pedidos)), ['config', 'estacoes', 'meteo', 'parcelas', 'tratamentos'])
+        L = [json.loads(l) for l in open(self.s / 'db/meteo.jsonl')]; self.assertEqual([o['data']['x'] for o in L], list(range(2300))); self.assertIn('Vinhão çã', (self.s / 'db/parcelas.jsonl').read_text()); self.assertIn('KB recebidos', r.stderr)
+        self.assertTrue(json.loads(self.corre('hora.py').stdout)['completa'])
+    def test_resposta_cortada_repete(self):
+        Falso.cortar = 1; self.corre('supabase.py', 'baixar', 'parcelas'); self.assertEqual(Falso.pedidos, ['parcelas'] * 2); self.assertEqual(len((self.s / 'db/parcelas.jsonl').read_text().splitlines()), 1)
+    def test_vigia_nao_esquece_numa_passagem_leve(self):
+        est, sai = self.p / 'v.json', self.p / 's.json'
+        def v(erros, completa): sai.write_text(json.dumps({'erros': erros, 'completa': completa})); return self.corre('vigia.py', str(sai), VIGIA_LOCAL=str(est), VIGIA_AGORA='2026-12-22T12:00:00+00:00').stdout
+        v(['previsão: x'], True); v([], False); self.assertIn('NOTIFICAÇÃO', v(['previsão: x'], True)); self.assertNotIn('Já voltou', v([], False)); self.assertIn('Já voltou', v([], True))
+        v(['tempo atual: y'], False); v([], False); self.assertEqual(json.loads(est.read_text())['prob'], {})
+
+unittest.main()
