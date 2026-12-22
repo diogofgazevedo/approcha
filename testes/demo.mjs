@@ -1,5 +1,6 @@
 // Dados de demonstração inventados, para ver todos os ecrãs sem tocar na produção.
 const iso=t=>new Date(t).toISOString().slice(0,10),D=864e5;
+const addAno=d=>new Date(Date.parse(d)+90*864e5).toISOString().slice(0,10);
 export function demo(hoje='2026-12-22'){
  let s=7;const R=()=>(s=s*16807%2147483647)/2147483647,T=Date.parse(hoje),y=+hoje.slice(0,4),n1=x=>+x.toFixed(1),d=n=>iso(T-n*D);
  const ha=[.92,.61,.78,.45,.83,.52,.37,.58,.4],nomes=['Encosta','Poço Novo','Vale de Cima','Laje','Pinheiro Manso','Ribeira','Casal','Portela','Cerca'];
@@ -37,5 +38,5 @@ export function demo(hoje='2026-12-22'){
   mod:Object.fromEntries(['ECMWF','DWD ICON'].map(m=>[m,{p:chuva,tmax:[15,16,17,14,13,14,15],tmin:[8,6,5,9,8,6,4]}]))};
  const ts=T/1000+11*3600-600,ag=x=>({dia:hoje,ts,t:13.4,hr:88,v:7.2,raj:14,rajMax:31,dir:220,chuvaDia:1.8,tmin:8.6,tmax:14.1,rad:210,uv:1,pres:1019,...x});
  return{parcelas,estacoes:[{id:'e1',nome:'Encosta',local:'Demonstração',lat:39.23,lon:-9.05,alt:128,ecowitt:'demo'},{id:'e2',nome:'Vale',local:'Demonstração',lat:39.23,lon:-9.05,alt:96,ecowitt:'demo'}],equipamentos,tratamentos,produtos,insumos,entradas,regas,fertirrega,adubacoes,trabalhos,registos,calibres,producoes,orcamentos,meteo,
-  config:[{id:'geral',estacao:'e1',nome:'Quinta de demonstração'},previsao,{id:'agora',e1:ag({}),e2:ag({t:13.9,v:12,folha:{canal:1,canais:[1],valor:7,ts}})},{id:'sync',e1:{last:hoje+'T10:45:00Z',fonte:'Ecowitt'},e2:{last:hoje+'T10:45:00Z',fonte:'Ecowitt'}}]};
+  config:[{id:'geral',estacao:'e1',nome:'Quinta de demonstração'},previsao,{id:'agora',lido:new Date(ts*1000+3e5).toISOString(),e1:ag({}),e2:ag({t:13.9,v:12,folha:{canal:1,canais:[1],valor:7,ts}})},{id:'vigia',visto:hoje+'T10:50:00Z',prob:{}},{id:'copia',feita:hoje+'T03:20:00Z',ensaiada:hoje+'T03:22:00Z',documentos:2946,bytes:1.9e6,conteudo:13.3e6,ate:addAno(hoje)},{id:'estado',mes:hoje.slice(0,7),desde:hoje.slice(0,8)+'01T00:05:00Z',rede:7.1e8,dia:hoje,wu:55,ec:140,completas:9,passagens:[...Array(31)].map((_,i)=>Math.floor(ts/60)-i*46)},{id:'sync',e1:{last:hoje+'T10:45:00Z',fonte:'Ecowitt'},e2:{last:hoje+'T10:45:00Z',fonte:'Ecowitt'}}]};
 }

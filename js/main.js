@@ -1,5 +1,6 @@
 import {caderno,ligarCaderno,recentes,pomares,selecionarPomar} from './caderno.js';
 import {openFrase} from './frase.js';
+import {vEstado} from './estado.js';
 import {$,COLS,MOD,MODS,esc,today,detSet} from './util.js';
 import {sessao,entrar,sair,abrirBD} from './bd.js';
 import {DB,DES,S,all,cfg,del,expandMeteo,flt,loadLocal,mode,put,putMany,saveLocal,setDB,setMode} from './dados.js';
@@ -39,7 +40,7 @@ const HUBS=[
  ['armazem','Stock',[['stock','Stock'],['orcamentos','Orçamentos']]],
  ['caderno','Caderno de campo',[['caderno','Cronologia'],['trabalhos','Trabalhos'],['registos','Observações'],['calibres','Calibres'],['regas','Regas'],['fertirrega','Fertirrega'],['adubacoes','Adubações']]],
  ['colheita','Colheita',[['producoes','Produções']]],
- ['definicoes','Definições',[['definicoes','Definições']]]
+ ['definicoes','Definições',[['definicoes','Definições'],['estado','Estado do sistema']]]
 ];
 const HIC={pomar:'mapa',tempo:'meteo',riscos:'modelos',tratar:'tratamentos',armazem:'stock',caderno:'trabalhos',colheita:'producoes'};
 // ícones do menu (traço + preenchimento suave .f), um por tema
@@ -75,7 +76,7 @@ function direcao(de,para){if(!de)return 'up';const f=x=>x==='frio-detalhe'?'frio
 function deslizaMenu(antes){const a=$('#navfull a.on');if(!a||!antes||!MOV()||!a.animate)return;const d=antes.top-a.getBoundingClientRect().top;if(Math.abs(d)<2||antes.width<10)return;
  a.animate([{transform:`translateY(${d}px)`,boxShadow:'0 0 0 rgba(0,0,0,0)'},{transform:'translateY(0)'}],{duration:420,easing:'cubic-bezier(.3,1.35,.5,1)'})}
 addEventListener('click',e=>{const b=e.target.closest?.('[data-abre]');if(!b)return;const a=b.closest('tr').classList.toggle('ab');b.setAttribute('aria-expanded',a);b.setAttribute('aria-label',a?'Ver menos':'Ver todos os campos')});
-function route(){const r=(location.hash||'#painel').slice(1);return ['caderno',...ROUTES.map(x=>x[0]),...MODS.map(m=>m.id),'definicoes','frio-detalhe','catalogo','stock','orcamentos'].includes(r)?(r==='entradas'?'stock':r):'painel'}
+function route(){const r=(location.hash||'#painel').slice(1);return ['caderno',...ROUTES.map(x=>x[0]),...MODS.map(m=>m.id),'definicoes','estado','frio-detalhe','catalogo','stock','orcamentos'].includes(r)?(r==='entradas'?'stock':r):'painel'}
 // Os desenhos automáticos (dados que chegam, gravações que acabam) esperam enquanto se usa uma lista ou um campo,
 // ou com o dedo no ecrã: refazer a página nesse instante trocava o elemento e a escolha perdia-se.
 const USO={campo:null,dedo:false,tc:0,td:0,espera:0};
@@ -117,6 +118,7 @@ function render(){
  else if(r==='comparar')m.innerHTML=vComp();
  else if(r==='previsao')m.innerHTML=vPrev();
  else if(r==='definicoes')m.innerHTML=vDef();
+ else if(r==='estado')m.innerHTML=vEstado({config:Object.fromEntries(S.config),estacoes:all('estacoes'),rede:REDE});
  else if(r==='tratamentos')m.innerHTML=vTrat();
  else if(r==='fertirrega')m.innerHTML=vFert();
  else if(r==='catalogo')m.innerHTML=vCat();

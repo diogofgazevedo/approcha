@@ -39,7 +39,7 @@ jobs:
       - name: Humectação foliar na app (estações simuladas)
         run: node testes/folha-app.cjs
       - name: Revisão (aplicações, balanços, observações)
-        run: node --test testes/alertas-regas.mjs testes/parcelas-pendentes.mjs testes/revisao.mjs testes/epocas.mjs testes/unidades.mjs testes/rotulo.mjs testes/catalogo.mjs testes/ia.mjs testes/cruzar.mjs testes/tempo.mjs && node testes/revisao-app.cjs && node testes/rotulo-app.cjs && node testes/ditado-app.cjs && node testes/sincronizar-app.cjs
+        run: node --test testes/estado.mjs testes/alertas-regas.mjs testes/parcelas-pendentes.mjs testes/revisao.mjs testes/epocas.mjs testes/unidades.mjs testes/rotulo.mjs testes/catalogo.mjs testes/ia.mjs testes/cruzar.mjs testes/tempo.mjs && node testes/revisao-app.cjs && node testes/rotulo-app.cjs && node testes/ditado-app.cjs && node testes/sincronizar-app.cjs
       - name: Todos os ecrãs, telemóvel e computador, claro e escuro
         run: node testes/ecras.cjs
       - name: Trocar listas e escrever enquanto chegam dados

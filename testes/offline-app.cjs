@@ -5,7 +5,7 @@ const RAIZ=path.resolve(__dirname,'..'),TIPO={'.js':'text/javascript','.css':'te
 const FOTOS=['inverno','gomos','fim','frutinho','jovem','tres','pera','carga','linhas'],ha=FOTOS.filter(f=>fs.existsSync(path.join(RAIZ,'img/ciclo',f+'.webp')));
 // O jsdelivr é imitado por outro servidor local, para se provar também a parte do service worker que guarda as bibliotecas.
 const CHART=process.env.CHART_JS;
-const ROTAS=['painel','caderno','parcelas','mapa','estacoes','equipamentos','meteo','previsao','frio','frio-detalhe','comparar','modelos','tratamentos','produtos','insumos','catalogo','stock','orcamentos','trabalhos','registos','calibres','regas','fertirrega','adubacoes','producoes','definicoes'];
+const ROTAS=['painel','caderno','parcelas','mapa','estacoes','equipamentos','meteo','previsao','frio','frio-detalhe','comparar','modelos','tratamentos','produtos','insumos','catalogo','stock','orcamentos','trabalhos','registos','calibres','regas','fertirrega','adubacoes','producoes','definicoes','estado'];
 (async()=>{const {demo}=await import('./demo.mjs'),{PRIORIDADES}=await import('../js/epocas.js'),visto={};
  const cdn=http.createServer((q,r)=>{const h={'content-type':TIPO['.js'],'access-control-allow-origin':'*'};if(/supabase-js/.test(q.url)){r.writeHead(200,h);return r.end(fs.readFileSync(path.join(__dirname,'supabase_falso.js')))}
   if(/chart\.umd/.test(q.url)){r.writeHead(200,h);return r.end(CHART?fs.readFileSync(CHART):'/* sem gráficos */')}r.writeHead(404,h);r.end()}).listen(0,'127.0.0.1');

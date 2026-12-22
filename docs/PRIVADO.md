@@ -1,4 +1,4 @@
-# Repositório privado — plano (aprovado a 22-12-2026; a mudança é feita pelo dono)
+# Repositório privado — plano (suspenso a 22-12-2026: o dono decidiu manter o repositório público)
 
 O que se ganha: ramos, versões antigas (11 commits com `dados/historico.json`), documentos e registos das tarefas deixam de ser públicos.
 O que não se desfaz: cópias que alguém já tenha feito. Não há forks nem pull requests.

@@ -11,7 +11,7 @@ App de gestão de um pomar de pera Rocha (Póvoa/Lamas, Cadaval, 5,46 ha, nove p
 ## Estrutura
 
 - `index.html` (esqueleto) · `css/estilo.css` · `js/*.js` (`main` navegação/render, `util`, `dados`, `bd`+`config` Supabase/offline, `modelos`, `alertas`, `painel`, `meteo`, `registos`, `tratamentos`, `parcelas`, `graficos`, `stock`, `orcamentos`, `frase`, `historico`, …) · `sw.js` · `sync/` (Python + `alertas.js`) · `worker-tempo/` (Worker à parte: tempo atual e vigia) · `testes/` · `.github/workflows/`.
-- Menu = temas de `HUBS` (main.js); rotas: painel · mapa/parcelas/estacoes/equipamentos · meteo/previsao/frio/comparar · modelos · tratamentos/produtos/insumos/catalogo · stock/orcamentos · trabalhos/registos/calibres/regas/fertirrega/adubacoes · producoes · definicoes. `#meteorologia` **não** é rota (mostra o Painel).
+- Menu = temas de `HUBS` (main.js); rotas: painel · mapa/parcelas/estacoes/equipamentos · meteo/previsao/frio/comparar · modelos · tratamentos/produtos/insumos/catalogo · stock/orcamentos · trabalhos/registos/calibres/regas/fertirrega/adubacoes · producoes · definicoes/estado. `#meteorologia` **não** é rota (mostra o Painel).
 - Variáveis de outro módulo não se atribuem: usar o setter exportado (`setCurMod`, `setMode`, `setMetEst`, `setMetDia`, …).
 - Tabelas de valores diários vão dentro de `det(id,titulo,html,sub)` (util.js): gráfico à vista, números atrás de um clique.
 - Ficheiros novos na raiz do site têm de entrar em `publicar.sh`; módulos JS novos em `sw.js` (`APP`).

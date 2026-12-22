@@ -7,7 +7,10 @@ Publicado a 22-12 (cache da PWA `approcha-v8`): nova navegação, ficha de trata
 - App (`bd.js`): compara `versao` com a cópia do aparelho e pede só os documentos que mudaram (`testes/sincronizar-app.cjs`).
 - `ubuntu-slim` em hora, testes, sensores e vies; DGAV continua em `ubuntu-latest`. Agendamento de 15 min igual (o GitHub salta a maioria: ~27/dia).
 - Fase 2 (`docs/FASE2.md`): Worker `worker-tempo/` em **modo sombra** até 24-12 10:00 (sem acesso ao Supabase). Comparar com `sombra.yml` (versão do ramo `claude/rotulos-fertilizantes`). A passagem definitiva precisa de aprovação.
-- **Ordem aprovada (22-12)**: 1) repositório privado (muda o dono) e verificação; 2) cópia completa e ensaio de reposição (`docs/COPIAS.md`, `copia.yml`; segredo `COPIA_CHAVE`); 3) publicar a renovação com as fotografias; 4) `NTFY_TOPICO` no Worker; 5) fim das 48 h antes de ativar o Worker; 6) cópias diárias e painel «Estado do Sistema». Custo zero; nada pago sem autorização.
+- **Repositório fica público** (decisão do dono, 22-12; plano em `docs/PRIVADO.md` suspenso). `historico.json` já saiu da `main`; continua nas versões antigas do Git (limpar o histórico só com autorização).
+- **Por publicar**, à espera da confirmação final: renovação visual com as nove fotografias (`img/ciclo`, ainda fora do Git), painel `#estado` (`js/estado.js`), contagens em `config/estado` (`passagem.estado`) e aviso de cópia velha.
+- **Cópias**: ensaio com os dados reais feito a 22-12 (1620 documentos repostos e iguais). A cópia diária precisa do repositório privado `approcha-copias` e dos segredos (`docs/COPIAS.md`).
+- **Por fazer**: `NTFY_TOPICO` no Worker (dono); fim das 48 h a 24-12 antes de ativar o Worker; consumo da Cloudflare no painel (chave só de leitura). Custo zero; nada pago sem autorização.
 - **Open-Meteo**: o plano gratuito é só para uso não comercial e o autor inclui operações internas de um negócio no uso comercial. Por resolver com o dono (pedir isenção ou mudar de fonte: MET Norway, Copernicus).
 
 ## Renovação visual (ramo `claude/renovacao-visual`, por aprovar)

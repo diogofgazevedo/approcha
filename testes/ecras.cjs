@@ -2,7 +2,7 @@
 // node testes/ecras.cjs [pasta das capturas] [telemovel|computador] [light|dark] [rota,rota] [AAAA-MM-DD]
 const {chromium}=require('playwright'),fs=require('fs'),path=require('path');
 const RAIZ=path.resolve(__dirname,'..'),[pasta,qual,tema,rs,dia='2026-12-22']=process.argv.slice(2).map(x=>x==='-'?'':x);
-const TODAS=['painel','parcelas','mapa','estacoes','equipamentos','meteo','previsao','frio','comparar','modelos','tratamentos','produtos','insumos','catalogo','stock','orcamentos','caderno','trabalhos','registos','calibres','regas','fertirrega','adubacoes','producoes','definicoes'];
+const TODAS=['painel','parcelas','mapa','estacoes','equipamentos','meteo','previsao','frio','comparar','modelos','tratamentos','produtos','insumos','catalogo','stock','orcamentos','caderno','trabalhos','registos','calibres','regas','fertirrega','adubacoes','producoes','definicoes','estado'];
 const TIPO={'.js':'text/javascript','.css':'text/css','.html':'text/html','.json':'application/json','.png':'image/png','.webp':'image/webp','.jpg':'image/jpeg'};
 (async()=>{const {demo}=await import('./demo.mjs'),db=demo(dia),b=await chromium.launch();let mal=0;if(pasta)fs.mkdirSync(pasta,{recursive:true});
  const correr=async(ec,cor)=>{const tel=ec==='telemovel',c=await b.newContext({locale:'pt-PT',timezoneId:'Europe/Lisbon',serviceWorkers:'block',reducedMotion:'reduce',colorScheme:cor,viewport:tel?{width:390,height:844}:{width:1366,height:900},hasTouch:tel,isMobile:tel});

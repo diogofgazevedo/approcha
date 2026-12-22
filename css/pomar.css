@@ -233,3 +233,13 @@ main{margin-inline:auto;padding-top:18px}
 #rede{pointer-events:none}
 @media(max-width:900px){#rede{top:auto;bottom:calc(98px + env(safe-area-inset-bottom));font-size:12.5px;max-width:92vw}}
 @media(max-width:900px){body:has(#rede.off) #toast{bottom:calc(142px + env(safe-area-inset-bottom))}}
+
+/* Estado do sistema */
+.esR{display:flex;gap:14px;align-items:center;margin-bottom:16px}.esR p{margin:3px 0 0}
+.esG{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));gap:16px;align-items:start}
+.esW{grid-column:1/-1}.esW h2{margin-bottom:10px}.esW .esL{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));column-gap:28px}
+.esL{list-style:none;margin:0;padding:0}.esL li{padding:11px 0;border-top:1px solid var(--line);min-width:0;overflow-wrap:anywhere}
+.esG>:not(.esW) .esL li:first-child{border-top:0}
+.esC{display:flex;justify-content:space-between;align-items:center;gap:10px;font-size:14px;color:var(--mute);min-height:24px}.esC .note{margin:0;white-space:nowrap}.esC>:last-child{flex:none}
+.esL b{font-size:17px}.esL small{font-size:14px;font-weight:500;color:var(--mute)}.esL p{margin:3px 0 0}
+.esL .bar{margin:7px 0 2px;height:7px}.esL .esB1 i{background:var(--amber)}.esL .esB2 i{background:#c0392b}
