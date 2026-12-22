@@ -10,52 +10,33 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: python3 sync/supabase.py baixar config estacoes meteo 2>&1 | tail -1
-      - name: Fontes
-        run: |
-          cat > /tmp/d.py <<'P'
-          import json,os,time,urllib.request,urllib.parse,datetime as dt,collections
+      - run: |
+          cat > /tmp/e.py <<'P'
+          import json,os,time,urllib.request,urllib.parse,datetime as dt
           from zoneinfo import ZoneInfo
-          LX=ZoneInfo('Europe/Lisbon');MAC={'ILAMAS7':'BC:FF:4D:0F:BA:92','ILAMAS22':'50:02:91:47:92:4F'};hoje=dt.datetime.now(LX).date()
-          def ab(u):
+          LX=ZoneInfo('Europe/Lisbon');MAC={'ILAMAS7':'BC:FF:4D:0F:BA:92','ILAMAS22':'50:02:91:47:92:4F'}
+          hm=lambda t:dt.datetime.fromtimestamp(int(t),LX).strftime('%d/%m %H:%M')
+          def ec(mac,d,cb):
+              time.sleep(.7)
               try:
-                  with urllib.request.urlopen(u,timeout=40) as r: return json.loads(r.read() or b'{}')
-              except urllib.error.HTTPError as e: return {'erro':e.code}
-              except Exception as e: return {'erro':type(e).__name__}
-          def ec(c,**q): time.sleep(.6); return ab('https://api.ecowitt.net/api/v3/device/'+c+'?'+urllib.parse.urlencode(dict(application_key=os.environ['EC_APP'],api_key=os.environ['EC_KEY'],temp_unitid=1,rainfall_unitid=12,wind_speed_unitid=7,**q)))
-          D=[json.loads(l) for l in open('sync/db/meteo.jsonl')];M={o['id']:o['data'] for o in D}
-          hm=lambda t:dt.datetime.fromtimestamp(int(t),LX).strftime('%d/%m %H:%M:%S')
-          for l in open('sync/db/config.jsonl'):
-              o=json.loads(l)
-              if o['id']=='sync': print('SYNC',json.dumps(o['data'],ensure_ascii=False)[:1200])
-              if o['id']=='vigia': print('VIGIA',json.dumps(o['data'].get('prob'),ensure_ascii=False)[:600])
+                  with urllib.request.urlopen('https://api.ecowitt.net/api/v3/device/history?'+urllib.parse.urlencode(dict(application_key=os.environ['EC_APP'],api_key=os.environ['EC_KEY'],rainfall_unitid=12,temp_unitid=1,mac=mac,start_date=f'{d} 00:00:00',end_date=f'{d} 23:59:59',cycle_type='5min',call_back=cb)),timeout=40) as r: x=json.load(r).get('data')
+              except Exception as e: print('erro',type(e).__name__); return {}
+              return x if isinstance(x,dict) else {}
+          M={o['id']:o['data'] for o in map(json.loads,open('sync/db/meteo.jsonl'))}
           for st,mac in MAC.items():
-              i=(ec('info',mac=mac).get('data') or {});print('INFO',st,{k:i.get(k) for k in('name','stationtype')})
-              r=ec('real_time',mac=mac,call_back='all');rt=r.get('data') or {};n={}
-              def f(d,p=''):
-                  for k,v in (d.items() if isinstance(d,dict) else []):
-                      if isinstance(v,dict) and 'value' in v: n[p+k]=(v['value'],v.get('unit'),hm(v.get('time') or 0))
-                      elif isinstance(v,dict) and k!='indoor': f(v,p+k+'.')
-              f(rt);print('AGORA',st,'código',r.get('code'),r.get('msg'),len(n),'sensores');[print('   ',k,*v) for k,v in n.items()]
-              ms={k:v for k,v in M.items() if v.get('est')==st and v.get('dias')}
-              dup=collections.Counter(d for v in ms.values() for d in v['dias']);print('BASE',st,'dias',len(dup),'repetidos',sum(c>1 for c in dup.values()),'avulsos',sum(1 for v in M.values() if v.get('est')==st and not v.get('dias') and v.get('data')))
-              for k in(f'{st}_2026-11',f'{st}_2026-12'): print('MARCAS',k,'ecvazios',ms.get(k,{}).get('ecvazios'),'vazios',ms.get(k,{}).get('vazios'))
-              for j in range(12,-1,-1):
-                  d=hoje-dt.timedelta(days=j);x=ms.get(f'{st}_{str(d)[:7]}',{}).get('dias',{}).get(str(d));hs=[h for h in (x or {}).get('h',[]) if h]
-                  base='sem dia' if not x else f"{len(hs)}h fonte={x.get('fonte')} era5={x.get('era5')} falta={[a for a in range(24) if a not in {h['h'] for h in hs}]} folha={sum(1 for h in hs if h.get('w') is not None)}h"
-                  e=ec('history',mac=mac,start_date=f'{d} 00:00:00',end_date=f'{d} 23:59:59',cycle_type='5min',call_back='outdoor.temperature,rainfall.daily,leaf_ch1.leaf_wetness')
-                  L=lambda g,c:sorted(int(t) for t,v in ((((e.get('data') or {}) if isinstance(e.get('data'),dict) else {}).get(g) or {}).get(c) or {}).get('list',{}).items() if v not in(None,'','-'))
-                  T=L('outdoor','temperature');F=L('leaf_ch1','leaf_wetness');bur=[(hm(a),hm(b)) for a,b in zip(T,T[1:]) if b-a>1800]
-                  w=ab(f"https://api.weather.com/v2/pws/history/hourly?stationId={st}&format=json&units=e&date={d:%Y%m%d}&apiKey={os.environ['WU_KEY']}");O=[o for o in w.get('observations',[]) if (o.get('imperial') or {}).get('tempAvg') is not None];time.sleep(1)
-                  print('DIA',st,d,'| BASE',base,'| ECOWITT',f"cód {e.get('code',e.get('erro'))} {len(T)} leituras {len({dt.datetime.fromtimestamp(t,LX).hour for t in T})}h",(hm(T[0]),hm(T[-1])) if T else '',f'buracos {bur}' if bur else '',f'folha {len(F)}','| WU',f"{len(O)}h {[o['obsTimeLocal'][11:13] for o in O][:1]+[o['obsTimeLocal'][11:13] for o in O][-1:]}" if O else w.get('erro','0h'))
+              for d in('2026-12-18','2026-12-19','2026-12-20','2026-12-21','2026-12-22'):
+                  g=ec(mac,d,'rainfall').get('rainfall') or {}
+                  for c in('daily','event','weekly','monthly','yearly'):
+                      L=sorted((int(t),float(v)) for t,v in ((g.get(c) or {}).get('list') or {}).items() if v not in('',None,'-'))
+                      if L: print('CHUVA',st,c,'|',*[f'{hm(t)}={v}' for i,(t,v) in enumerate(L) if i in(0,len(L)-1) or v!=L[i-1][1] and (len(L)<30 or c in('daily',) and i%1==0)][:14],'...',f'{hm(L[-1][0])}={L[-1][1]}')
+          S=M['ILAMAS22_2026-12']['dias']
+          for d in('2026-12-18','2026-12-19','2026-12-20','2026-12-21','2026-12-22'):
+              f=((ec(MAC['ILAMAS22'],d,'leaf_ch1').get('leaf_ch1') or {}).get('leaf_wetness') or {});h={}
+              for t,v in (f.get('list') or {}).items():
+                  if v not in('',None,'-'): a=dt.datetime.fromtimestamp(int(t),LX).hour;h[a]=max(h.get(a,0),float(v))
+              B={x['h']:(x.get('w'),x.get('wCh')) for x in S[d]['h'] if x and x.get('w') is not None}
+              print('FOLHA',d,f.get('unit'),'horas Ecowitt',len(h),'na base',len(B),'diferentes',[(a,h.get(a),B.get(a)) for a in sorted(set(h)|set(B)) if a not in B or a not in h or h[a]!=B[a][0]],'mín/máx',min(h.values(),default=None),max(h.values(),default=None),'canais',{b[1] for b in B.values()})
+          for st in MAC: print('CHUVADIA',st,{d:M[st+'_2026-12']['dias'].get(d,{}).get('chuva') for d in('2026-12-18','2026-12-19','2026-12-20','2026-12-21','2026-12-22')},'horas 19-22 da 22:',{d[-2:]:{x['h']:x['p'] for x in S[d]['h'] if x and x['p']} for d in list(S)[-4:]} if st=='ILAMAS22' else '')
           P
-          python3 /tmp/d.py
-      - name: O que a sincronização normal faria (sem gravar)
-        run: |
-          cp sync/db/meteo.jsonl /tmp/m0.jsonl; (cd sync && python3 sync.py db/meteo.jsonl 55 | tail -1 | cut -c1-400)
-          python3 - <<'P'
-          import json,glob,os
-          A={o['id']:o['data'] for o in map(json.loads,open('/tmp/m0.jsonl'))}
-          for f in sorted(glob.glob('sync/months/*.json')):
-              i=os.path.basename(f)[:-5];b=json.load(open(f));a=A.get(i,{});da,db=a.get('dias',{}),b['dias'];n=lambda x:sum(1 for h in (x or {}).get('h',[]) if h)
-              print('FARIA',i,'ecvazios',a.get('ecvazios'),'→',b.get('ecvazios'),[(d,n(da.get(d)),n(db.get(d)),(db.get(d) or {}).get('fonte')) for d in sorted(set(da)|set(db)) if da.get(d)!=db.get(d)])
-          P
+          python3 /tmp/e.py
+          (cd sync && python3 sync.py db/meteo.jsonl 55 > /dev/null); python3 -c "import json;d=json.load(open('sync/months/ILAMAS7_2026-12.json'))['dias']['2026-12-22'];print('HOJE ILAMAS7 ficaria',d)"
