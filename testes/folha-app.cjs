@@ -95,6 +95,8 @@ const db={meteo,estacoes:['a','b','c','d','e'].map((id,i)=>({id,nome:'Estação 
   await p.waitForFunction(()=>window.__FALSO.escritas===1);
   await surge(/A sincronizar.*Canal 8/i);
   assert.equal(await p.evaluate(async()=>(await import('./js/dados.js')).S.estacoes.get('b').canalFolha),8);
+  // gravar redesenha o ecrã duas vezes em ~100 ms; uma troca de estação nesse instante cai na lista antiga e perde-se
+  await p.waitForFunction(()=>{const e=document.querySelector('#metEst');if(window.__me!==e){window.__me=e;window.__mt=performance.now()}return performance.now()-window.__mt>400},null,{polling:50});
   await p.selectOption('#metEst','a');await surge(/Canal 4/i);
   await p.evaluate(()=>location.hash='modelos');
   await p.locator('[data-det="mStem"] summary').click();
