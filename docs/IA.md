@@ -48,6 +48,7 @@ Não há KV nem identificadores para copiar: o Durable Object é criado pela pub
 
 A chamada pelo binding `env.AI` e o Worker publicado ainda não foram testados.
 
-**Reverter a app** (mantém o Worker: não se apaga a classe do Durable Object nem a sua migração)
-`git checkout aff5c78 -- index.html css js sw.js`, apagar os módulos novos de `js/`, mudar `V` em `sw.js` para um número
-novo, commit e `git push origin main`. A base de dados não precisa de nada.
+**Reverter a app** (o Worker fica como está: não se apaga a classe do Durable Object nem a sua migração)
+`git checkout aff5c78 -- css/estilo.css js/main.js js/registos.js js/stock.js js/util.js`, subir `V` em `sw.js`,
+commit e `git push origin main`. Os módulos novos ficam sem uso e a base de dados não precisa de nada. No CI, só o
+passo `testes/rotulo-app.cjs` passa a falhar (o botão do leitor deixa de existir).
