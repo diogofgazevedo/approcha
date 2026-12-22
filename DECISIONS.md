@@ -22,6 +22,7 @@ Só o que o utilizador decidiu ou o que custou a aprender. Detalhe de implementa
 - Vigia: percorre as estações da lista (uma que desapareça do `agora.json` também avisa); só ao 2.º falhanço, 1×/dia, das 7h às 22h.
 
 ## Interface
+- Microfone (22-12-2026): `microphone=(self)`, só por toque do utilizador e com indicação visível; escrever à mão cala o ditado.
 - Barra do telemóvel = Hoje, Pomares, Registar, Caderno, Mais (22-12-2026).
 - Limpar informação repetida: gráfico à vista, tabelas atrás de um clique. Comentários automáticos desligados (16-12-2026).
 - Lista de tratamentos = um cartão por tratamento; adubos e adjuvantes com o mesmo peso dos fitofármacos.

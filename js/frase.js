@@ -229,52 +229,56 @@ function resumoDe(r){
  return `<b>${esc(m?.t||r.mid)}</b>${det?' · '+esc(det):''} · ${esc(onde)} · ${fdate(q.data)}`;
 }
 // ---- ditado por voz ---------------------------------------------------------
-// Usa o reconhecimento de voz do próprio telemóvel ou navegador (Web Speech API), que é
-// gratuito. No iPhone pode não existir dentro da app instalada: aí fica o microfone do
-// teclado, que faz o mesmo e até funciona sem rede.
+// Usa o reconhecimento de voz do próprio telemóvel ou navegador (Web Speech API), que é gratuito.
+// Só ouve depois de um toque no botão e para ao terminar, cancelar, escrever, fechar ou sair da página.
+// Na app instalada no iPhone o reconhecimento não funciona (WebKit 225298): fica o microfone do teclado.
 const VOZ=()=>window.SpeechRecognition||window.webkitSpeechRecognition||null;
-const temVoz=()=>!!VOZ();
+const temVoz=()=>!!VOZ()&&navigator.standalone!==true;
 function ligarVoz(ta,ver){
- const B=$('#fzv'),E=$('#fzvs');if(!B||!VOZ())return()=>{};
- let rec=null,base='',finais='',aOuvir=false,antes='';
- const estado=(t,cor)=>{if(E){E.textContent=t||'';E.style.color=cor||''}};
+ const B=$('#fzv'),E=$('#fzvs');if(!B||!temVoz())return()=>{};
+ let rec=null,finais='',antes='';
+ const estado=(t,cor)=>{E.textContent=t||'';E.style.color=cor||''};
+ const botao=ouvir=>{const t=ouvir?'Parar de ouvir':'Ditar';B.setAttribute('aria-label',t);B.title=t;B.setAttribute('aria-pressed',ouvir);B.classList.toggle('ouvir',ouvir)};
  // Repõe o texto que havia antes do ditado, quando o ditado não deu nada.
  const repor=()=>{if(ta.value.trim()||!antes.trim())return false;ta.value=antes;ver();return true};
- const desligar=()=>{aOuvir=false;B.setAttribute('aria-label','Ditar');B.title='Ditar';B.classList.remove('p');
-  if(rec){try{rec.onend=null;rec.stop()}catch(e){}rec=null}};
+ // Corta a escuta já: o que ainda viesse a caminho não mexe no texto.
+ const cancelar=()=>{if(!rec)return;const r=rec;rec=null;r.onstart=r.onresult=r.onerror=r.onend=null;try{r.abort()}catch(e){}botao(false);repor();estado('')};
  B.onclick=()=>{
-  if(aOuvir){desligar();estado('');return}
-  try{rec=new (VOZ())()}catch(e){estado('Este aparelho não deixa ditar aqui.');return}
-  rec.lang='pt-PT';rec.continuous=true;rec.interimResults=true;
+  if(rec){// segundo toque: termina, aproveitando a última frase; antes de começar a ouvir, desiste
+   if(!B.classList.contains('ouvir')){cancelar();return}
+   botao(false);estado('A terminar…');try{rec.stop()}catch(e){cancelar()}return}
+  let r;try{r=new (VOZ())()}catch(e){estado('Este aparelho não deixa ditar aqui.');return}
+  rec=r;r.lang='pt-PT';r.continuous=true;r.interimResults=true;
   // Ditar outra vez recomeça a frase, para se poder corrigir; o texto de antes fica guardado.
-  antes=ta.value;base='';finais='';if(ta.value){ta.value='';ver()}
-  rec.onstart=()=>{aOuvir=true;B.setAttribute('aria-label','A ouvir — tocar para parar');B.title='A ouvir — tocar para parar';B.classList.add('p');
-   estado(antes.trim()?'A ouvir — o que disser agora fica no lugar do texto anterior.':'Fale como se estivesse a contar o que fez.')};
-  rec.onresult=e=>{let prov='';
-   for(let i=e.resultIndex;i<e.results.length;i++){const r=e.results[i];
-    if(r.isFinal)finais+=r[0].transcript+' ';else prov+=r[0].transcript}
-   ta.value=[base,finais+prov].filter(Boolean).join(' ').replace(/\s+/g,' ').trim();ver()};
-  rec.onerror=ev=>{desligar();repor();
+  antes=ta.value;finais='';if(ta.value){ta.value='';ver()}
+  estado('A pedir o microfone…');
+  r.onstart=()=>{botao(true);
+   estado(antes.trim()?'A ouvir — o que disser agora fica no lugar do texto anterior.':'A ouvir — fale como se estivesse a contar o que fez.')};
+  r.onresult=e=>{let prov='';
+   for(let i=e.resultIndex;i<e.results.length;i++){const x=e.results[i];
+    if(x.isFinal)finais+=x[0].transcript+' ';else prov+=x[0].transcript}
+   ta.value=(finais+prov).replace(/\s+/g,' ').trim();ver()};
+  r.onerror=ev=>{cancelar();
    estado(ev.error==='not-allowed'||ev.error==='service-not-allowed'
-    ?'Falta dar autorização ao microfone nas definições do aparelho.'
+    ?'Sem acesso ao microfone. Autorize-o nas definições do site (no iPhone, o Ditado também tem de estar ligado em Definições › Geral › Teclado) ou escreva a frase.'
     :ev.error==='no-speech'?'Não ouvi nada. Tente outra vez.'
     :ev.error==='network'?'O ditado precisa de rede. Sem rede, use o microfone do teclado.'
     :'Não consegui ouvir ('+ev.error+').','var(--alert)')};
-  rec.onend=()=>{const t=ta.value.trim();desligar();
+  r.onend=()=>{const t=ta.value.trim();rec=null;botao(false);
    if(!t&&repor())estado('Não ouvi nada — ficou o texto de antes.');
    else estado(t?'Pronto. Confirme o que está escrito.':'')};
-  try{rec.start()}catch(e){desligar();repor();estado('Não consegui começar a ouvir.')}
+  try{r.start()}catch(e){cancelar();estado('Não consegui começar a ouvir.')}
  };
- return desligar;
+ return cancelar;
 }
 function openFrase(){
  $('#frm').innerHTML=`<div class="row" style="justify-content:space-between"><h2>Escreva o que fez</h2><button type="button" class="btn sm" id="fx">Fechar</button></div>
  <p class="note">Numa frase, como lhe sair — a escrever ou a ditar. A app percebe a data, as parcelas, os trabalhos e os produtos do catálogo, e guarda já o registo. O que faltar completa-se depois — fica marcado.</p>
  <textarea id="fz" rows="3" placeholder="Hoje andei a gradar nas parcelas todas" style="width:100%"></textarea>
  <div class="row" style="gap:6px;margin:8px 0;align-items:center">
-  ${temVoz()?'<button type="button" class="btn" id="fzv" aria-label="Ditar" title="Ditar" style="padding:10px;line-height:0"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:block"><path d="M12 3a3 3 0 0 1 3 3v6a3 3 0 0 1-6 0V6a3 3 0 0 1 3-3z"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button>':''}
+  ${temVoz()?'<button type="button" class="btn" id="fzv" aria-pressed="false" aria-label="Ditar" title="Ditar" style="padding:10px;line-height:0"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:block"><path d="M12 3a3 3 0 0 1 3 3v6a3 3 0 0 1-6 0V6a3 3 0 0 1 3-3z"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button>':''}
   <button type="button" class="btn sm" id="fzl">Limpar</button>
-  <span id="fzvs" class="note" style="margin:0">${temVoz()?'':'Para ditar, use o microfone do teclado do telemóvel.'}</span></div>
+  <span id="fzvs" class="note" role="status" style="margin:0">${temVoz()?'':'Para ditar, use o microfone do teclado do telemóvel.'}</span></div>
  <div class="row" style="gap:6px;margin:8px 0">${EXEMPLOS.map((e,i)=>`<button type="button" class="btn sm" data-ex="${i}">${esc(e)}</button>`).join('')}</div>
  <div id="fzp"></div>
  <div class="row" style="margin-top:12px"><button type="button" class="btn p" id="fzg" disabled>Guardar</button><button type="button" class="btn" id="fzd" disabled>Guardar e completar</button></div>`;
@@ -289,13 +293,16 @@ function openFrase(){
    <div class="steps">${lista.slice(0,6).map(r=>`<div class="step"><span>${resumoDe(r)}</span></div>`).join('')}
    ${lista.length>6?`<div class="step"><span class="note" style="margin:0">… e mais ${lista.length-6}</span></div>`:''}</div>
    ${falta.length?`<p class="note" style="margin-top:8px">Fica por completar: <b>${falta.map(esc).join(', ')}</b>.</p>`:''}`};
- ta.oninput=ver;
- F.onsubmit=e=>e.preventDefault();
- const parar=ligarVoz(ta,ver);
- $('#fx').onclick=()=>{parar();$('#dlg').close()};
- $('#dlg').addEventListener('close',parar,{once:true});
+  F.onsubmit=e=>e.preventDefault();
+ const parar=ligarVoz(ta,ver),fim=new AbortController(),dlg=$('#dlg');
+ const sair=()=>{if(document.hidden)parar()};
+ ta.oninput=()=>{parar();ver()};   // escrever à mão manda: o ditado cala-se
+ $('#fx').onclick=()=>{parar();dlg.close()};
+ dlg.addEventListener('close',()=>{if(!dlg.open||!ta.isConnected){parar();fim.abort()}},{signal:fim.signal});
+ document.addEventListener('visibilitychange',sair,{signal:fim.signal});
+ window.addEventListener('pagehide',parar,{signal:fim.signal});
  $('#fzl').onclick=()=>{parar();ta.value='';ver();ta.focus()};
- F.querySelectorAll('[data-ex]').forEach(b=>b.onclick=()=>{ta.value=EXEMPLOS[+b.dataset.ex];ver();ta.focus()});
+ F.querySelectorAll('[data-ex]').forEach(b=>b.onclick=()=>{parar();ta.value=EXEMPLOS[+b.dataset.ex];ver();ta.focus()});
  const grava=async abrir=>{const L=lista;if(!L.length)return;parar();bg.disabled=bd.disabled=true;
   const n=await guardar(L);$('#dlg').close();
   toast(n===1?'Registo guardado':n+' registos guardados');

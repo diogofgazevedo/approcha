@@ -2,7 +2,7 @@
 name: Testes
 on:
   push:
-    paths: ['index.html', 'css/**', 'js/**', 'worker/**', 'testes/**', 'sync/alertas.js', 'sync/folha.py', 'sync/sync.py', 'sync/agora.py', 'sync/hora.py', '.github/workflows/testes.yml']
+    paths: ['index.html', 'css/**', '_headers', 'js/**', 'worker/**', 'testes/**', 'sync/alertas.js', 'sync/folha.py', 'sync/sync.py', 'sync/agora.py', 'sync/hora.py', '.github/workflows/testes.yml']
   workflow_dispatch:
 permissions: { contents: read }
 jobs:
@@ -29,4 +29,4 @@ jobs:
       - name: Humectação foliar na app (estações simuladas)
         run: node testes/folha-app.cjs
       - name: Revisão (aplicações, balanços, observações)
-        run: node --test testes/revisao.mjs testes/epocas.mjs testes/unidades.mjs testes/rotulo.mjs testes/catalogo.mjs testes/ia.mjs testes/cruzar.mjs && node testes/revisao-app.cjs && node testes/rotulo-app.cjs
+        run: node --test testes/revisao.mjs testes/epocas.mjs testes/unidades.mjs testes/rotulo.mjs testes/catalogo.mjs testes/ia.mjs testes/cruzar.mjs && node testes/revisao-app.cjs && node testes/rotulo-app.cjs && node testes/ditado-app.cjs

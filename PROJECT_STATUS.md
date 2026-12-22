@@ -1,12 +1,12 @@
 # Estado do projeto — 22-12-2026
 
-Publicado a 22-12 (cache da PWA `approcha-v3`): nova navegação, ficha de tratamento com volume total e site sem o histórico do pomar.
+Publicado a 22-12 (cache da PWA `approcha-v4`): nova navegação, ficha de tratamento com volume total e site sem o histórico do pomar.
 
 ## Navegação e ficha de tratamento (22-12, patch do Codex sobre `f7ba53a`, com correções)
 - Barra do telemóvel: Hoje, Pomares, Registar, Caderno, Mais (Previsão, Riscos e Tratamentos dentro de «Mais», com o contador de alertas). Painel com atalhos «Ditar ou escrever», «Tratamento», «Ler rótulo».
 - Ficha: pede a **calda total em litros** (`caldaTotal`); `calda` (L/ha) = total ÷ área e continua a ser a base das quantidades e do stock. Registo antigo ou frase ditada com L/ha: calcula-se o total. «3.200» = 3200. Os avisos à data ficam em `avisos`.
 - Testes em `testes/revisao-app.cjs`.
-- Por decidir: `_headers` tem `microphone=()`, que pode bloquear o ditado da app no Chrome (o microfone do teclado funciona).
+- Ditado: `_headers` passou a `microphone=(self)`; só ouve com um toque, botão vermelho a pulsar enquanto ouve, para ao terminar, cancelar, escrever, fechar ou sair da página (`testes/ditado-app.cjs`, voz simulada). Na app instalada no iPhone não há botão: usa-se o microfone do teclado. Falta confirmar num iPhone e num Chrome verdadeiros.
 
 ## Implementado (resumo; detalhe em `docs/REFERENCIA.md`)
 - Meteorologia: 2 estações Ecowitt (WU + Ecowitt + ERA5), dia hora a hora, previsão com acerto, horas de frio, comparar anos. Histórico desde 2016 (ILAMAS7 completo; ILAMAS22 2016-2018 e 2023-2026).
