@@ -11,7 +11,8 @@ for f in sorted(pathlib.Path(sys.argv[1]).glob('*.jsonl')):
                 est = x.get('est', est)
                 if isinstance(x.get('h'), (list, dict)): dias[est] += 1; horas[est] += len(x['h'])
                 else:
-                    for v in x.values(): ver(v, est)
+                    for k, v in x.items():
+                        if k != 'auditoria': ver(v, est)   # cópias do que lá estava antes, não são dias
             elif isinstance(x, list):
                 for v in x: ver(v, est)
         for o in L: ver(o['data'], None)

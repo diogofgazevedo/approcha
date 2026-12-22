@@ -10,7 +10,7 @@ Publicado a 22-12 (cache da PWA `approcha-v6`): nova navegação, ficha de trata
 
 ## Horas em falta e paragem da ILAMAS7 (22-12)
 - `sync.py` (`vizinha_fill`): própria estação > vizinha > ERA5, nas duas estações, de 19-12-2026 em diante. Cada hora diz a origem (`viz`, `e`), o dia conta-as (`viz`, `era5`) e o mês guarda em `auditoria` o registo anterior.
-- ILAMAS7 parada de 19-12 06:45 a 22-12 09:40: 47 h da ILAMAS22. As 7h–9h de 19-12 faltam nas duas e vêm do ERA5 a partir de 25-12.
+- ILAMAS7 parada de 19-12 06:45 a 22-12 09:40: 71 h preenchidas com a ILAMAS22. As 7h–9h de 19-12 faltam nas duas e vêm do ERA5 a partir de 25-12.
 - Os 12,0 mm do regresso ficaram fora da chuva (`pac` na hora 9 de 22-12). Contador anual: +28,7 mm na paragem (ILAMAS22: 32,1), não distribuídos.
 - O histórico não guarda pressão em nenhuma estação (só o tempo atual).
 
