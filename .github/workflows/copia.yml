@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
   push:
     branches: ['claude/renovacao-visual']
-    paths: ['.github/workflows/copia.yml', 'sync/copia.py']
+    paths: ['.github/workflows/copia.yml', 'sync/copia.py', 'js/copia.js', 'testes/copia-app.cjs']
   workflow_call:
     inputs:
       ref: { type: string, default: main }
@@ -56,6 +56,9 @@ jobs:
         with: { node-version: 20 }
       - name: Abrir a app com os dados recuperados
         run: npm i --no-save --no-audit --no-fund playwright@1.49.1 && npx playwright install --with-deps chromium && node testes/rapido.js --supabase "$RUNNER_TEMP/db"
+      - if: ${{ !env.GUARDAR }}
+        name: Cópia manual da app com os mesmos dados, e o peso de cada coleção (só contagens)
+        run: node testes/copia-app.cjs "$RUNNER_TEMP/db" && python3 testes/ensaios/pesos.py "$RUNNER_TEMP/db"
       - if: env.GUARDAR
         uses: actions/upload-artifact@v4
         with: { name: copia-approcha, path: '${{ runner.temp }}/pronta', retention-days: 90, compression-level: 0, if-no-files-found: error }

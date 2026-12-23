@@ -117,6 +117,24 @@ function criarBD(){
    }
   },
   enviar,
+  // Todos os documentos do dono, de todas as coleções (também as que a app só abre quando precisa), para a cópia de segurança.
+  // Sem rede: o que está no aparelho, com aviso. O que ainda está por enviar entra sempre.
+  async tudo(){
+   await enviar();const por=new Map(),ch=r=>r.colecao+'|'+r.id;let aviso=null;
+   const pag=async campos=>{const l=[];for(let i=0;;i+=400){const {data,error}=await sb.from('docs').select(campos).order('colecao').order('id').range(i,i+399);if(error)throw error;l.push(...data);if(data.length<400)return l}};
+   try{
+    if(offline)throw {message:'network'};await cliente();
+    // lista, conteúdo, lista outra vez: se algo mudou a meio, repete
+    for(let n=0;;n++){const a=await pag('colecao,id,versao'),d=await pag('colecao,id,dados,versao'),v=l=>l.map(r=>ch(r)+'|'+r.versao).join();
+     if(v(a)===v(d)){for(const r of d)por.set(ch(r),{colecao:r.colecao,id:r.id,dados:r.dados});break}
+     if(n>2)throw Error('os dados estão a mudar, espere um minuto')}
+   }catch(e){
+    if(!semRede(e))throw e;
+    const cs=(await IDB.op('col','readonly',o=>o.getAllKeys())).filter(c=>!c.startsWith('versoes:'));if(!cs.length)throw Error('não há dados neste aparelho');
+    for(const c of cs)for(const[id,dados]of Object.entries(await IDB.lerCol(c)||{}))por.set(c+'|'+id,{colecao:c,id,dados});
+    aviso='feita sem rede, com os dados guardados no aparelho'+(cs.includes('sifito')?'':' e sem o catálogo DGAV')}
+   for(const x of await IDB.fila())x.dados===null?por.delete(x.c+'|'+x.id):por.set(x.c+'|'+x.id,{colecao:x.c,id:x.id,dados:x.dados});
+   return {docs:[...por.values()],aviso}},
   collection(c){return{
    doc(id){return{
     set:obj=>escrever(c,id,obj),

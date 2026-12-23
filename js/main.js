@@ -263,16 +263,11 @@ function after(r){
   $('#bCatG')&&($('#bCatG').onclick=()=>import('./catfert.js').then(m=>m.openGestao()));
   $('#bCatF')&&($('#bCatF').onclick=()=>import('./catfert.js').then(m=>m.openCatFert()));
   $('#bHist')&&($('#bHist').onclick=()=>import('./historico.js').then(m=>m.openHist()).catch(()=>toast('Não foi possível abrir a importação. Ligue-se à rede e tente outra vez.')));
-  $('#bBk').onclick=()=>saveFile('pomar-backup-'+today()+'.json',JSON.stringify(Object.fromEntries(COLS.map(c=>[c,all(c)]))),'application/json');
+  const copia=f=>import('./copia.js').then(f).catch(()=>toast('Não foi possível abrir a cópia de segurança. Ligue-se à rede e tente outra vez.'));
+  $('#bBk').onclick=e=>{const b=e.currentTarget;copia(m=>m.exportar(b))};
   $('#bRs').onclick=()=>$('#rsF').click();
   $('#bSair')&&($('#bSair').onclick=()=>sair());
-  $('#rsF').onchange=async e=>{const f=e.target.files[0];if(!f)return;try{const o=JSON.parse(await f.text());
-   if(o&&o._formato==='approcha-docs'&&Array.isArray(o.docs)){// documentos tal como estão na base de dados (exportados do artifact)
-    if(!DB?.importar){toast('Este ficheiro só se importa no site, depois de entrar');return}
-    const L=o.docs.filter(d=>d&&typeof d.colecao==='string'&&typeof d.id==='string'&&d.dados&&typeof d.dados==='object');
-    try{await DB.importar(L,(i,t)=>toast('A importar… '+i+' de '+t));toast(L.length+' documentos importados')}
-    catch(x){console.error(x);toast('Erro ao importar: '+[x?.code,x?.message,x?.details,x?.hint].filter(Boolean).join(' · '))}return}
-   let n=0;for(const c of COLS){if(Array.isArray(o[c])){const recs=o[c].filter(x=>x&&typeof x==='object'&&x.id).map(x=>({...x}));n+=recs.length;await putMany(c,recs)}}toast(n+' registos restaurados')}catch(err){toast('Ficheiro inválido')}};
+  $('#rsF').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(f)copia(async m=>m.repor(await f.text()))};
   $('#bDemoX')&&($('#bDemoX').onclick=async()=>{const ds_=all('meteo').filter(d=>d.demo);for(const d of ds_){S.meteo.delete(d.id);if(DB){try{await DB.collection('meteo').doc(d.id).delete()}catch(e){}}}if(!DB)saveLocal();render();toast(ds_.length+' dias de exemplo apagados')});
  }
 }

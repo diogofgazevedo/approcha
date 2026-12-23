@@ -3,7 +3,7 @@
 // Bibliotecas do jsdelivr e letras do Google: primeiro a cópia (os endereços têm versão fixa).
 const V='approcha-v9';
 const APP=['./','index.html','css/estilo.css','manifest.webmanifest','img/icon.png','img/icon512.png','img/logo.png','img/apple.png',...['inverno','gomos','fim','frutinho','jovem','tres','pera','carga','linhas'].map(f=>'img/ciclo/'+f+'.webp'),'css/pomar.css',
- ...['caderno','historico','main','util','aplicacoes','balancos','unidades','rotulo','rotulo_ler','rotulo_ocr','ia','cruzar','catalogo','catfert','dados','bd','config','modelos','alertas','estado','epocas','painel','meteo','registos','tratamentos','parcelas','concelho','graficos','stock','frase','orcamentos'].map(f=>'js/'+f+'.js')];
+ ...['caderno','historico','main','util','aplicacoes','balancos','unidades','rotulo','rotulo_ler','rotulo_ocr','ia','cruzar','catalogo','catfert','dados','bd','config','modelos','alertas','estado','copia','epocas','painel','meteo','registos','tratamentos','parcelas','concelho','graficos','stock','frase','orcamentos'].map(f=>'js/'+f+'.js')];
 const CDN=['https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.js','https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/+esm'];
 // o supabase-js do jsdelivr importa outros módulos (/npm/...): guardar também esses
 async function guardarCDN(c,url,vistos){

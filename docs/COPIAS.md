@@ -23,7 +23,12 @@ jobs:
 
 Segredos do `approcha-copias`: `SUPABASE_URL`, `SUPABASE_SERVICE_KEY` e `COPIA_CHAVE` (palavra-passe com 16 ou mais caracteres, criada pelo dono e guardada também fora do GitHub). **Sem ela a cópia não se abre.** Uma vez por mês convém descarregar uma para o computador.
 
-Não estão na cópia: a conta de entrada na app, os segredos (GitHub, Cloudflare) e registos ainda por enviar num telemóvel sem rede.
+## Cópia manual na app (`js/copia.js`)
+Definições › Exportar cópia de segurança: todos os documentos da base tal como lá estão, incluindo o catálogo DGAV, com contagens e soma de controlo (`_formato: approcha-docs`, v2). Sem rede, exporta o que está no aparelho e diz isso no ficheiro.
+Restaurar lê esse formato e o antigo (`{coleção:[registos]}`), mostra primeiro o que falta, **nunca apaga** e só troca o que mudou depois da cópia se o dono o pedir. Na meteorologia só acrescenta dias em falta; `config/*` automático e catálogo existente ficam. Um registo igual com outro id não se repete. No fim relê a base e compara.
+Até 23-12-2026 a exportação desfazia os meses em dias e o restauro gravava-os soltos, a tapar os da sincronização: não usar «Restaurar cópia» na versão publicada antes desta.
+
+Não estão na cópia diária: a conta de entrada na app, os segredos (GitHub, Cloudflare) e registos ainda por enviar num telemóvel sem rede.
 
 ## Recuperar
 1. Descarregar o artifact, extrair o `.gpg` e decifrar: Gpg4win/Kleopatra no Windows, ou `gpg -o copia.jsonl.gz -d approcha-….gpg`.
