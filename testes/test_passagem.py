@@ -62,6 +62,32 @@ class T(unittest.TestCase):
             self.corre('supabase.py', 'baixar-hora'); d = json.loads(self.corre('hora.py').stdout); return d, [e for l in d['escritas'] for e in l if e['path'] == 'config/estado']
         d, w = corre(20); self.assertFalse([e for e in d['erros'] if 'cópia' in e]); self.assertEqual(len(w), 1); self.assertGreater(json.load(open(self.s / 'escritas/estado.json'))['rede'], 50)
         self.assertTrue([e for e in corre(60)[0]['erros'] if e.startswith('cópia de segurança')])
+    def test_solucao_mista(self):
+        (self.s / 'agora.py').write_text("import json; json.dump({'id':'agora','ILAMAS7':{'ts':1,'t':9},'lido':'%s'}, open('agora.json','w'))" % ha(0))   # leitura do GitHub, sem rede
+        def corre(agora):
+            Falso.docs['config'] = Falso.docs['config'][:1] + ([{'id': 'agora', 'dados': agora, 'versao': 1}] if agora else [])
+            self.corre('supabase.py', 'baixar-hora'); d = json.loads(self.corre('hora.py', EC_APP='a', EC_KEY='b').stdout)
+            return d, any(e['path'] == 'config/agora' for l in d['escritas'] for e in l), json.load(open(self.s / 'agora.json')), [e for e in d['erros'] if 'Worker' in e]
+        d, grava, a, av = corre({'lido': ha(12), 'origem': 'worker', 'ILAMAS7': {'ts': 5, 't': 11}}); self.assertFalse(grava); self.assertEqual(a['ILAMAS7']['t'], 11); self.assertFalse(av)
+        d, grava, a, av = corre({'lido': ha(40), 'origem': 'worker'}); self.assertTrue(grava); self.assertFalse(av, 'um atraso curto cobre-se sem alarme')
+        w = ha(90); d, grava, a, av = corre({'lido': w, 'origem': 'worker'}); self.assertTrue(grava and av)
+        g = json.load(open(self.s / 'escritas/agora.json')); self.assertEqual((g['origem'], g['worker']), ('github', w))
+        d, grava, a, av = corre(g); self.assertTrue(grava and av, 'continua a avisar depois de o GitHub gravar')
+        d, grava, a, av = corre({'lido': ha(60), 'origem': 'github', 'worker': ha(8 * 1440)}); self.assertTrue(grava); self.assertFalse(av)
+        for x in (None, {'lido': ha(3)}):   # hoje, sem Worker: tudo como antes
+            d, grava, a, av = corre(x); self.assertTrue(grava); self.assertFalse(av)
+    def test_gravar_so_troca_uma_leitura_mais_antiga(self):
+        feito = []
+        def mexe(h, m):
+            from urllib.parse import unquote
+            c = json.loads(h.rfile.read(int(h.headers['Content-Length']))); feito.append((m, unquote(h.path), c)); t = json.dumps(Falso.devolve if m == 'PATCH' else []).encode()
+            h.send_response(200); h.send_header('Content-Length', str(len(t))); h.end_headers(); h.wfile.write(t)
+        Falso.do_PATCH, Falso.do_POST = (lambda h: mexe(h, 'PATCH')), (lambda h: mexe(h, 'POST'))
+        (self.s / 'a.json').write_text(json.dumps({'id': 'agora', 'lido': '2026-12-28T08:00:00+00:00'})); (self.s / 'b.json').write_text('{"id":"sync"}')
+        (self.s / 'saida.json').write_text(json.dumps({'escritas': [[{'op': 'set', 'path': 'config/agora', 'file_path': 'a.json'}, {'op': 'set', 'path': 'config/sync', 'file_path': 'b.json'}]]}))
+        for dev in ([{'id': 'agora'}], []):
+            feito.clear(); Falso.devolve = dev; r = self.corre('supabase.py', 'gravar', 'saida.json', SUPABASE_DONO='d')
+            self.assertIn('lido.lt."2026-12-28T08:00:00+00:00"', feito[0][1]); self.assertEqual([x['id'] for x in feito[-1][2]], ['sync']); self.assertEqual(len(feito), 2 if dev else 3); self.assertEqual('mais recente' in r.stdout, not dev)
     def test_resposta_cortada_repete(self):
         Falso.cortar = 1; self.corre('supabase.py', 'baixar', 'parcelas'); self.assertEqual(Falso.pedidos, ['parcelas'] * 2); self.assertEqual(len((self.s / 'db/parcelas.jsonl').read_text().splitlines()), 1)
     def test_vigia_nao_esquece_numa_passagem_leve(self):

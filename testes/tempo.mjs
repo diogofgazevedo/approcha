@@ -73,9 +73,6 @@ test('relatório: só com assinatura válida e recente',async()=>{
  assert.equal((await pede('/relatorio',as(s))).status,200);for(const[p,a,m]of[['/relatorio'],['/',as(s)],['/relatorio',as(s),'POST'],['/relatorio',as(s,'k')],['/relatorio',as(s,'n')]])assert.equal((await pede(p,a,m)).status,404);
  delete env.RELATORIO_SECRET;for(const k of['topico','k','n','','undefined'])assert.equal((await pede('/relatorio',as(s,k))).status,404);
 });
-test('modo sombra: o Worker não tem código para o Supabase nem para disparar tarefas',()=>{
- for(const f of fs.readdirSync('worker-tempo').filter(f=>f.endsWith('.mjs')))assert.doesNotMatch(fs.readFileSync('worker-tempo/'+f,'utf8').replace(/\/\/.*$/gm,''),/supabase|dispatches|service_role/i,f);
-});
 test('comparação: conta faltas, atrasos, pares de valores e folha',()=>{
  const t0=Date.parse('2026-12-22T09:00:00Z'),Q=9e5,o=(ts,t,f)=>({ILAMAS22:{ts,t,hr:90,folha:{canal:1,valor:f}},ILAMAS7:{ts:0,t:null}});
  const passagens=[0,1,3].map(i=>({previsto:t0+i*Q,inicio:t0+i*Q+6e4,fim:i===3?null:t0+i*Q+63e3,vezes:1,reg:i===3?null:{agora:o((t0+i*Q)/1e3,10+i,20),sens:{ILAMAS22:{'leaf_ch1.leaf_wetness':(t0+i*Q)/1e3}},pedidos:5,github:{},faltam:[]}}));

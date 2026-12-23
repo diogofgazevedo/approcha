@@ -1,0 +1,18 @@
+# Solução mista: confirma na base verdadeira, só com leituras, as perguntas que o Worker vai fazer.
+name: Ensaio da solução mista
+on:
+  workflow_dispatch:
+  push:
+    branches: ['claude/gifted-hawking-cmf58s']
+    paths: ['worker-tempo/base.mjs', 'testes/ensaios/mista_leitura.mjs', '.github/workflows/mista.yml']
+permissions: { contents: read }
+jobs:
+  leitura:
+    runs-on: ubuntu-slim
+    timeout-minutes: 5
+    env: { SUPABASE_URL: '${{ secrets.SUPABASE_URL }}', SUPABASE_SERVICE_KEY: '${{ secrets.SUPABASE_SERVICE_KEY }}', SUPABASE_DONO: '${{ secrets.SUPABASE_DONO }}' }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 20 }
+      - run: node testes/ensaios/mista_leitura.mjs

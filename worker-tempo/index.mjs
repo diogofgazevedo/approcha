@@ -1,28 +1,44 @@
-// Recolha do tempo atual e vigia do GitHub, de 15 em 15 min, em MODO SOMBRA: o resultado fica só no diário deste
-// Worker (Durable Object), para comparar com o GitHub. Não escreve no Supabase nem dispara tarefas.
+// Recolha do tempo atual e vigia do GitHub, de 15 em 15 min. Em MODO SOMBRA (o normal, sem MODO=definitivo) o resultado fica só
+// no diário deste Worker (Durable Object), para comparar com o GitHub: não escreve no Supabase nem dispara tarefas.
 import{recolher}from'./tempo.mjs';
 import{lerGitHub,avaliar,ntfy}from'./vigia.mjs';
+import{definitivo,segredosDe,lerBase,gravarAgora,relogio as despertar,lancar,persistente}from'./base.mjs';
+import{lisboa}from'./tempo.mjs';
 export{Diario}from'./diario.mjs';
 
 const pedir=(env,corpo)=>env.DIARIO.get(env.DIARIO.idFromName('global')).fetch('https://diario/',{method:'POST',body:JSON.stringify(corpo)});
 const diario=(env,corpo)=>pedir(env,corpo).then(r=>r.json());
 
 export async function passagem(env,previsto,busca=fetch,relogio=Date.now){
- const inicio=relogio(),faltam=['EC_APP','EC_KEY','NTFY_TOPICO','GITHUB_TOKEN_VIGIA','RELATORIO_SECRET'].filter(k=>!env[k]);
+ const inicio=relogio(),faltam=['EC_APP','EC_KEY','NTFY_TOPICO','GITHUB_TOKEN_VIGIA','RELATORIO_SECRET',...segredosDe(env)].filter(k=>!env[k]);
  // regista-se logo o arranque: uma linha sem fim é uma passagem que a Cloudflare interrompeu
  const{estado}=await diario(env,{op:'abrir',previsto,inicio});
- const[tempo,g]=await Promise.all([!env.EC_APP||!env.EC_KEY?{agora:{erros:['faltam EC_APP/EC_KEY']},sens:{},pedidos:0}:recolher(env,inicio,busca),lerGitHub(env,busca)]);
+ const real=definitivo(env);let erroBase=null,extra=0,base=null;
+ // se a base não responder, usam-se os canais da última vez e a leitura faz-se na mesma
+ if(real){extra++;try{base=await lerBase(env,busca)}catch(e){erroBase=e.message}}
+ const fixos=base?.fixos||estado.fixos||{};
+ const[tempo,g]=await Promise.all([!env.EC_APP||!env.EC_KEY?{agora:{erros:['faltam EC_APP/EC_KEY']},sens:{},pedidos:0}:recolher(env,inicio,busca,fixos),lerGitHub(env,busca)]);
  // a meteorologia fica guardada antes de se tratar dos avisos: nada do que vem a seguir a pode perder
  await diario(env,{op:'guardar',previsto,reg:{...tempo,github:{erro:g.erro||null,ultima:g.runs?.[0]||null},faltam}});
+ let gravacao=null,relog=estado.relogio||{},erroRelogio=null,lancou=false;
+ if(real){
+  // nenhuma estação lida (Ecowitt em baixo): fica a última leitura boa, em vez de a apagar
+  if(Object.values(tempo.agora).some(x=>x&&typeof x==='object'&&'ts'in x)){for(let n=0;n<2;n++){extra+=2;try{gravacao=await gravarAgora(env,tempo.agora,busca);erroBase=null;break}catch(e){erroBase=e.message}}}
+  const r=despertar(relog,base?.sync,g,inicio);relog=r.st;
+  if(r.lancar){extra++;erroRelogio=await lancar(env,busca);lancou=!erroRelogio}
+ }
  let{st,msg}=avaliar(estado.vigia||{},g,inicio);
  // avisos por entregar ficam na fila até o ntfy os aceitar
  const fila=[...(estado.fila||[])];if(msg)fila.push(msg);
+ const falhas={...estado.falhas};
+ if(real){const h=+lisboa(inicio).hm.slice(0,2),dia=h>=7&&h<22;
+  for(const[k,e,que]of[['base',erroBase,'Tempo atual na app'],['relogio',erroRelogio||(relog.seguidas&&!lancou?estado.erroRelogio:null),'Atualização de hora a hora']]){const p=persistente(falhas[k],e,inicio,dia,que);falhas[k]=p.st;if(p.msg)fila.push(p.msg)}}
  const pronto=!!(env.EC_APP&&env.EC_KEY&&env.NTFY_TOPICO);
  if(pronto&&!estado.apresentado)fila.push('🍐 Vigia independente ligada (ensaio de 48 horas). Avisa se o GitHub deixar de atualizar os dados.'+(g.erro?` Atenção: ainda não o consigo ver (${g.erro}).`:''));
- let erroNtfy=null,pedidos=tempo.pedidos+1;const envia=fila.join('\n');
+ let erroNtfy=null,pedidos=tempo.pedidos+1+extra;const envia=fila.join('\n');
  if(envia){pedidos++;erroNtfy=await ntfy(env,envia,busca)}
- const novo={vigia:st,fila:erroNtfy?fila.slice(-5):[],apresentado:estado.apresentado||pronto};
- const reg={...tempo,pedidos,github:{erro:g.erro||null,ultima:g.runs?.[0]||null,prob:st.prob},avisos:envia||null,erroNtfy,faltam};
+ const novo={vigia:st,fila:erroNtfy?fila.slice(-5):[],apresentado:estado.apresentado||pronto,...(real?{fixos,relogio:relog,falhas,erroRelogio:relog.seguidas?erroRelogio||(lancou?null:estado.erroRelogio)||null:null}:{})};
+ const reg={...tempo,pedidos,github:{erro:g.erro||null,ultima:g.runs?.[0]||null,prob:st.prob},avisos:envia||null,erroNtfy,faltam,...(real?{gravacao,erroBase,lancou,erroRelogio}:{})};
  await diario(env,{op:'fechar',previsto,fim:relogio(),reg,estado:novo});
  return reg;
 }

@@ -1,5 +1,6 @@
 // Worker independente do site: recolhe o tempo atual de 15 em 15 min e vigia o GitHub (docs/FASE2.md).
-// MODO SOMBRA: não tem chaves nem código para o Supabase, por isso não pode alterar os dados da app.
+// MODO "sombra": não lê nem grava no Supabase nem lança tarefas. Só passa a "definitivo" com a aprovação do dono (docs/FASE2.md),
+// e só com os segredos próprios: SUPABASE_SERVICE_KEY, SUPABASE_DONO e GITHUB_TOKEN_RELOGIO (Actions: escrita).
 // Segredos a criar no painel (nunca aqui): EC_APP, EC_KEY, NTFY_TOPICO, GITHUB_TOKEN_VIGIA (só leitura), RELATORIO_SECRET.
 {
   "name": "approcha-tempo",
@@ -12,5 +13,5 @@
   "observability": { "enabled": true },
   "durable_objects": { "bindings": [{ "name": "DIARIO", "class_name": "Diario" }] },
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Diario"] }],
-  "vars": { "REPO": "diogofgazevedo/approcha", "TAREFA": "hora.yml" }
+  "vars": { "MODO": "sombra", "SUPABASE_URL": "https://tyhbdpkaxyixbafcgwbn.supabase.co", "REPO": "diogofgazevedo/approcha", "TAREFA": "hora.yml" }
 }

@@ -68,6 +68,14 @@ def baixar_hora(tudo=False):
 
 def trafego(): print(f"tráfego do Supabase: {TRAFEGO['rede'] / 1e3:.0f} KB recebidos ({TRAFEGO['dados'] / 1e3:.0f} KB descomprimidos)", file=sys.stderr)
 
+def gravar_agora(dados):
+    """config/agora: só troca uma leitura mais antiga (a base decide), para o GitHub e o Worker não se atropelarem."""
+    f = urllib.parse.quote(f'(dados->>lido.is.null,dados->>lido.lt."{dados.get("lido")}")', safe='')
+    r = pedido('PATCH', f'/rest/v1/docs?colecao=eq.config&id=eq.agora&or={f}&select=id&dono=eq.{DONO}', {'dados': dados}, {'Prefer': 'return=representation'})
+    if r: return True
+    pedido('POST', '/rest/v1/docs?on_conflict=colecao,id', [{'colecao': 'config', 'id': 'agora', 'dados': dados, 'dono': DONO}], {'Prefer': 'resolution=ignore-duplicates,return=minimal'})
+    return False
+
 def gravar(ficheiro):
     o = json.load(open(ficheiro))
     lotes = o.get('escritas', []) if isinstance(o, dict) else o
@@ -78,6 +86,9 @@ def gravar(ficheiro):
             col, did = (e.get('path') or f"{e['collection']}/{e['doc_id']}").split('/', 1)
             if e.get('op') == 'delete': apagar.append((col, did)); continue
             fp = e['file_path'] if os.path.isabs(e['file_path']) else os.path.join(B, e['file_path'])
+            if (col, did) == ('config', 'agora') and json.load(open(fp)).get('lido'):
+                if not gravar_agora(json.load(open(fp))): print('tempo atual: já havia uma leitura mais recente')
+                continue
             linhas.append({'colecao': col, 'id': did, 'dados': json.load(open(fp)), 'dono': DONO})
     # lotes até ~800 KB por pedido
     cur, tam, n = [], 0, 0

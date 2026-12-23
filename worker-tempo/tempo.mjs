@@ -42,7 +42,7 @@ export function sensores(d,pre='',out={}){
  return out;
 }
 
-export async function recolher(env,agora=Date.now(),busca=fetch){
+export async function recolher(env,agora=Date.now(),busca=fetch,fixos={}){
  const out={id:'agora'},erros=[],sens={};let pedidos=0;
  // mensagens fixas ou da Ecowitt: nunca o endereço, que leva as chaves
  const chama=async(cam,q)=>{pedidos++;let r;try{r=await busca(`https://api.ecowitt.net/api/v3/device/${cam}?`+new URLSearchParams({application_key:env.EC_APP,api_key:env.EC_KEY,...U,...q}),{signal:AbortSignal.timeout(40000)})}catch(e){throw Error(e?.name==='TimeoutError'?'sem resposta em 40 s':'falha de rede')}
@@ -52,7 +52,7 @@ export async function recolher(env,agora=Date.now(),busca=fetch){
    const rt=await chama('real_time',{mac,call_back:'all'}),l=lisboa(agora);let h=null;
    try{h=await chama('history',{mac,start_date:`${l.dia} 00:00:00`,end_date:`${l.dia} ${l.hms}`,cycle_type:'5min',call_back:'outdoor.temperature,wind.wind_gust'})}
    catch(e){erros.push(`${st} máx/mín: ${e.message}`)}
-   out[st]=estacao(rt,h,agora);sens[st]=sensores(rt);
+   out[st]=estacao(rt,h,agora,fixos[st]);sens[st]=sensores(rt);
   }catch(e){erros.push(`${st}: ${e.message}`)}
  }));
  out.lido=new Date(agora).toISOString().slice(0,19)+'+00:00';if(erros.length)out.erros=erros.sort();
