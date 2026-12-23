@@ -5,7 +5,7 @@ const S=Object.fromEntries(COLS.map(c=>[c,new Map()]));
 let DB=null,mode='a ligar',canWrite=true;
 const LK='pomar-rocha-v1';
 const loadLocal=()=>{try{const o=JSON.parse(localStorage.getItem(LK)||'{}');for(const c of COLS)S[c]=new Map(Object.entries(o[c]||{}))}catch(e){}};
-const saveLocal=()=>{try{localStorage.setItem(LK,JSON.stringify(Object.fromEntries(COLS.map(c=>[c,Object.fromEntries(S[c])]))))}catch(e){toast('Sem espaço no armazenamento local')}};
+const saveLocal=()=>{try{localStorage.setItem(LK,JSON.stringify(Object.fromEntries(COLS.map(c=>[c,Object.fromEntries(S[c])]))));return true}catch(e){toast('Sem espaço no armazenamento local');return false}};
 const all=c=>[...S[c].values()];
 const cfg=()=>S.config.get('geral')||{};
 
