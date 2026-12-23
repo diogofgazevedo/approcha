@@ -751,9 +751,9 @@ const rt=e.target.closest('[data-rt]');if(rt){const x=tratAll().find(t=>t.id===r
   const rm=e.target.closest('[data-rm]');if(rm){readP();P_.splice(+rm.dataset.rm,1);redraw()}
   const at=e.target.closest('[data-addtp]');if(at){readP();P_.push({tp:at.dataset.addtp});redraw();const last=F.querySelector('.prow:last-child [data-k=nome]');last.scrollIntoView({block:'center',behavior:'smooth'});last.focus({preventScroll:true})}});
  const redraw=()=>{
-  const opened=new Set([...F.querySelectorAll('.arOpen')].map(r=>r.dataset.i));
+  const idx=q=>new Set([...F.querySelectorAll(q)].map(x=>x.closest('.prow').dataset.i)),opened=idx('.arOpen'),parcAb=idx('.amb-prod[open]');
   $('#prows').innerHTML=P_.map(prow).join('');
-  F.querySelectorAll('.prow').forEach(r=>{if(opened.has(r.dataset.i))r.querySelector('.arMore').click()});
+  F.querySelectorAll('.prow').forEach(r=>{if(opened.has(r.dataset.i))r.querySelector('.arMore').click();const x=r.querySelector('.amb-prod');if(x&&parcAb.has(r.dataset.i))x.open=true});
   const n=$('#pcount');if(n)n.textContent=P_.filter(p=>p.nome).length||P_.length;calc()};
  $('#padd').onclick=()=>{readP();P_.push({});redraw();const ls=F.querySelector('.prow:last-child [data-k=nome]'),last=ls._cb||ls;last.scrollIntoView({block:'center',behavior:'smooth'});last.focus({preventScroll:true})};
  $('#tmet').onclick=()=>{const x=meteoAt(E.data.value,E.hora.value);if(!x){$('#tmetn').textContent='Sem dados para esta data e hora';return}
