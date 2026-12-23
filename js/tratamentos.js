@@ -5,7 +5,7 @@ import {eqList,setCurMod,uniAdu} from './registos.js';
 import {aOfT,aReal} from './parcelas.js';
 import {baseTeor,nutriente,porHectare} from './unidades.js';
 import {PV,prevAnalysis} from './meteo.js';
-import {emptyBox,pname,render,route,saveFile,toast} from './main.js';
+import {emptyBox,pname,render,renderCalmo,route,saveFile,toast} from './main.js';
 /* ---------- Tratamentos: caderno fitossanitário ---------- */
 const UNID=['L/ha','kg/ha','mL/ha','g/ha','mL/hL','g/hL','L/hL','kg/hL'];
 const JUST=['Modelo de risco','Aviso agrícola','Observação de campo / NEA','Preventivo','Calendário'];
@@ -989,7 +989,7 @@ function loadCat(){
   L.sort((a,b)=>a.nome.localeCompare(b.nome,'pt'));
   CAT={list:L,idx:IX,meta,by:new Map(L.map(x=>[x.id,x])),byName:new Map(L.map(x=>[x.nome.toLowerCase(),x])),
    idxBy:new Map(IX.map(x=>[x.id,x]))};
-  if(document.querySelector('dialog[open]')){const f=document.getElementById('prows');if(f&&window._tcat)window._tcat()}else if(['catalogo','tratamentos','produtos'].includes(route()))render()},()=>{catSub=null})}catch(e){catSub=null}
+  if(document.querySelector('dialog[open]')){const f=document.getElementById('prows');if(f&&window._tcat)window._tcat()}else if(['catalogo','tratamentos','produtos'].includes(route()))renderCalmo()},()=>{catSub=null})}catch(e){catSub=null}
 }
 const nrm=s=>String(s||'').replace(/\(.*?\)/g,'').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'').split(/[^a-z0-9]+/).filter(Boolean);
 function alvoMatch(alvo,ini,func){
