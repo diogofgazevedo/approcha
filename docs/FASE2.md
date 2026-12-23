@@ -31,10 +31,26 @@ humectação foliar presente sempre que a ILAMAS22 responde; CPU abaixo de 10 ms
 Pedido pelo dono para a avaliação final: picos de CPU (Metrics, P99 e máximo, não só a mediana), regularidade das recolhas e consumo previsto
 depois da passagem definitiva **com a escrita no Supabase** (pedidos, tráfego, linhas), tudo dentro dos planos gratuitos.
 
-## Passagem definitiva (por aprovar)
-1. O Worker grava `config/agora` (o mesmo id: substitui, não duplica). O `hora.yml` só o grava se o existente tiver mais de 30 min.
-2. Relógio: com `config/sync` a 50 min ou mais, dispara o `hora.yml` (no máximo 1×/h; o token passa a «Actions: write»). O agendamento do GitHub fica de reserva.
-3. O GitHub passa a vigiar o Worker (tempo atual com mais de 1 h).
-4. Uma semana estável → decidir o repositório privado.
+## Passagem definitiva (código pronto e desligado; por aprovar)
+O código está no ramo `claude/gifted-hawking-cmf58s`. Sem `MODO=definitivo` **e** os segredos próprios, o Worker continua em sombra (`testes/mista.mjs`).
 
-Parar ou reverter: em Cloudflare › `approcha-tempo` › Settings, apagar o Cron Trigger (ou o Worker inteiro). Em sombra, nada na app depende dele.
+| Falha | Quem cobre | Aviso |
+|---|---|---|
+| O GitHub salta execuções | o Worker lança `hora.yml` quando o histórico faz 50 min; nunca com outra a correr | não é preciso |
+| `hora.yml` falha | repete aos 15, 30 e 60 min | após 2 falhas seguidas |
+| Worker parado | `hora.py` lê a Ecowitt se a leitura dele tiver mais de 30 min | ao fim de 1 h, em 2 execuções |
+| Supabase em baixo | o Worker guarda a leitura no diário e volta a tentar; o histórico recupera até 7 dias da Ecowitt | ao fim de 45 min |
+| Ecowitt em baixo | fica a última leitura boa; depois estação vizinha e ERA5 | 3 h (`vigia.py`) |
+| ntfy em baixo | o aviso espera em fila (Worker) | quando voltar |
+| Tudo parado | nada automático: falta um vigia externo | por implementar |
+
+`config/agora` só troca uma leitura mais antiga: a condição vai no próprio pedido à base (`maisAntiga` em `base.mjs`, `gravar_agora` em `supabase.py`), por isso os dois nunca se atropelam. Filtros confirmados na base verdadeira só com leituras (`mista.yml`).
+
+Ativar, com aprovação do dono e depois da avaliação das 48 h:
+1. Publicar este ramo (continua em sombra).
+2. O dono cria no Worker `SUPABASE_SERVICE_KEY` (chave secreta nova, só para ele), `SUPABASE_DONO` e `GITHUB_TOKEN_RELOGIO` (token fino, só este repositório, só «Actions: Read and write»).
+3. `MODO` passa a `definitivo` no `wrangler.jsonc` e publica-se.
+4. Primeira hora: `config/agora` com `origem: worker`, um lançamento por hora, CPU abaixo de 10 ms. Provocar uma falha: apagar o Cron Trigger durante 2 h e ver o GitHub retomar.
+5. Uma semana estável → desligar `/relatorio` e o endereço `workers.dev`.
+
+Reverter: `MODO` volta a `sombra` (ou apagar o Cron Trigger). O GitHub retoma sozinho em 30 min; o aviso «Worker sem leituras» cala-se ao fim de 7 dias.
