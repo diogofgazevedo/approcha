@@ -3,7 +3,7 @@
 `copia.yml` lê a tabela `docs` inteira (todas as coleções, incluindo o catálogo, que a exportação manual da app não traz), cifra-a (AES-256, GnuPG), **repõe o ficheiro cifrado** num Postgres vazio, compara cada documento (conteúdo, versão, data), confirma as regras de acesso e abre a app com os dados. Só depois guarda.
 
 - **Neste repositório (público)** corre só como ensaio: chave ao acaso, nada guardado, nada escrito na base. Os ficheiros das tarefas de um repositório público podem ser descarregados por qualquer pessoa com conta no GitHub.
-- **A cópia diária** corre no repositório privado `approcha-copias`, que só tem o ficheiro abaixo. Fica 90 dias em Actions › execução › Artifacts › `copia-approcha`, e o `config/copia` diz ao painel Estado do sistema e ao `hora.py` quando foi (aviso no telemóvel se passar de 50 horas). Recusa-se se o repositório for visível sem sessão.
+- **A cópia diária** corre no repositório privado `approcha-copias`, que só tem o ficheiro abaixo. Fica 90 dias em Actions › execução › Artifacts › `copia-approcha`, e o `config/copia` diz ao painel Estado do sistema e ao `hora.py` quando foi (aviso no telemóvel se passar de 50 horas). Recusa-se se o GitHub não confirmar que o repositório é privado.
 
 ```yaml
 name: Cópia diária
