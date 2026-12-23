@@ -105,7 +105,11 @@ export function plano(ficheiro,base){
  return R;
 }
 // depois de repor: tudo o que se escreveu está na base tal e qual?
-export function conferir(escritos,base){const B=new Map(base.map(d=>[d.colecao+'|'+d.id,d.dados]));return escritos.filter(d=>!B.has(d.colecao+'|'+d.id)||canon(B.get(d.colecao+'|'+d.id))!==canon(d.dados)).length}
+// soDias: sem base de dados a app só guarda os dias da meteorologia, não os dados do mês
+export function conferir(escritos,base,soDias=false){
+ const B=new Map(base.map(d=>[d.colecao+'|'+d.id,d.dados]));
+ return escritos.filter(d=>{const b=B.get(d.colecao+'|'+d.id);return soDias&&d.colecao==='meteo'&&obj(d.dados.dias)?canon(b?.dias||{})!==canon(d.dados.dias):!b||canon(b)!==canon(d.dados)}).length;
+}
 
 /* ---------- ecrã ---------- */
 const carregar=()=>Promise.all([import('./util.js'),import('./dados.js'),import('./main.js')]).then(([u,d,m])=>({...u,...d,...m}));
@@ -134,6 +138,8 @@ export async function repor(texto){
  try{D=await documentos(JSON.parse(texto))}catch(e){return erro('Este ficheiro não serve: '+(e instanceof SyntaxError?'está cortado ou não é um JSON válido':e.message)+'.')}
  try{const b=await ler(A);if(b.aviso)return erro('Para restaurar é preciso rede: só assim se vê o que já existe e se evita repetir registos.');P=plano(D.docs,b.docs)}catch(e){console.error(e);return erro('Não consegui ler o que está guardado. Tente outra vez com rede.')}
  const conta=l=>Object.entries(contas(l)).map(([c,n])=>`<tr><td>${esc(NOMES[c]||c)}</td><td class="n">${n}</td></tr>`).join('');
+ // só neste navegador não há catálogo DGAV
+ if(!A.DB?.tudo)P.criar=P.criar.filter(d=>A.S[d.colecao]);
  const nada=!P.criar.length&&!P.dias.length;
  mostra(`<p class="note">${D.docs.length} documentos no ficheiro${D.criada?', de '+new Date(D.criada).toLocaleString('pt-PT',{dateStyle:'short',timeStyle:'short'}):D.antigo?' (formato antigo, sem o catálogo DGAV)':''}. Nada é apagado.</p>
   ${D.aviso?`<p class="note">Quando foi feita: ${esc(D.aviso)}.</p>`:''}
@@ -150,8 +156,9 @@ export async function repor(texto){
   mostra('<p id="rpT" role="status">A restaurar… não feche a app.</p>');
   try{
    if(A.DB?.importar)await A.DB.importar(L,(i,t)=>{feito=i;$('#rpT')&&($('#rpT').textContent=`A restaurar… ${i} de ${t}`)});
-   else{for(const d of L){if(!A.S[d.colecao])continue;if(d.colecao==='meteo')for(const[k,x]of A.expandMeteo([{id:d.id,data:()=>d.dados}]))A.S.meteo.set(k,x);else A.S[d.colecao].set(d.id,{...d.dados,id:d.id})}A.saveLocal()}
-   const mal=conferir(L,(await ler(A)).docs);
+   else{for(const d of L){if(!A.S[d.colecao])continue;if(d.colecao==='meteo')for(const[k,x]of A.expandMeteo([{id:d.id,data:()=>d.dados}]))A.S.meteo.set(k,x);else A.S[d.colecao].set(d.id,{...d.dados,id:d.id})}
+    if(!A.saveLocal()){A.renderCalmo();return mostra('<p role="alert">A cópia não cabe neste navegador: os dados estão à vista, mas perdem-se ao fechar a app.</p><p class="note">Entre na conta e restaure lá: a base de dados não tem este limite.</p>')}}
+   const mal=conferir(L,(await ler(A)).docs,!A.DB?.tudo);
    mostra(mal?`<p role="alert">${mal} de ${L.length} documentos não ficaram iguais ao ficheiro. Repita a operação.</p>`:`<p><b>${L.length} documentos restaurados</b> e conferidos um a um com o ficheiro.</p>`);
    A.renderCalmo();
   }catch(e){console.error(e);mostra(`<p role="alert">A ligação falhou depois de ${feito} de ${L.length} documentos (${esc(e?.message||e?.code||'erro')}).</p><p class="note">Escolha outra vez o mesmo ficheiro: continua no que falta, sem repetir.</p>`)}
