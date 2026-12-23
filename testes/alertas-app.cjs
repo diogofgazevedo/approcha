@@ -57,7 +57,7 @@ const RAIZ=path.resolve(process.env.PASTA||path.join(__dirname,'..')),T={'.js':'
  L=await lavagens(p);assert.equal(L.length,1);assert.ok(!L[0].s.split(', em ')[1].includes(nomes[0][1])&&L[0].s.includes(nomes[1][1]));assert.deepEqual((await estado()).tipos.filter(i=>/^conf/.test(i)),[]);
  // a ficha abre com os produtos por confirmar à vista
  assert.deepEqual(p.erros,[]);await p.context().close();
- p=await abre('painel',D,pend);await p.click('.alc [data-conf]');await p.click('#cfF');await p.waitForSelector('.amb-prod[data-modo=rever][open] [data-todas-prod]');const nAb=()=>p.locator('.amb-prod[open]').count(),ab=await nAb();await p.click('[data-addtp=adubo]');assert.equal(await nAb(),ab,'redesenhar os produtos não fecha as parcelas');assert.deepEqual(p.erros,[]);await p.context().close();
+ p=await abre('painel',D,pend);await p.click('.alc [data-conf]');await p.click('#cfF');await p.waitForSelector('.amb-prod[data-modo=rever][open] [data-todas-prod]');const nAb=()=>p.locator('.amb-prod[open]').count(),ab=await nAb();assert.ok(ab>0);await p.click('[data-addtp=adubo]');assert.equal(await nAb(),ab,'redesenhar os produtos não fecha as parcelas');assert.deepEqual(p.erros,[]);await p.context().close();
  console.log('OK · Proteção por confirmar: alerta, calendário e esclarecimento das parcelas');
 
  p=await abre('regas','2026-08-24',db=>{db.regas=['p0','p4'].map((parcela,i)=>({id:'g'+i,data:'2026-08-20',parcela,horas:3,mm:27,m3:270*(i+1)}))});
