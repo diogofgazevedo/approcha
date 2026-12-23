@@ -105,10 +105,11 @@ export function plano(ficheiro,base){
  return R;
 }
 // depois de repor: tudo o que se escreveu está na base tal e qual?
-// soDias: sem base de dados a app só guarda os dias da meteorologia, não os dados do mês
+// soDias: sem base de dados a app só guarda os dias da meteorologia, não os dados do mês, e cada dia fica com a fonte do mês
+const comFonte=m=>canon(Object.fromEntries(Object.entries(m?.dias||{}).map(([k,{id,est,data,_m,...v}])=>[k,{...v,fonte:v.fonte||m.fonte}])));
 export function conferir(escritos,base,soDias=false){
  const B=new Map(base.map(d=>[d.colecao+'|'+d.id,d.dados]));
- return escritos.filter(d=>{const b=B.get(d.colecao+'|'+d.id);return soDias&&d.colecao==='meteo'&&obj(d.dados.dias)?canon(b?.dias||{})!==canon(d.dados.dias):!b||canon(b)!==canon(d.dados)}).length;
+ return escritos.filter(d=>{const b=B.get(d.colecao+'|'+d.id);return soDias&&d.colecao==='meteo'&&obj(d.dados.dias)?comFonte(b)!==comFonte(d.dados):!b||canon(b)!==canon(d.dados)}).length;
 }
 
 /* ---------- ecrã ---------- */

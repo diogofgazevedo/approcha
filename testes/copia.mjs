@@ -60,7 +60,7 @@ test('ficheiros cortados, alterados ou de outra coisa são recusados',async()=>{
 });
 test('sem base de dados: conferem-se os dias da meteorologia, e um dia diferente ou em falta é apanhado',()=>{
  const m=(dias,x={})=>({colecao:'meteo',id:'A_2026-01',dados:{id:'A_2026-01',est:'A',mes:'2026-01',dias,...x}}),e=[m({'2026-01-01':{tmax:9}},{fonte:'x',vazios:['2026-01-02']})];
- assert.equal(conferir(e,[m({'2026-01-01':{tmax:9}})]),1);assert.equal(conferir(e,[m({'2026-01-01':{tmax:9}})],true),0);
+ assert.equal(conferir(e,[m({'2026-01-01':{tmax:9}})]),1);assert.equal(conferir(e,[m({'2026-01-01':{tmax:9,fonte:'x'}})],true),0);assert.equal(conferir(e,[m({'2026-01-01':{tmax:9,fonte:'y'}})],true),1);
  assert.equal(conferir(e,[m({'2026-01-01':{tmax:8}})],true),1);assert.equal(conferir(e,[],true),1);assert.equal(conferir([m({},{vazios:['2026-01-02']})],[],true),0);
  assert.equal(conferir([{colecao:'regas',id:'r',dados:{mm:1}}],[],true),1);
 });
