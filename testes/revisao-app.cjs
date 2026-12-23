@@ -51,7 +51,7 @@ const db={
   };
   // a app redesenha a página num setTimeout depois de fechar a ficha: esperar por isso antes de ler ou filtrar
   const assentar=()=>p.evaluate(()=>new Promise(r=>setTimeout(()=>requestAnimationFrame(()=>setTimeout(r,20)),20)));
-  const filtrar=async(sel,v)=>{await assentar();await p.selectOption(sel,v);await assentar();assert.equal(await p.inputValue(sel),v)};
+  const filtrar=async(sel,v)=>{await assentar();await p.focus(sel);await p.selectOption(sel,v)/* com o campo em uso, a app não redesenha a página */;await assentar();assert.equal(await p.inputValue(sel),v)};
   const texto=async(sel='body')=>(await p.locator(sel).innerText()).replace(/\s+/g,' ');
   const resumo=()=>texto('.resumo-registos');
   const stock=key=>p.evaluate(async k=>(await import('./js/stock.js')).stockTudo().find(x=>x.k===k)?.q,key);

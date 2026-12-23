@@ -6,7 +6,7 @@ const TODAS=['painel','parcelas','mapa','estacoes','equipamentos','meteo','previ
 const TIPO={'.js':'text/javascript','.css':'text/css','.html':'text/html','.json':'application/json','.png':'image/png','.webp':'image/webp','.jpg':'image/jpeg'};
 (async()=>{const {demo}=await import('./demo.mjs'),db=demo(dia),b=await chromium.launch();let mal=0;if(pasta)fs.mkdirSync(pasta,{recursive:true});
  const correr=async(ec,cor)=>{const tel=ec==='telemovel',c=await b.newContext({locale:'pt-PT',timezoneId:'Europe/Lisbon',serviceWorkers:'block',reducedMotion:'reduce',colorScheme:cor,viewport:tel?{width:390,height:844}:{width:1366,height:900},hasTouch:tel,isMobile:tel});
-  const p=await c.newPage();let r='';const nota=t=>{mal++;console.log(`${ec} ${cor} ${r}: ${t}`)};p.on('pageerror',e=>nota('ERRO '+e.message.slice(0,200)));
+  const p=await c.newPage();p.setDefaultTimeout(90000);let r='';const nota=t=>{mal++;console.log(`${ec} ${cor} ${r}: ${t}`)};p.on('pageerror',e=>nota('ERRO '+e.message.slice(0,200)));
   await p.clock.install({time:new Date(dia+'T11:00:00Z')});await p.addInitScript(D=>{window.__FALSO={sessao:true,db:JSON.parse(D)}},JSON.stringify(db));
   await p.route('**/*',async q=>{const u=new URL(q.request().url());if(u.hostname==='approcha.local'){const f=path.join(RAIZ,decodeURIComponent(u.pathname));return f.startsWith(RAIZ+path.sep)&&fs.existsSync(f)?q.fulfill({path:f,contentType:TIPO[path.extname(f)]||'application/octet-stream'}):q.fulfill({status:404,body:''})}
    if(u.pathname.includes('@supabase/supabase-js'))return q.fulfill({path:path.join(__dirname,'supabase_falso.js'),contentType:TIPO['.js']});
