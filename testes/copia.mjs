@@ -6,7 +6,7 @@ import {documentos,empacotar,plano,conferir} from '../js/copia.js';
 const D=(colecao,id,dados)=>({colecao,id,dados:{id,...dados}}),clone=x=>JSON.parse(JSON.stringify(x));
 const h=t=>[...Array(24)].map((_,i)=>({h:i,t,hr:80,p:0}));
 const base=()=>[D('parcelas','p1',{nome:'Norte'}),D('parcelas','p2',{nome:'Sul'}),D('insumos','i1',{nome:'Adubo'}),D('tratamentos','t1',{data:'2026-04-02',parcela:'p1',parcelas:['p1','p2'],produtos:[{nome:'X',dose:0,pid:'pr'}]}),
- D('entradas','e1',{data:'2026-01-02',linhas:[{ref:'insumos:i1',q:5}]}),D('config','geral',{nome:'Pomar'}),D('config','agora',{lido:'2026-12-23T10:00:00+00:00'}),
+ D('entradas','e1',{data:'2026-01-02',linhas:[{ref:'insumos:i1',q:5}]}),D('config','geral',{nome:'Pomar'}),D('config','agora',{lido:'2026-12-23T10:00:00+00:00'}),D('config','prevhist',{dias:{'2026-12-23':{1:{P:[1,2,3]}}}}),
  D('meteo','E_2026-01',{est:'E',mes:'2026-01',fonte:'Ecowitt',dias:{'2026-01-01':{h:h(5),wu0:1},'2026-01-02':{h:h(6)}},vazios:['2026-01-05'],data:'2026-01-02'}),
  ...[...Array(14)].map((_,i)=>D('sifito',i?'s'+i:'_meta',{p:[{id:i,nome:'Prod'+i}]}))];
 const aplica=(b,P,mudar)=>{const m=new Map(b.map(d=>[d.colecao+'|'+d.id,d]));for(const d of[...P.criar,...P.dias,...(mudar?P.mudar:[])])m.set(d.colecao+'|'+d.id,clone(d));return[...m.values()]};

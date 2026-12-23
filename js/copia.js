@@ -150,7 +150,7 @@ export async function repor(texto){
   mostra('<p id="rpT" role="status">A restaurar… não feche a app.</p>');
   try{
    if(A.DB?.importar)await A.DB.importar(L,(i,t)=>{feito=i;$('#rpT')&&($('#rpT').textContent=`A restaurar… ${i} de ${t}`)});
-   else{for(const d of L){if(!A.S[d.colecao])continue;if(d.dados.dias)for(const[k,x]of A.expandMeteo([{id:d.id,data:()=>d.dados}]))A.S.meteo.set(k,x);else A.S[d.colecao].set(d.id,{...d.dados,id:d.id})}A.saveLocal()}
+   else{for(const d of L){if(!A.S[d.colecao])continue;if(d.colecao==='meteo')for(const[k,x]of A.expandMeteo([{id:d.id,data:()=>d.dados}]))A.S.meteo.set(k,x);else A.S[d.colecao].set(d.id,{...d.dados,id:d.id})}A.saveLocal()}
    const mal=conferir(L,(await ler(A)).docs);
    mostra(mal?`<p role="alert">${mal} de ${L.length} documentos não ficaram iguais ao ficheiro. Repita a operação.</p>`:`<p><b>${L.length} documentos restaurados</b> e conferidos um a um com o ficheiro.</p>`);
    A.renderCalmo();
