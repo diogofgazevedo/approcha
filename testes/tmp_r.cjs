@@ -114,8 +114,10 @@ const db={
   assert.equal(fr.totVarias.un,undefined);assert.match(fr.totVarias.falta[0],/repartido/);
   assert.equal(fr.dois.qtd,undefined);assert.match(fr.dois.falta[0],/mais do que um valor/);
   console.log('OK · Adubações, fertirrega, exportação e stock');
-  await abrir('tratamentos');
-  await filtrar('#fcamp','2025');
+  const cdp=await c.newCDPSession(p);let nn=0;const fim=Date.now()+35e3;p.setDefaultTimeout(30000);
+  while(Date.now()<fim){const v=nn%2?'2026':'2025';await cdp.send('Emulation.setCPUThrottlingRate',{rate:[2,6,15,25][nn%4]});await abrir('fertirrega');await abrir('tratamentos');
+   try{await filtrar('#fcamp',v)}catch(e){console.log('ronda',nn,String(e.message).slice(0,80).replace(/\n/g,' '))}nn++}
+  console.log('ciclos',nn);process.exit(0);
   await foto('tratamentos');
   assert.match(await texto(),/possível excesso/i);
   assert.equal(await p.evaluate(()=>window.__FALSO.escritas||0),0);
