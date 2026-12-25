@@ -2,6 +2,7 @@
 // no diário deste Worker (Durable Object), para comparar com o GitHub: não escreve no Supabase nem dispara tarefas.
 import{recolher}from'./tempo.mjs';
 import{lerGitHub,avaliar,ntfy}from'./vigia.mjs';
+import{juntar,temLeitura}from'./leituras.mjs';
 import{definitivo,segredosDe,lerBase,gravarAgora,relogio as despertar,lancar,persistente}from'./base.mjs';
 import{lisboa}from'./tempo.mjs';
 export{Diario}from'./diario.mjs';
@@ -15,15 +16,18 @@ export async function passagem(env,previsto,busca=fetch,relogio=Date.now){
  const{estado}=await diario(env,{op:'abrir',previsto,inicio});
  const real=definitivo(env);let erroBase=null,extra=0,base=null;
  // se a base não responder, usam-se os canais da última vez e a leitura faz-se na mesma
- if(real){extra++;try{base=await lerBase(env,busca)}catch(e){erroBase=e.message}}
+ const conta=(...a)=>{extra++;return busca(...a)};
+ if(real){try{base=await lerBase(env,conta)}catch(e){erroBase=e.message}}
  const fixos=base?.fixos||estado.fixos||{};
  const[tempo,g]=await Promise.all([!env.EC_APP||!env.EC_KEY?{agora:{erros:['faltam EC_APP/EC_KEY']},sens:{},pedidos:0}:recolher(env,inicio,busca,fixos),lerGitHub(env,busca)]);
+ // a última medição válida de cada estação e sensor fica no diário: é a que se envia, e a que espera se a base não responder
+ const conhecida=real?juntar(estado.agora,{...tempo.agora,origem:'worker'},inicio):null;
  // a meteorologia fica guardada antes de se tratar dos avisos: nada do que vem a seguir a pode perder
- await diario(env,{op:'guardar',previsto,reg:{...tempo,github:{erro:g.erro||null,ultima:g.runs?.[0]||null},faltam}});
+ await diario(env,{op:'guardar',previsto,reg:{...tempo,github:{erro:g.erro||null,ultima:g.runs?.[0]||null},faltam},...(real?{estado:{...estado,agora:conhecida}}:{})});
  let gravacao=null,relog=estado.relogio||{},erroRelogio=null,lancou=false;
  if(real){
-  // nenhuma estação lida (Ecowitt em baixo): fica a última leitura boa, em vez de a apagar
-  if(Object.values(tempo.agora).some(x=>x&&typeof x==='object'&&'ts'in x)){for(let n=0;n<2;n++){extra+=2;try{gravacao=await gravarAgora(env,tempo.agora,busca);erroBase=null;break}catch(e){erroBase=e.message}}}
+  // mesmo sem resposta da Ecowitt: pode haver uma leitura por enviar de quando a base esteve em baixo
+  if(temLeitura(conhecida,inicio))for(let n=0;n<2;n++){try{gravacao=await gravarAgora(env,conhecida,conta,inicio,n||!base?undefined:base.agora);erroBase=null;break}catch(e){erroBase=e.message}}
   const r=despertar(relog,base?.sync,g,inicio);relog=r.st;
   if(r.lancar){extra++;erroRelogio=await lancar(env,busca);lancou=!erroRelogio}
  }
@@ -37,7 +41,7 @@ export async function passagem(env,previsto,busca=fetch,relogio=Date.now){
  if(pronto&&!estado.apresentado)fila.push('🍐 Vigia independente ligada (ensaio de 48 horas). Avisa se o GitHub deixar de atualizar os dados.'+(g.erro?` Atenção: ainda não o consigo ver (${g.erro}).`:''));
  let erroNtfy=null,pedidos=tempo.pedidos+1+extra;const envia=fila.join('\n');
  if(envia){pedidos++;erroNtfy=await ntfy(env,envia,busca)}
- const novo={vigia:st,fila:erroNtfy?fila.slice(-5):[],apresentado:estado.apresentado||pronto,...(real?{fixos,relogio:relog,falhas,erroRelogio:relog.seguidas?erroRelogio||(lancou?null:estado.erroRelogio)||null:null}:{})};
+ const novo={vigia:st,fila:erroNtfy?fila.slice(-5):[],apresentado:estado.apresentado||pronto,...(real?{agora:conhecida,fixos,relogio:relog,falhas,erroRelogio:relog.seguidas?erroRelogio||(lancou?null:estado.erroRelogio)||null:null}:{})};
  const reg={...tempo,pedidos,github:{erro:g.erro||null,ultima:g.runs?.[0]||null,prob:st.prob},avisos:envia||null,erroNtfy,faltam,...(real?{gravacao,erroBase,lancou,erroRelogio}:{})};
  await diario(env,{op:'fechar',previsto,fim:relogio(),reg,estado:novo});
  return reg;

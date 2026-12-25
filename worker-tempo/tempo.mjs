@@ -1,5 +1,6 @@
 // Tempo atual das estações (Ecowitt): o mesmo que sync/agora.py + leitura() de sync/folha.py, campo a campo.
 // testes/tempo.mjs compara as duas versões com as mesmas respostas; uma alteração num lado tem de ir ao outro.
+import{CAMPOS,temLeitura}from'./leituras.mjs';
 export const EC_MAC={ILAMAS7:'BC:FF:4D:0F:BA:92',ILAMAS22:'50:02:91:47:92:4F'};
 const U={temp_unitid:1,pressure_unitid:3,wind_speed_unitid:7,rainfall_unitid:12,solar_irradiance_unitid:16};
 const LX=new Intl.DateTimeFormat('en-CA',{timeZone:'Europe/Lisbon',hourCycle:'h23',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',second:'2-digit'});
@@ -21,9 +22,10 @@ export function folha(d,fixo){
 }
 
 export function estacao(rt,h,agora,fixo){
- const ts=inst(rt.outdoor?.temperature?.time)||0,o={ts,t:val(rt,'outdoor','temperature'),hr:val(rt,'outdoor','humidity'),orv:val(rt,'outdoor','dew_point'),sens:val(rt,'outdoor','feels_like'),
-  chuvaDia:val(rt,'rainfall','daily'),chuva1h:val(rt,'rainfall','1_hour'),chuvaTaxa:val(rt,'rainfall','rain_rate'),v:val(rt,'wind','wind_speed'),raj:val(rt,'wind','wind_gust'),dir:val(rt,'wind','wind_direction'),
-  pres:val(rt,'pressure','relative'),rad:val(rt,'solar_and_uvi','solar'),uvi:val(rt,'solar_and_uvi','uvi'),folha:folha(rt,fixo)};
+ const ts=inst(rt.outdoor?.temperature?.time)||0,o={ts},horas={};
+ // cada sensor tem a sua hora: guarda-se quando não é a da temperatura
+ for(const[k,[g,c]]of Object.entries(CAMPOS)){o[k]=val(rt,g,c);const q=inst(rt[g]?.[c]?.time);if(o[k]!==null&&q&&q!==ts)horas[k]=q}
+ o.folha=folha(rt,fixo);if(Object.keys(horas).length)o.horas=horas;
  if(h){   // máxima e mínima desde a meia-noite de Lisboa, com os registos de 5 min e a leitura de agora
   const L=new Map();for(const[k,v]of Object.entries(h.outdoor?.temperature?.list||{})){const n=num(v);if(n!==null)L.set(+k,n)}
   const G=Object.values(h.wind?.wind_gust?.list||{}).map(num).filter(n=>n!==null);
@@ -52,7 +54,7 @@ export async function recolher(env,agora=Date.now(),busca=fetch,fixos={}){
    const rt=await chama('real_time',{mac,call_back:'all'}),l=lisboa(agora);let h=null;
    try{h=await chama('history',{mac,start_date:`${l.dia} 00:00:00`,end_date:`${l.dia} ${l.hms}`,cycle_type:'5min',call_back:'outdoor.temperature,wind.wind_gust'})}
    catch(e){erros.push(`${st} máx/mín: ${e.message}`)}
-   out[st]=estacao(rt,h,agora,fixos[st]);sens[st]=sensores(rt);
+   out[st]=estacao(rt,h,agora,fixos[st]);if(!temLeitura({x:out[st]},agora))erros.push(`${st}: resposta sem medições`);sens[st]=sensores(rt);
   }catch(e){erros.push(`${st}: ${e.message}`)}
  }));
  out.lido=new Date(agora).toISOString().slice(0,19)+'+00:00';if(erros.length)out.erros=erros.sort();

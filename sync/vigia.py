@@ -43,11 +43,12 @@ if not falhou and os.path.exists(ag):
         for est in NOMES:
             o = A.get(est)
             ts = int((o or {}).get('ts') or 0) if isinstance(o, dict) else 0
-            if not ts or (o or {}).get('t') is None:
+            calada = any(e.startswith(est + ':') for e in A.get('erros') or [])   # fica a última leitura válida, mas esta falhou
+            if calada or not ts or (o or {}).get('t') is None:
                 # A estação não responde de todo: a Ecowitt devolve o pedido vazio e não há sequer hora
                 # da última leitura. Isto passava despercebido, porque a vigia só sabia ver uma leitura
                 # velha — a MeteoPóvoa esteve dois dias calada sem ninguém dar por isso (21-12-2026).
-                prob['estacao:' + est] = f'{NOMES[est]} não está a responder'
+                prob['estacao:' + est] = f'{NOMES[est]} não está a responder' + (f' (última leitura {hm(dt.datetime.fromtimestamp(ts, dt.timezone.utc))})' if ts else '')
                 continue
             t = dt.datetime.fromtimestamp(ts, dt.timezone.utc)
             if agora - t > dt.timedelta(hours=3):

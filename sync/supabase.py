@@ -69,12 +69,17 @@ def baixar_hora(tudo=False):
 def trafego(): print(f"tráfego do Supabase: {TRAFEGO['rede'] / 1e3:.0f} KB recebidos ({TRAFEGO['dados'] / 1e3:.0f} KB descomprimidos)", file=sys.stderr)
 
 def gravar_agora(dados):
-    """config/agora: só troca uma leitura mais antiga (a base decide), para o GitHub e o Worker não se atropelarem."""
-    f = urllib.parse.quote(f'(dados->>lido.is.null,dados->>lido.lt."{dados.get("lido")}")', safe='')
-    r = pedido('PATCH', f'/rest/v1/docs?colecao=eq.config&id=eq.agora&or={f}&select=id&dono=eq.{DONO}', {'dados': dados}, {'Prefer': 'return=representation'})
-    if r: return True
-    pedido('POST', '/rest/v1/docs?on_conflict=colecao,id', [{'colecao': 'config', 'id': 'agora', 'dados': dados, 'dono': DONO}], {'Prefer': 'resolution=ignore-duplicates,return=minimal'})
-    return False
+    """config/agora: junta com o que a base tem agora e só grava se ela ainda estiver nessa versão; se o Worker gravou
+    entretanto, junta outra vez. Nenhum dos dois apaga uma leitura do outro (igual em worker-tempo/base.mjs)."""
+    from leituras import juntar
+    for _ in range(4):
+        r = pedido('GET', f'/rest/v1/docs?select=dados,versao&colecao=eq.config&id=eq.agora&dono=eq.{DONO}', cab={'Range-Unit': 'items', 'Range': '0-0'})
+        d = juntar(r[0]['dados'] if r else None, dados, time.time())
+        if r and d == r[0]['dados']: return False
+        if r: ok = pedido('PATCH', f"/rest/v1/docs?colecao=eq.config&id=eq.agora&versao=eq.{r[0]['versao']}&select=id&dono=eq.{DONO}", {'dados': d}, {'Prefer': 'return=representation'})
+        else: ok = pedido('POST', '/rest/v1/docs?on_conflict=colecao,id&select=id', [{'colecao': 'config', 'id': 'agora', 'dados': d, 'dono': DONO}], {'Prefer': 'resolution=ignore-duplicates,return=representation'})
+        if ok: return True
+    raise SystemExit('Supabase: o tempo atual mudou várias vezes seguidas e não ficou gravado')
 
 def gravar(ficheiro):
     o = json.load(open(ficheiro))
@@ -87,7 +92,7 @@ def gravar(ficheiro):
             if e.get('op') == 'delete': apagar.append((col, did)); continue
             fp = e['file_path'] if os.path.isabs(e['file_path']) else os.path.join(B, e['file_path'])
             if (col, did) == ('config', 'agora') and json.load(open(fp)).get('lido'):
-                if not gravar_agora(json.load(open(fp))): print('tempo atual: já havia uma leitura mais recente')
+                if not gravar_agora(json.load(open(fp))): print('tempo atual: a base já tinha tudo o que se leu')
                 continue
             linhas.append({'colecao': col, 'id': did, 'dados': json.load(open(fp)), 'dono': DONO})
     # lotes até ~800 KB por pedido

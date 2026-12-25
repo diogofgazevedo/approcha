@@ -18,15 +18,15 @@ export function estadoSistema({config={},estacoes=[],rede={},agora=Date.now()}){
  const est=estacoes.filter(e=>e.ecowitt||e.wu||ag?.[e.id]).map(e=>{
   const a=ag?.[e.id],n=e.nome||e.id,t=ms(a?.ts);
   if(!t||a.t==null)return{n,v:'Não está a responder',s:2,d:a?'Os dados em falta vêm da estação vizinha ou de uma estimativa.':'Sem leitura do tempo atual.'};
-  const l=idade(n,t,[2,3]),falta=SENS.filter(([k])=>a[k]==null).map(x=>x[1]),f=a.folha,querFolha=!!(f?.canais?.length||e.canalFolha);
-  if(querFolha&&f?.valor==null)falta.push('humectação foliar');
-  const tem=SENS.filter(([k])=>a[k]!=null).map(x=>x[1]);if(querFolha&&f?.valor!=null)tem.push('humectação foliar');
+  const l=idade(n,t,[2,3]),velho=ts=>ts&&agora-ts*1000>=2*H,falta=SENS.filter(([k])=>a[k]==null||velho(a.horas?.[k])).map(([k,nome])=>nome+(a[k]!=null?' desde '+hora(a.horas[k]*1000):'')),f=a.folha,querFolha=!!(f?.canais?.length||e.canalFolha);
+  if(querFolha&&(f?.valor==null||velho(f.ts)))falta.push('humectação foliar'+(f?.valor!=null?' desde '+hora(f.ts*1000):''));
+  const tem=SENS.filter(([k])=>a[k]!=null&&!velho(a.horas?.[k])).map(x=>x[1]);if(querFolha&&f?.valor!=null&&!velho(f.ts))tem.push('humectação foliar');
   return{...l,v:'Última leitura '+l.v,s:Math.max(l.s,falta.length?1:0),d:(falta.length?'Sem leitura de '+falta.join(', ')+'. ':'')+'A medir: '+tem.join(', ')+'.'}});
 
  const ult=sy?Math.max(0,...Object.values(sy).map(x=>ms(x?.last)||0)):0,erros=[...new Set(Object.values(sy||{}).map(x=>x?.erro).filter(Boolean))];
  const faltam=Math.max(0,...Object.values(sy||{}).map(x=>+x?.emFalta||0));
  const sinc=[idade('Tempo atual',ms(ag?.lido),[2,3]),idade('Histórico das estações',ult,[3,6]),idade('Previsão',ms(c('previsao')?.atualizado),[3,6])];
- if(ag?.erros?.length){sinc[0].s=Math.max(1,sinc[0].s);sinc[0].d+=' · com falhas numa das leituras'}
+ if(ag?.erros?.length){sinc[0].s=Math.max(1,sinc[0].s);sinc[0].d+=' · última tentativa com falhas: '+ag.erros.map(e=>{const i=e.indexOf(':');const k=e.slice(0,i).split(' ')[0];return(estacoes.find(x=>x.id===k)?.nome||k)+e.slice(i)}).join('; ')}
  if(erros.length){sinc[1].s=Math.max(1,sinc[1].s);sinc[1].d=(sinc[1].d||'')+' · '+erros.join('; ')}
  if(faltam)sinc[1].d=(sinc[1].d||'')+` · ${faltam} dias antigos por descarregar`;
  const ps=(es?.passagens||[]).map(m=>m*MIN).filter(t=>agora-t<24*H&&t<=agora+5*MIN).sort((a,b)=>a-b);

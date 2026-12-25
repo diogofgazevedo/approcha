@@ -20,7 +20,7 @@ class Hora(datetime.datetime):
 datetime.datetime = Hora
 if modo == 'repetir': os.environ.update(EC_APP='x', EC_KEY='x')
 with tempfile.TemporaryDirectory() as t:
-    for f in ('agora.py', 'folha.py'): shutil.copy(SYNC / f, t)
+    for f in ('agora.py', 'folha.py', 'leituras.py'): shutil.copy(SYNC / f, t)
     os.mkdir(t + '/db')
     if canal: open(t + '/db/estacoes.jsonl', 'w').write(json.dumps({'id': 'ILAMAS22', 'data': {'canalFolha': canal}}) + '\n')
     sys.path.insert(0, t); fora, sys.stdout = sys.stdout, io.StringIO()

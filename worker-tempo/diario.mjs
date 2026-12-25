@@ -9,7 +9,7 @@ export class Diario{
    this.q.exec('DELETE FROM passagens WHERE previsto<?',p.previsto-DIAS);
    return Response.json({estado:await this.s.get('estado')||{}});
   }
-  if(p.op==='guardar'){this.q.exec('UPDATE passagens SET reg=? WHERE previsto=?',JSON.stringify(p.reg),p.previsto);return Response.json({ok:true})}
+  if(p.op==='guardar'){if(p.estado)await this.s.put('estado',p.estado);this.q.exec('UPDATE passagens SET reg=? WHERE previsto=?',JSON.stringify(p.reg),p.previsto);return Response.json({ok:true})}
   if(p.op==='fechar'){this.q.exec('UPDATE passagens SET fim=?,reg=? WHERE previsto=?',p.fim,JSON.stringify(p.reg),p.previsto);await this.s.put('estado',p.estado);return Response.json({ok:true})}
   // os registos já são JSON: juntam-se como estão, para não gastar o tempo de CPU do plano gratuito
   const l=this.q.exec('SELECT * FROM passagens ORDER BY previsto').toArray().map(({reg,...x})=>JSON.stringify(x).slice(0,-1)+',"reg":'+(reg||'null')+'}');

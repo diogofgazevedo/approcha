@@ -14,9 +14,11 @@ import {stockBaixo} from './stock.js';
 // previsão. Quando ela se cala, os dias passam a ser estimativa do ERA5 e os cartões continuam a
 // aparecer como se nada fosse — a MeteoPóvoa esteve dois dias morta sem ninguém dar por isso. A app
 // não troca de estação sozinha (a escolha é do produtor): avisa que a outra está a medir e leva às
-// Definições. O sinal é o mesmo do tempo atual: o config/agora traz ts=0 quando a Ecowitt devolve o
-// pedido vazio, que é o que uma estação morta devolve.
-const estViva=id=>{const o=S.config.get('agora')?.[id];return !!(o&&o.ts)};
+// Definições. O sinal é o do tempo atual: o config/agora guarda a última leitura válida com a sua hora, e uma
+// estação que tenha ficado para trás da resposta mais recente em mais de 2 h está calada.
+const estViva=id=>{const A=S.config.get('agora'),o=A?.[id];if(!o?.ts)return false;
+ // com as duas caladas a resposta mais recente também envelhece: aí conta o relógio, porque a falha ficou registada
+ const falhou=(A.erros||[]).some(x=>x.startsWith(id+':'));return (falhou?Date.now():Date.parse(A.lido))/1000-o.ts<=7200};
 function estAviso(){
  const e=stationOf();if(!e||estViva(e.id))return[];
  const viva=all('estacoes').find(x=>x.id!==e.id&&estViva(x.id));
@@ -251,7 +253,10 @@ let animT=0;
 const AG={est:null};
 const CARD=['N','NNE','NE','ENE','E','ESE','SE','SSE','S','SSO','SO','OSO','O','ONO','NO','NNO'],cardOf=d=>d==null?'':CARD[Math.round(((+d%360)+360)%360/22.5)%16];
 function agoraOf(e){const A=S.config.get('agora'),o=A?.[e.id];
- if(o&&o.ts&&o.dia===today())return{...o,src:'live'};
+ if(o&&o.ts&&o.dia===today()){
+  // um sensor que se calou guarda o último valor com a sua hora: ao fim de 90 min, ou no dia seguinte, já não é o tempo de agora
+  const r={...o,src:'live'};for(const[k,ts]of Object.entries(o.horas||{}))if(o.ts-ts>5400||Date.now()/1000-ts>5400||new Date(ts*1000).toDateString()!==new Date().toDateString())r[k]=null;
+  return r}
  const n=nowOf(e);if(!n)return null;// sem leitura de hoje: última hora registada
  return{t:n.t,hr:n.hr,chuvaDia:n.chuva,tmax:n.tmax,tmin:n.tmin,v:n.v,ts:n.hora?+new Date(n.d.data+'T'+n.hora):null,src:'hora',dia:n.d.data}}
 function agoraCard(){

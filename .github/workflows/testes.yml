@@ -2,7 +2,7 @@
 name: Testes
 on:
   push:
-    paths: ['index.html', 'sw.js', 'css/**', '_headers', 'js/**', 'dados/**', '.gitignore', 'worker/**', 'worker-tempo/**', 'testes/**', 'sync/alertas.js', 'sync/folha.py', 'sync/sync.py', 'sync/agora.py', 'sync/hora.py', 'sync/passagem.py', 'sync/supabase.py', 'sync/copia.py', 'sync/vigia.py', '.github/workflows/testes.yml']
+    paths: ['index.html', 'sw.js', 'css/**', '_headers', 'js/**', 'dados/**', '.gitignore', 'worker/**', 'worker-tempo/**', 'testes/**', 'sync/alertas.js', 'sync/folha.py', 'sync/sync.py', 'sync/agora.py', 'sync/leituras.py', 'sync/hora.py', 'sync/passagem.py', 'sync/supabase.py', 'sync/copia.py', 'sync/vigia.py', '.github/workflows/testes.yml']
   workflow_dispatch:
 permissions: { contents: read }
 # um envio novo no mesmo ramo substitui o teste anterior: poupa minutos num repositório privado
@@ -39,7 +39,7 @@ jobs:
       - name: Humectação foliar na app (estações simuladas)
         run: node testes/folha-app.cjs
       - name: Revisão (aplicações, balanços, observações)
-        run: node --test testes/copia.mjs testes/mista.mjs testes/estado.mjs testes/alertas-regas.mjs testes/parcelas-pendentes.mjs testes/revisao.mjs testes/epocas.mjs testes/unidades.mjs testes/rotulo.mjs testes/catalogo.mjs testes/ia.mjs testes/cruzar.mjs testes/tempo.mjs && node testes/revisao-app.cjs && node testes/rotulo-app.cjs && node testes/ditado-app.cjs && node testes/sincronizar-app.cjs
+        run: node --test testes/copia.mjs testes/restauro-app.mjs testes/mista.mjs testes/revisao-codex.mjs testes/leituras.mjs testes/estado.mjs testes/alertas-regas.mjs testes/parcelas-pendentes.mjs testes/revisao.mjs testes/epocas.mjs testes/unidades.mjs testes/rotulo.mjs testes/catalogo.mjs testes/ia.mjs testes/cruzar.mjs testes/tempo.mjs && node testes/revisao-app.cjs && node testes/rotulo-app.cjs && node testes/ditado-app.cjs && node testes/sincronizar-app.cjs
       - name: Todos os ecrãs, telemóvel e computador, claro e escuro
         run: node testes/ecras.cjs
       - name: Trocar listas e escrever enquanto chegam dados

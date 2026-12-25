@@ -8,7 +8,8 @@ radiação, e a máxima e mínima de hoje (desde a meia-noite de Lisboa, a parti
 """
 import json, os, sys, urllib.request, urllib.parse, datetime as dt
 from zoneinfo import ZoneInfo
-from folha import leitura, preferencias
+from folha import instante, leitura, preferencias
+from leituras import CAMPOS, tem_leitura
 
 EC_APP, EC_KEY = os.environ.get('EC_APP'), os.environ.get('EC_KEY')
 EC_MAC = {'ILAMAS7': 'BC:FF:4D:0F:BA:92', 'ILAMAS22': '50:02:91:47:92:4F'}
@@ -38,12 +39,13 @@ for st, mac in EC_MAC.items():
     try:
         # A API devolve os canais instalados. Só se guardam os campos usados na app.
         rt = call('real_time', mac=mac, call_back='all')
-        ts = int((rt.get('outdoor') or {}).get('temperature', {}).get('time') or 0)
-        o = {'ts': ts, 't': val(rt, 'outdoor', 'temperature'), 'hr': val(rt, 'outdoor', 'humidity'),
-             'orv': val(rt, 'outdoor', 'dew_point'), 'sens': val(rt, 'outdoor', 'feels_like'),
-             'chuvaDia': val(rt, 'rainfall', 'daily'), 'chuva1h': val(rt, 'rainfall', '1_hour'), 'chuvaTaxa': val(rt, 'rainfall', 'rain_rate'),
-             'v': val(rt, 'wind', 'wind_speed'), 'raj': val(rt, 'wind', 'wind_gust'), 'dir': val(rt, 'wind', 'wind_direction'),
-             'pres': val(rt, 'pressure', 'relative'), 'rad': val(rt, 'solar_and_uvi', 'solar'), 'uvi': val(rt, 'solar_and_uvi', 'uvi')}
+        hora = lambda g, c: instante((((rt.get(g) if isinstance(rt, dict) else None) or {}).get(c) or {}).get('time'))
+        ts = hora('outdoor', 'temperature') or 0
+        o, horas = {'ts': ts}, {}
+        for k, (g, c) in CAMPOS.items():   # cada sensor tem a sua hora: guarda-se quando não é a da temperatura
+            o[k] = val(rt, g, c)
+            if o[k] is not None and hora(g, c) not in (None, ts): horas[k] = hora(g, c)
+        if horas: o['horas'] = horas
         o['folha'] = leitura(rt, fixos.get(st))
         # máxima e mínima de hoje (hora de Lisboa) a partir dos registos de 5 minutos
         now = dt.datetime.now(LX); d0 = now.strftime('%Y-%m-%d')
@@ -62,6 +64,7 @@ for st, mac in EC_MAC.items():
             erros.append(f'{st} máx/mín: {str(e)[:60]}')
         o['dia'] = d0
         out[st] = o
+        if not tem_leitura({'x': o}, dt.datetime.now(dt.timezone.utc).timestamp()): erros.append(f'{st}: resposta sem medições')
     except Exception as e:
         erros.append(f'{st}: {str(e)[:80]}')
 out['lido'] = dt.datetime.now(dt.timezone.utc).isoformat(timespec='seconds')

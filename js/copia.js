@@ -63,11 +63,18 @@ const trocar=(v,m)=>typeof v==='string'?m.get(v)||(v.includes(':')&&m.has(v.slic
 const automatico=d=>d.colecao==='config'&&d.id!=='geral';
 const norm=s=>String(s||'').trim().toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/\s+/g,' ');
 
+// Catálogo DGAV: os blocos de uma edição são um conjunto, e o _meta diz quais são.
+//  null: não há catálogo · false: falta-lhe alguma parte
+export function catalogoInteiro(docs){
+ const l=docs.filter(d=>d.colecao==='sifito');if(!l.length)return null;
+ const ids=new Set(l.map(d=>d.id)),b=l.find(d=>d.id==='_meta')?.dados.blocos;
+ return ids.has('_meta')&&(!Array.isArray(b)||b.every(i=>ids.has(i)));
+}
 // O que fazer com cada documento do ficheiro perante o que está na base. Nunca apaga nada.
 //  criar: não existe · mudar: existe com outro conteúdo (só se repõe se o dono escolher) · dias: meses a completar
 export function plano(ficheiro,base){
- const B=new Map(base.map(d=>[d.colecao+'|'+d.id,d.dados])),noF=new Set(ficheiro.map(d=>d.colecao+'|'+d.id));
- const R={criar:[],mudar:[],dias:[],nDias:0,iguais:0,repetidos:0,manter:0,nomes:[]};
+ const B=new Map(base.map(d=>[d.colecao+'|'+d.id,d.dados])),V=new Map(base.map(d=>[d.colecao+'|'+d.id,{versao:d.versao,atualizado:d.atualizado}])),noF=new Set(ficheiro.map(d=>d.colecao+'|'+d.id));
+ const R={criar:[],mudar:[],dias:[],nDias:0,iguais:0,repetidos:0,manter:0,nomes:[],catalogo:null};   // cada documento a mudar leva a versão que foi revista
  // iguais em tudo menos no id, e que não vêm no ficheiro: o mesmo registo criado outra vez
  const gem=new Map();
  for(const d of base)if(!noF.has(d.colecao+'|'+d.id)&&!['meteo','config','sifito'].includes(d.colecao)){const k=d.colecao+canon(d.dados);gem.has(k)?gem.get(k).push(d.id):gem.set(k,[d.id])}
@@ -75,13 +82,17 @@ export function plano(ficheiro,base){
  const falta=d=>!B.has(d.colecao+'|'+d.id);
  const gemeo=d=>{const l=gem.get(d.colecao+canon(d.dados));return l?.length?l.shift():null};
  for(const d of ficheiro)if(APOIO.has(d.colecao)&&falta(d)){const g=gemeo(d);if(g)troca.set(d.id,g)}
- const temDGAV=base.some(d=>d.colecao==='sifito'),cobertos=new Set();
+ // o que falta ao catálogo só se completa com a mesma edição: tudo o que a base já tem é igual ao do ficheiro
+ const cat=ficheiro.filter(d=>d.colecao==='sifito'),catF=new Map(cat.map(d=>[d.id,d.dados])),catB=base.filter(d=>d.colecao==='sifito'),inteiroF=catalogoInteiro(ficheiro),inteiroB=catalogoInteiro(base);
+ const mesma=catB.every(d=>catF.has(d.id)&&canon(catF.get(d.id))===canon(d.dados));
+ if(cat.length&&!inteiroB&&!(mesma&&inteiroF))R.catalogo=inteiroF?'outra edição':'ficheiro incompleto';
+ const cobertos=new Set();
  for(const d of base)if(d.colecao==='meteo')for(const k of Object.keys(d.dados.dias||{}))cobertos.add(d.dados.est+'_'+k);
  const porNome=new Map(base.filter(d=>APOIO.has(d.colecao)).map(d=>[d.colecao+'|'+norm(d.dados.nome),d.id]));
  for(const f of ficheiro){
   const k=f.colecao+'|'+f.id,a=B.get(k);
   if(APOIO.has(f.colecao)&&troca.has(f.id)&&a===undefined){R.repetidos++;continue}
-  if(f.colecao==='sifito'){if(temDGAV)a!==undefined&&canon(a)===canon(f.dados)?R.iguais++:R.manter++;else R.criar.push(f);continue}   // os blocos são um conjunto: misturar dois meses repetia produtos
+  if(f.colecao==='sifito'){a!==undefined?canon(a)===canon(f.dados)?R.iguais++:R.manter++:mesma&&inteiroF?R.criar.push(f):R.manter++;continue}   // misturar duas edições repetia produtos
   if(f.colecao==='meteo'){
    if(f.dados.demo){R.manter++;continue}
    const fd=f.dados.dias;
@@ -91,11 +102,11 @@ export function plano(ficheiro,base){
     R.criar.push(f);continue}
    // a sincronização manda nos dias que já existem; só se acrescentam os que faltam
    const novos=obj(fd)&&obj(a.dias)?Object.keys(fd).filter(x=>!(x in a.dias)):[];
-   if(novos.length){const dias=Object.fromEntries([...Object.entries(a.dias),...novos.map(x=>[x,fd[x]])].sort());R.nDias+=novos.length;R.dias.push({colecao:'meteo',id:f.id,dados:{...a,dias,data:Object.keys(dias).at(-1)}})}
+   if(novos.length){const dias=Object.fromEntries([...Object.entries(a.dias),...novos.map(x=>[x,fd[x]])].sort());R.nDias+=novos.length;R.dias.push({colecao:'meteo',id:f.id,...V.get(k),dados:{...a,dias,data:Object.keys(dias).at(-1)}})}
    else canon(a)===canon(f.dados)?R.iguais++:R.manter++;
    continue}
   const dados=troca.size?trocar(f.dados,troca):f.dados;
-  if(a!==undefined){canon(a)===canon(dados)?R.iguais++:automatico(f)?R.manter++:R.mudar.push({colecao:f.colecao,id:f.id,dados});continue}
+  if(a!==undefined){canon(a)===canon(dados)?R.iguais++:automatico(f)?R.manter++:R.mudar.push({colecao:f.colecao,id:f.id,...V.get(k),dados});continue}
   if(!APOIO.has(f.colecao)&&f.colecao!=='config'&&gemeo({...f,dados})){R.repetidos++;continue}
   if(APOIO.has(f.colecao)&&norm(dados.nome)&&porNome.has(f.colecao+'|'+norm(dados.nome)))R.nomes.push(dados.nome);
   R.criar.push({colecao:f.colecao,id:f.id,dados});
@@ -104,6 +115,8 @@ export function plano(ficheiro,base){
  R.criar.sort((x,y)=>APOIO.has(y.colecao)-APOIO.has(x.colecao));
  return R;
 }
+// Dois planos iguais: os mesmos documentos a criar e, a mudar, as mesmas versões.
+const marca=P=>JSON.stringify([P.criar.map(d=>[d.colecao,d.id,canon(d.dados)]),[P.dias,P.mudar].map(l=>l.map(d=>[d.colecao,d.id,d.versao??canon(d.dados),d.atualizado])),P.catalogo]);
 // depois de repor: tudo o que se escreveu está na base tal e qual?
 // soDias: sem base de dados a app só guarda os dias da meteorologia, não os dados do mês, e cada dia fica com a fonte do mês
 const comFonte=m=>canon(Object.fromEntries(Object.entries(m?.dias||{}).map(([k,{id,est,data,_m,...v}])=>[k,{...v,fonte:v.fonte||m.fonte}])));
@@ -135,33 +148,49 @@ export async function repor(texto){
  const mostra=h=>{$('#frm').innerHTML=cab+h;$('#fx').onclick=F;if(!$('#dlg').open)$('#dlg').showModal()};
  mostra('<p class="note">A ler o ficheiro e a comparar com o que está guardado…</p>');
  const erro=t=>mostra(`<p role="alert">${esc(t)}</p><p class="note">Nada foi alterado.</p>`);
- let D,P;
+ let D;
  try{D=await documentos(JSON.parse(texto))}catch(e){return erro('Este ficheiro não serve: '+(e instanceof SyntaxError?'está cortado ou não é um JSON válido':e.message)+'.')}
- try{const b=await ler(A);if(b.aviso)return erro('Para restaurar é preciso rede: só assim se vê o que já existe e se evita repetir registos.');P=plano(D.docs,b.docs)}catch(e){console.error(e);return erro('Não consegui ler o que está guardado. Tente outra vez com rede.')}
- const conta=l=>Object.entries(contas(l)).map(([c,n])=>`<tr><td>${esc(NOMES[c]||c)}</td><td class="n">${n}</td></tr>`).join('');
- // só neste navegador não há catálogo DGAV
- if(!A.DB?.tudo)P.criar=P.criar.filter(d=>A.S[d.colecao]);
- const nada=!P.criar.length&&!P.dias.length;
- mostra(`<p class="note">${D.docs.length} documentos no ficheiro${D.criada?', de '+new Date(D.criada).toLocaleString('pt-PT',{dateStyle:'short',timeStyle:'short'}):D.antigo?' (formato antigo, sem o catálogo DGAV)':''}. Nada é apagado.</p>
+ const comBase=!!A.DB?.restaurar,conta=l=>Object.entries(contas(l)).map(([c,n])=>`<tr><td>${esc(NOMES[c]||c)}</td><td class="n">${n}</td></tr>`).join('');
+ // lê o que está guardado agora e compara; null se não conseguiu (e já o disse)
+ const planear=async()=>{
+  try{const b=await ler(A);if(b.aviso){erro('Para restaurar é preciso rede: só assim se vê o que já existe e se evita repetir registos.');return null}
+   const P=plano(D.docs,b.docs);if(!comBase)P.criar=P.criar.filter(d=>A.S[d.colecao]);return P}   // só neste navegador não há catálogo DGAV
+  catch(e){console.error(e);erro('Não consegui ler o que está guardado. Tente outra vez com rede.');return null}
+ };
+ const CAT={'outra edição':'O catálogo DGAV guardado está incompleto e é de outra edição. Não o misturei com o do ficheiro: a atualização mensal repõe-no por inteiro.','ficheiro incompleto':'O catálogo DGAV deste ficheiro está incompleto e não foi usado.'};
+ const rever=(P,aviso)=>{
+  const nada=!P.criar.length&&!P.dias.length;
+  mostra(`${aviso?`<p role="alert"><b>${esc(aviso)}</b></p>`:''}<p class="note">${D.docs.length} documentos no ficheiro${D.criada?', de '+new Date(D.criada).toLocaleString('pt-PT',{dateStyle:'short',timeStyle:'short'}):D.antigo?' (formato antigo, sem o catálogo DGAV)':''}. Nada é apagado.</p>
   ${D.aviso?`<p class="note">Quando foi feita: ${esc(D.aviso)}.</p>`:''}
   <h3>${nada?'Não falta nada':'O que falta e vai ser criado'}</h3>
   ${P.criar.length?`<table><tbody>${conta(P.criar)}</tbody></table>`:''}
-  ${P.dias.length?`<p>${P.dias.length} meses de meteorologia a completar com os dias em falta.</p>`:''}
+  ${P.dias.length?`<p>${P.dias.length} ${P.dias.length>1?"meses":"mês"} de meteorologia a completar com os dias em falta.</p>`:''}
   <p class="note">${P.iguais} já estão iguais${P.repetidos?` · ${P.repetidos} já existem com outro identificador e não se repetem`:''}${P.manter?` · ${P.manter} da sincronização ficam como estão`:''}.</p>
+  ${P.catalogo&&comBase?`<p class="note" style="color:var(--warn)">${CAT[P.catalogo]}</p>`:''}
   ${P.nomes.length?`<p class="note" style="color:var(--warn)">Atenção: já existe outra ficha com o mesmo nome: ${esc(P.nomes.slice(0,6).join(', '))}${P.nomes.length>6?'…':''}.</p>`:''}
   ${P.mudar.length?`<label class="chk" style="display:flex;gap:10px;align-items:flex-start;margin:12px 0"><input type="checkbox" id="rpM" style="width:22px;height:22px;flex:none"> <span>Repor também ${P.mudar.length} ${P.mudar.length>1?'registos que mudaram':'registo que mudou'} desde a cópia. <b>Perde o que lá alterou depois.</b></span></label><details class="vt"><summary>Ver quais</summary><table><tbody>${conta(P.mudar)}</tbody></table></details>`:''}
   <div class="row" style="margin-top:14px"><button type="button" class="btn p" id="rpG"${nada?' disabled':''}>Restaurar</button><button type="button" class="btn" id="rpC">Cancelar</button></div>`);
- $('#rpC').onclick=F;$('#rpM')&&($('#rpM').onchange=e=>$('#rpG').disabled=nada&&!e.target.checked);
- $('#rpG').onclick=async()=>{
-  const L=[...P.criar,...P.dias,...($('#rpM')?.checked?P.mudar:[])];let feito=0;
-  mostra('<p id="rpT" role="status">A restaurar… não feche a app.</p>');
+  $('#rpC').onclick=F;$('#rpM')&&($('#rpM').onchange=e=>$('#rpG').disabled=nada&&!e.target.checked);
+  $('#rpG').onclick=()=>fazer(P,!!$('#rpM')?.checked);
+ };
+ const fazer=async(visto,mudar)=>{
+  mostra('<p id="rpT" role="status">A confirmar que nada mudou…</p>');
+  // o resumo pode ter ficado aberto muito tempo: o que se escreve é o que está à vista, ou pergunta-se outra vez
+  const P=await planear();if(!P)return;
+  if(marca(P)!==marca(visto))return rever(P,'Os dados mudaram enquanto via este resumo. Nada foi alterado: confirme outra vez.');
+  const L=[...P.criar,...P.dias,...(mudar?P.mudar:[])];let feito=0,escritos=L;
+  $('#rpT').textContent='A restaurar… não feche a app.';
   try{
-   if(A.DB?.importar)await A.DB.importar(L,(i,t)=>{feito=i;$('#rpT')&&($('#rpT').textContent=`A restaurar… ${i} de ${t}`)});
-   else{for(const d of L){if(!A.S[d.colecao])continue;if(d.colecao==='meteo')for(const[k,x]of A.expandMeteo([{id:d.id,data:()=>d.dados}]))A.S.meteo.set(k,x);else A.S[d.colecao].set(d.id,{...d.dados,id:d.id})}
+   if(comBase){
+    const r=await A.DB.restaurar({criar:P.criar,mudar:L.slice(P.criar.length)},(i,t)=>{feito=i;$('#rpT')&&($('#rpT').textContent=`A restaurar… ${i} de ${t}`)});escritos=r.escritos;
+    if(r.conflitos.length){const N=await planear(),n=r.conflitos.length;A.renderCalmo();if(N)rever(N,`${escritos.length} documentos restaurados. ${n} ${n>1?'mudaram':'mudou'} noutro lado a meio da operação e ${n>1?'ficaram como estavam':'ficou como estava'}. Reveja o que falta.`);return}
+   }else{for(const d of L){if(d.colecao==='meteo')for(const[k,x]of A.expandMeteo([{id:d.id,data:()=>d.dados}]))A.S.meteo.set(k,x);else A.S[d.colecao].set(d.id,{...d.dados,id:d.id})}
     if(!A.saveLocal()){A.renderCalmo();return mostra('<p role="alert">A cópia não cabe neste navegador: os dados estão à vista, mas perdem-se ao fechar a app.</p><p class="note">Entre na conta e restaure lá: a base de dados não tem este limite.</p>')}}
-   const mal=conferir(L,(await ler(A)).docs,!A.DB?.tudo);
-   mostra(mal?`<p role="alert">${mal} de ${L.length} documentos não ficaram iguais ao ficheiro. Repita a operação.</p>`:`<p><b>${L.length} documentos restaurados</b> e conferidos um a um com o ficheiro.</p>`);
+   const agora=(await ler(A)).docs,mal=conferir(escritos,agora,!comBase),semCat=comBase&&D.docs.some(d=>d.colecao==='sifito')&&!catalogoInteiro(agora);
+   mostra((mal?`<p role="alert">${mal} de ${L.length} documentos não ficaram iguais ao ficheiro: podem ter sido alterados entretanto. Escolha outra vez o ficheiro para comparar.</p>`:`<p><b>${L.length} documentos restaurados</b> e conferidos um a um com o ficheiro.</p>`)
+    +(semCat?`<p role="alert">O catálogo DGAV continua incompleto. ${CAT[P.catalogo]||'Escolha outra vez o mesmo ficheiro.'}</p>`:''));
    A.renderCalmo();
   }catch(e){console.error(e);mostra(`<p role="alert">A ligação falhou depois de ${feito} de ${L.length} documentos (${esc(e?.message||e?.code||'erro')}).</p><p class="note">Escolha outra vez o mesmo ficheiro: continua no que falta, sem repetir.</p>`)}
  };
+ const P=await planear();if(P)rever(P);
 }

@@ -26,6 +26,7 @@ Imprime UMA linha JSON:
 import json, os, sys, glob, subprocess, datetime as dt
 from zoneinfo import ZoneInfo
 import passagem
+from leituras import juntar
 
 B = os.path.dirname(os.path.abspath(__file__)); DB = os.path.join(B, 'db'); W = os.path.join(B, 'escritas')
 agora_lx = dt.datetime.now(ZoneInfo('Europe/Lisbon')); mmdd = agora_lx.strftime('%m-%d')
@@ -110,17 +111,16 @@ if os.environ.get('EC_APP') and os.environ.get('EC_KEY'):
     try:
         # solução mista: se o Worker da Cloudflare gravou há menos de 30 min, não se repete a leitura; se se calou, o GitHub
         # retoma-a e avisa. `worker` guarda a hora da última leitura dele (esquece-se ao fim de 7 dias).
-        A = cfg.get('agora', ({}, None))[0]; w = A.get('lido') if A.get('origem') == 'worker' else A.get('worker')
-        idade = dt.datetime.now(dt.timezone.utc) - dt.datetime.fromisoformat(w) if w else None
-        if A.get('origem') == 'worker' and idade < dt.timedelta(minutes=30):
-            json.dump(A, open(os.path.join(B, 'agora.json'), 'w'), ensure_ascii=False)   # para o vigia.py olhar para as estações
-            resumo.append(f'tempo atual do Worker, há {idade.seconds // 60} min')
+        ant = cfg.get('agora', ({}, None))[0]; agora = dt.datetime.now(dt.timezone.utc)
+        idade = lambda x: agora - dt.datetime.fromisoformat(x)
+        if ant.get('origem') == 'worker' and idade(ant['lido']) < dt.timedelta(minutes=30):
+            A = ant; resumo.append(f"tempo atual do Worker, há {idade(A['lido']).seconds // 60} min")
         else:
-            correr('python3', 'agora.py'); A = json.load(open(os.path.join(B, 'agora.json'))); A['origem'] = 'github'
-            if idade and idade < dt.timedelta(days=7):
-                A['worker'] = w
-                if idade > dt.timedelta(hours=1): erros.append('Worker da Cloudflare: sem leituras novas; o GitHub está a substituí-lo')
-            escrever('agora', A)
+            # o que falhar ou vier mais antigo não apaga o que já se sabia (leituras.py)
+            correr('python3', 'agora.py'); A = juntar(ant, {**json.load(open(os.path.join(B, 'agora.json'))), 'origem': 'github'}, agora.timestamp())
+            if A.get('worker') and idade(A['worker']) > dt.timedelta(hours=1): erros.append('Worker da Cloudflare: sem leituras novas; o GitHub está a substituí-lo')
+            if A != ant: escrever('agora', A)
+        json.dump(A, open(os.path.join(B, 'agora.json'), 'w'), ensure_ascii=False)   # para o vigia.py olhar para as estações
         print('agora:', json.dumps(A, ensure_ascii=False), file=sys.stderr)   # fica no registo, para comparar com o Worker (docs/FASE2.md)
         # A lista vazia também vale: diz ao sync.py que já se perguntou e a estação não tem sonda,
         # para ele não gastar outro pedido no device/callbacks a cada passagem.

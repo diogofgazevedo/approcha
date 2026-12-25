@@ -44,7 +44,9 @@ O código está no ramo `claude/gifted-hawking-cmf58s`. Sem `MODO=definitivo` **
 | ntfy em baixo | o aviso espera em fila (Worker) | quando voltar |
 | Tudo parado | nada automático: falta um vigia externo | por implementar |
 
-`config/agora` só troca uma leitura mais antiga: a condição vai no próprio pedido à base (`maisAntiga` em `base.mjs`, `gravar_agora` em `supabase.py`), por isso os dois nunca se atropelam. Filtros confirmados na base verdadeira só com leituras (`mista.yml`).
+`config/agora` guarda, por estação e por sensor, a **última medição válida com a hora em que foi medida** (`horas`, quando não é a da temperatura). O Worker (`leituras.mjs`) e o GitHub (`sync/leituras.py`) usam a mesma regra, comparada em 2000 casos ao acaso por `testes/leituras.mjs`: uma estação calada, uma resposta vazia ou uma leitura mais antiga não apagam nada, e a falha fica em `erros`.
+A escrita só é aceite se a base ainda estiver na versão que se juntou (`versao=eq.N`); se o outro gravou entretanto, lê-se e junta-se outra vez. O que ficar por enviar com o Supabase em baixo espera no diário do Worker e segue quando a base voltar, mesmo sem resposta da Ecowitt.
+Na app, um sensor parado há mais de 90 min deixa de aparecer como leitura de agora; o Estado do sistema diz desde quando. Falhas simuladas: `testes/revisao-codex.mjs`, `mista.mjs`, `leituras.mjs` e `test_passagem.py`.
 
 Ativar, com aprovação do dono e depois da avaliação das 48 h:
 1. Publicar este ramo (continua em sombra).
