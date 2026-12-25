@@ -26,6 +26,7 @@ Segredos do `approcha-copias`: `SUPABASE_URL`, `SUPABASE_SERVICE_KEY` e `COPIA_C
 ## Cópia manual na app (`js/copia.js`)
 Definições › Exportar cópia de segurança: todos os documentos da base tal como lá estão, incluindo o catálogo DGAV, com contagens e soma de controlo (`_formato: approcha-docs`, v2). Sem rede, exporta o que está no aparelho e diz isso no ficheiro.
 Restaurar lê esse formato e o antigo (`{coleção:[registos]}`), mostra primeiro o que falta, **nunca apaga** e só troca o que mudou depois da cópia se o dono o pedir. Na meteorologia só acrescenta dias em falta; `config/*` automático e catálogo existente ficam. Um registo igual com outro id não se repete. No fim relê a base e compara.
+Se algo mudar entre o resumo e a confirmação, não escreve e pergunta outra vez. A escrita também é condicionada na base (`restaurar` em `js/bd.js`): cria só o que continua a faltar e muda só a versão que foi revista (`versao` e `atualizado`). O catálogo DGAV vai num só pedido, inteiro ou nada; um catálogo por metade só se completa com a mesma edição (`testes/restauro-app.mjs`).
 Sem conta («só neste navegador») o limite é o do navegador, cerca de 5 MB: a cópia completa (12 MB) não cabe e a app diz isso. A recuperação a sério faz-se com a conta aberta.
 Até 23-12-2026 a exportação desfazia os meses em dias e o restauro gravava-os soltos, a tapar os da sincronização: não usar «Restaurar cópia» na versão publicada antes desta.
 

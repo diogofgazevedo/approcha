@@ -116,6 +116,24 @@ function criarBD(){
     progresso&&progresso(Math.min(i+20,lista.length),lista.length);
    }
   },
+  // Reposição de uma cópia. É a base que impõe as condições, no próprio pedido: criar só o que continua a não existir e
+  // mudar só a versão que foi revista. O que entretanto mudou noutro lado fica como está e volta em `conflitos`.
+  // O catálogo DGAV vai todo num pedido, que o Postgres faz por inteiro ou não faz.
+  async restaurar({criar=[],mudar=[]},progresso){
+   await cliente();const conflitos=[],escritos=[],total=criar.length+mudar.length,cat=criar.filter(d=>d.colecao==='sifito');
+   const linha=d=>({colecao:d.colecao,id:d.id,dados:d.dados}),feito=(l,ok)=>{for(const d of l)if(ok(d)){escritos.push(d);local(d.colecao,d.id,d.dados)}else conflitos.push(d);progresso&&progresso(escritos.length,total)};
+   const lotes=[];for(const d of criar){if(d.colecao==='sifito'){if(d===cat[0])lotes.push(cat);continue}const u=lotes.at(-1);u&&u!==cat&&u.length<20?u.push(d):lotes.push([d])}
+   for(const l of lotes){
+    if(l===cat){const {error}=await sb.from('docs').insert(l.map(linha));if(error&&error.code!=='23505')throw error;feito(l,()=>!error);continue}
+    const {data,error}=await sb.from('docs').upsert(l.map(linha),{onConflict:'colecao,id',ignoreDuplicates:true}).select('colecao,id');
+    if(error)throw error;const novos=new Set(data.map(r=>r.colecao+'|'+r.id));feito(l,d=>novos.has(d.colecao+'|'+d.id));
+   }
+   for(let i=0;i<mudar.length;i+=6){
+    const l=mudar.slice(i,i+6),R=await Promise.all(l.map(d=>d.versao==null?{data:[]}:sb.from('docs').update({dados:d.dados}).eq('colecao',d.colecao).eq('id',d.id).eq('versao',d.versao).eq('atualizado',d.atualizado).select('id')));
+    feito(l.filter((_,k)=>!R[k].error),d=>R[l.indexOf(d)].data.length>0);const mau=R.find(r=>r.error);if(mau)throw mau.error;
+   }
+   return {escritos,conflitos};
+  },
   enviar,
   // Todos os documentos do dono, de todas as coleções (também as que a app só abre quando precisa), para a cópia de segurança.
   // Sem rede: o que está no aparelho, com aviso. O que ainda está por enviar entra sempre.
@@ -125,8 +143,8 @@ function criarBD(){
    try{
     if(offline)throw {message:'network'};await cliente();
     // lista, conteúdo, lista outra vez: se algo mudou a meio, repete
-    for(let n=0;;n++){const a=await pag('colecao,id,versao'),d=await pag('colecao,id,dados,versao'),v=l=>l.map(r=>ch(r)+'|'+r.versao).join();
-     if(v(a)===v(d)){for(const r of d)por.set(ch(r),{colecao:r.colecao,id:r.id,dados:r.dados});break}
+    for(let n=0;;n++){const a=await pag('colecao,id,versao'),d=await pag('colecao,id,dados,versao,atualizado'),v=l=>l.map(r=>ch(r)+'|'+r.versao).join();
+     if(v(a)===v(d)){for(const r of d)por.set(ch(r),{colecao:r.colecao,id:r.id,dados:r.dados,versao:r.versao,atualizado:r.atualizado});break}
      if(n>2)throw Error('os dados estão a mudar, espere um minuto')}
    }catch(e){
     if(!semRede(e))throw e;
