@@ -80,12 +80,41 @@ def gravar_agora(dados):
         else: ok = pedido('POST', '/rest/v1/docs?on_conflict=colecao,id&select=id', [{'colecao': 'config', 'id': 'agora', 'dados': d, 'dono': DONO}], {'Prefer': 'resolution=ignore-duplicates,return=representation'})
         if ok: return True
     raise SystemExit('Supabase: o tempo atual mudou várias vezes seguidas e não ficou gravado')
+def gravar_catalogo(docs):
+    """Catálogo DGAV: a edição nova entra num só pedido, que o Postgres faz por inteiro ou não faz.
+    Cada bloco leva a edição (`ed`), para a app nunca juntar blocos de duas. No mesmo pedido, os blocos que deixaram de
+    ser precisos ficam vazios e os produtos que saíram do catálogo passam para `_retirados`, só para consultar os
+    tratamentos antigos. Uma resposta curta da DGAV não substitui um catálogo bom."""
+    novo = {d['id']: d for d in docs}; meta = novo.get('_meta') or {}; ed = meta.get('atualizado'); blocos = meta.get('blocos') or []
+    if not ed or not blocos or any(b not in novo for b in blocos): raise SystemExit('catálogo DGAV: a edição nova está incompleta; nada foi alterado')
+    ler = lambda campos: {r['id']: r for r in pedido('GET', f'/rest/v1/docs?select={campos}&colecao=eq.sifito&order=id&dono=eq.{DONO}', cab={'Range-Unit': 'items', 'Range': '0-999'})}
+    base = {i: r['dados'] for i, r in ler('id,dados').items()}; velho = base.get('_meta') or {}
+    if (velho.get('ed') or velho.get('atualizado') or '') > ed: raise SystemExit('catálogo DGAV: a base já tem uma edição mais recente; nada foi alterado')
+    chave = lambda p: p.get('id') or p['nome']
+    fichas = lambda D, m, k: {chave(p): p for i in D if i in (m.get('blocos') or D) for p in D[i].get(k) or []}
+    for k, que in (('p', 'produtos para pereira'), ('x', 'produtos no índice nacional')):
+        a, d = len(fichas(base, velho, k)), len(fichas(novo, meta, k))
+        if a and (not d or (a >= 20 and d < .7 * a and os.environ.get('ACEITAR_DESCIDA') != 'true')):
+            raise SystemExit(f'catálogo DGAV: a resposta trouxe {d} {que} e a base tem {a}; parece incompleta e nada foi alterado. Se estiver certa, repetir a tarefa com «aceitar descida».')
+    ativos = fichas(novo, meta, 'p')
+    ret = {chave(p): p for p in (base.get('_retirados') or {}).get('r') or []}
+    for d in base.values():
+        for p in d.get('p') or []: ret[chave(p)] = {**p, 'retirado': ed[:10]}
+    novo['_retirados'] = {'id': '_retirados', 'r': [ret[i] for i in sorted(ret) if i not in ativos]}
+    novo['_meta'] = {**meta, 'blocos': [*(b for b in blocos if b != '_retirados'), '_retirados']}
+    for _ in range(3):
+        for i in base: novo.setdefault(i, {'id': i, 'p': [], 'x': []})
+        pedido('POST', '/rest/v1/docs?on_conflict=colecao,id', [{'colecao': 'sifito', 'id': i, 'dados': {**d, 'ed': ed}, 'dono': DONO} for i, d in novo.items()], {'Prefer': 'resolution=merge-duplicates,return=minimal'})
+        base = ler('id,ed:dados->>ed')   # confirmar: tudo da mesma edição, e nenhum bloco posto entretanto por outro lado
+        if set(novo) == set(base) and all(r['ed'] == ed for r in base.values()):
+            print(f"catálogo DGAV: edição de {ed[:10]}, {len(ativos)} produtos, {len(novo['_retirados']['r'])} retirados"); return len(novo)
+    raise SystemExit('catálogo DGAV: a base não ficou com uma só edição')
 
 def gravar(ficheiro):
     o = json.load(open(ficheiro))
     lotes = o.get('escritas', []) if isinstance(o, dict) else o
     if lotes and isinstance(lotes[0], dict): lotes = [lotes]
-    linhas, apagar = [], []
+    linhas, apagar, catalogo = [], [], []
     for lote in lotes:
         for e in lote:
             col, did = (e.get('path') or f"{e['collection']}/{e['doc_id']}").split('/', 1)
@@ -94,6 +123,7 @@ def gravar(ficheiro):
             if (col, did) == ('config', 'agora') and json.load(open(fp)).get('lido'):
                 if not gravar_agora(json.load(open(fp))): print('tempo atual: a base já tinha tudo o que se leu')
                 continue
+            if col == 'sifito': catalogo.append({**json.load(open(fp)), 'id': did}); continue
             linhas.append({'colecao': col, 'id': did, 'dados': json.load(open(fp)), 'dono': DONO})
     # lotes até ~800 KB por pedido
     cur, tam, n = [], 0, 0
@@ -107,6 +137,7 @@ def gravar(ficheiro):
         if cur and (tam + t > 800_000 or len(cur) >= 50): envia()
         cur.append(l); tam += t
     envia()
+    if catalogo: n += gravar_catalogo(catalogo)
     for col, did in apagar:
         pedido('DELETE', '/rest/v1/docs?' + urllib.parse.urlencode({'colecao': 'eq.' + col, 'id': 'eq.' + did}))
     print(f'gravados {n}, apagados {len(apagar)}')

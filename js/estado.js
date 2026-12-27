@@ -1,6 +1,6 @@
 // Definições > Estado do sistema. Só lê o que as tarefas já gravam em config/ (agora, sync, previsao, vigia, alertas,
 // copia, estado); não pede nada a nenhum serviço nem mostra chaves. `estadoSistema` é pura (testes/estado.mjs).
-import {esc,fn} from './util.js';
+import {PARADO,esc,fn,horaLida} from './util.js';
 
 const MIN=60000,H=60*MIN;
 const hora=ms=>new Date(ms).toLocaleString('pt-PT',{timeZone:'Europe/Lisbon',day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'});
@@ -16,12 +16,14 @@ export function estadoSistema({config={},estacoes=[],rede={},agora=Date.now()}){
  const ag=c('agora'),sy=c('sync'),es=c('estado'),vg=c('vigia'),cp=c('copia'),hoje=lisboa(agora);
 
  const est=estacoes.filter(e=>e.ecowitt||e.wu||ag?.[e.id]).map(e=>{
-  const a=ag?.[e.id],n=e.nome||e.id,t=ms(a?.ts);
-  if(!t||a.t==null)return{n,v:'Não está a responder',s:2,d:a?'Os dados em falta vêm da estação vizinha ou de uma estimativa.':'Sem leitura do tempo atual.'};
-  const l=idade(n,t,[2,3]),velho=ts=>ts&&agora-ts*1000>=2*H,falta=SENS.filter(([k])=>a[k]==null||velho(a.horas?.[k])).map(([k,nome])=>nome+(a[k]!=null?' desde '+hora(a.horas[k]*1000):'')),f=a.folha,querFolha=!!(f?.canais?.length||e.canalFolha);
-  if(querFolha&&(f?.valor==null||velho(f.ts)))falta.push('humectação foliar'+(f?.valor!=null?' desde '+hora(f.ts*1000):''));
-  const tem=SENS.filter(([k])=>a[k]!=null&&!velho(a.horas?.[k])).map(x=>x[1]);if(querFolha&&f?.valor!=null&&!velho(f.ts))tem.push('humectação foliar');
-  return{...l,v:'Última leitura '+l.v,s:Math.max(l.s,falta.length?1:0),d:(falta.length?'Sem leitura de '+falta.join(', ')+'. ':'')+'A medir: '+tem.join(', ')+'.'}});
+  // cada sensor conta pela sua própria hora: ter um valor guardado não quer dizer que esteja a medir
+  const a=ag?.[e.id],n=e.nome||e.id,f=a?.folha,L=a?SENS.map(([k,nome])=>({nome,t:a[k]==null?0:horaLida(a,k)*1000})):[];
+  if(a&&(f?.canais?.length||e.canalFolha))L.push({nome:'humectação foliar',t:f?.valor==null?0:(f.ts??a.ts)*1000});
+  const t=Math.max(0,...L.map(x=>x.t));
+  if(!t)return{n,v:'Não está a responder',s:2,d:a?'Os dados em falta vêm da estação vizinha ou de uma estimativa.':'Sem leitura do tempo atual.'};
+  const l=idade(n,t,[2,3]),mede=x=>x.t&&agora-x.t<=PARADO,tem=L.filter(mede),falta=new Map();
+  for(const x of L)if(!mede(x)){const q=x.t?' desde '+hora(x.t):'';falta.set(q,[...falta.get(q)||[],x.nome])}
+  return{...l,v:'Última leitura '+l.v,s:Math.max(l.s,falta.size?1:0),d:(falta.size?'Sem leitura de '+[...falta].map(([q,ns])=>ns.join(', ')+q).join('; ')+'. ':'')+(tem.length?'A medir: '+tem.map(x=>x.nome).join(', ')+'.':'Nenhum sensor a medir.')}});
 
  const ult=sy?Math.max(0,...Object.values(sy).map(x=>ms(x?.last)||0)):0,erros=[...new Set(Object.values(sy||{}).map(x=>x?.erro).filter(Boolean))];
  const faltam=Math.max(0,...Object.values(sy||{}).map(x=>+x?.emFalta||0));

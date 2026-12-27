@@ -37,7 +37,7 @@ test('2000 casos ao acaso: JavaScript e Python iguais, nenhuma medição recua, 
 });
 test('painel do estado: diz que sensor parou e desde quando',()=>{
  const E=estadoSistema({agora:ms,estacoes:[{id:'E',nome:'Vale',ecowitt:'x'}],config:{agora:doc(A-60,{E:est(A-60,{horas:{v:A-4*3600},folha:{canais:[1],canal:1,valor:30,ts:A-5*3600}})},{erros:['E: falha de rede']})}}),l=E.secs.flatMap(x=>x.l),v=l.find(x=>x.n==='Vale');
- assert.equal(v.s,1);assert.match(v.d,/^Sem leitura de vento desde .*, humectação foliar desde /);assert.doesNotMatch(v.d.split('A medir')[1],/vento|humectação/);assert.match(l.find(x=>x.n==='Tempo atual').d,/Vale: falha de rede/);
+ assert.equal(v.s,1);assert.match(v.d,/^Sem leitura de vento desde .*; humectação foliar desde /);assert.doesNotMatch(v.d.split('A medir')[1],/vento|humectação/);assert.match(l.find(x=>x.n==='Tempo atual').d,/Vale: falha de rede/);
 });
 test('na app: um sensor calado não passa por leitura de agora, e uma estação calada dá aviso',async()=>{
  const{createRequire}=await import('node:module'),path=await import('node:path'),fs=await import('node:fs'),{demo}=await import('./demo.mjs'),{chromium}=createRequire(import.meta.url)('playwright'),R=path.resolve(import.meta.dirname,'..'),T={'.js':'text/javascript','.css':'text/css','.html':'text/html'};

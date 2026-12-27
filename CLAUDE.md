@@ -22,7 +22,8 @@ App de gestão de um pomar de pera Rocha (Póvoa/Lamas, Cadaval, 5,46 ha, nove p
 - Humectação foliar: `python3 testes/test_folha.py` e `node testes/folha-app.cjs`.
 - Revisão e épocas: `node --test testes/revisao.mjs testes/epocas.mjs` e `node testes/revisao-app.cjs`. Alertas por alvo/parcela, regas e importação: `node --test testes/alertas-regas.mjs testes/parcelas-pendentes.mjs` e `node testes/alertas-app.cjs`.
 - Aspeto: `node testes/ecras.cjs [pasta]` (25 ecrãs, telemóvel e computador, claro e escuro, dados inventados) e `node testes/offline-app.cjs`.
-- CI `testes.yml` corre tudo em cada push a `js/ css/ testes/ sync/*.py`.
+- Dados inventados para o `rapido.js`: `node testes/dados.mjs PASTA [dia]`. Catálogo DGAV: `python3 testes/test_catalogo.py` e `node --test testes/catalogo-app.mjs`.
+- CI `testes.yml` corre tudo em cada push a `js/ css/ testes/ sync/*.py`, só com dados inventados e sem segredos. A base real só se consulta à mão (`base-real.yml`, só leitura).
 - Para ver uma página: Playwright (já instalado, não reinstalar) com `window.__FALSO={db,sessao:true}` e rotas para `approcha.local`.
 
 ## Poupar tokens

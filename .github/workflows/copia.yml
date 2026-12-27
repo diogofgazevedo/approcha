@@ -4,9 +4,6 @@
 name: Cópia de segurança
 on:
   workflow_dispatch:
-  push:
-    branches: ['claude/renovacao-visual']
-    paths: ['.github/workflows/copia.yml', 'sync/copia.py', 'js/copia.js', 'testes/copia-app.cjs']
   workflow_call:
     inputs:
       ref: { type: string, default: main }

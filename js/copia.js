@@ -63,12 +63,13 @@ const trocar=(v,m)=>typeof v==='string'?m.get(v)||(v.includes(':')&&m.has(v.slic
 const automatico=d=>d.colecao==='config'&&d.id!=='geral';
 const norm=s=>String(s||'').trim().toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/\s+/g,' ');
 
-// Catálogo DGAV: os blocos de uma edição são um conjunto, e o _meta diz quais são.
+// Catálogo DGAV: os blocos de uma edição são um conjunto, e o _meta diz quais são. Cada um traz a sua edição (`ed`;
+// as gravadas até dezembro de 2026 não a têm).
 //  null: não há catálogo · false: falta-lhe alguma parte
 export function catalogoInteiro(docs){
  const l=docs.filter(d=>d.colecao==='sifito');if(!l.length)return null;
- const ids=new Set(l.map(d=>d.id)),b=l.find(d=>d.id==='_meta')?.dados.blocos;
- return ids.has('_meta')&&(!Array.isArray(b)||b.every(i=>ids.has(i)));
+ const m=new Map(l.map(d=>[d.id,d.dados])),meta=m.get('_meta'),b=meta?.blocos;
+ return !!meta&&(!Array.isArray(b)||b.every(i=>m.has(i)&&m.get(i).ed===meta.ed));
 }
 // O que fazer com cada documento do ficheiro perante o que está na base. Nunca apaga nada.
 //  criar: não existe · mudar: existe com outro conteúdo (só se repõe se o dono escolher) · dias: meses a completar
