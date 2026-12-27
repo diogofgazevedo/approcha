@@ -59,7 +59,7 @@ const RAIZ=path.resolve(process.env.PASTA||path.join(__dirname,'..')),T={'.js':'
  assert.deepEqual(p.erros,[]);await p.context().close();
  p=await abre('painel',D,pend);await p.click('.alc [data-conf]');await p.click('#cfF');await p.waitForSelector('.amb-prod[data-modo=rever][open] [data-todas-prod]');const nAb=()=>p.locator('.amb-prod[open]').count(),ab=await nAb();assert.ok(ab>0);await p.click('[data-addtp=adubo]');assert.equal(await nAb(),ab,'redesenhar os produtos não fecha as parcelas');assert.deepEqual(p.erros,[]);await p.context().close();
  // o catálogo DGAV chega enquanto se escolhe um filtro: a página espera e a escolha não se perde
- p=await abre('painel',D,db=>{db.sifito=[{id:'s1',p:[{id:1,nome:'Produto lento',subst:'x',usos:[]}]}]});await p.evaluate(()=>{window.__FALSO.atraso={sifito:700};location.hash='tratamentos'});await p.waitForSelector('#fcamp');await p.focus('#fcamp');
+ p=await abre('painel',D,db=>{db.sifito=[{id:'_meta',atualizado:'2026-12-01',blocos:['s1']},{id:'s1',p:[{id:1,nome:'Produto lento',subst:'x',usos:[]}]}]});await p.evaluate(()=>{window.__FALSO.atraso={sifito:700};location.hash='tratamentos'});await p.waitForSelector('#fcamp');await p.focus('#fcamp');
  await p.evaluate(()=>{window.__el=document.querySelector('#fcamp')});await p.waitForTimeout(1500);assert.ok(await p.evaluate(()=>window.__el.isConnected),'redesenhou a meio da escolha');
  await p.selectOption('#fcamp','all');await p.waitForFunction(()=>!window.__el.isConnected);await p.waitForTimeout(400);assert.equal(await p.inputValue('#fcamp'),'all');assert.deepEqual(p.erros,[]);await p.context().close();
  console.log('OK · Proteção por confirmar: alerta, calendário e esclarecimento das parcelas');

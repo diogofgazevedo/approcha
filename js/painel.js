@@ -1,4 +1,4 @@
-import {$,MOD,addD,det,esc,fdate,fn,pad,pd,sum,today,year} from './util.js';
+import {$,MOD,PARADO,horaLida,addD,det,esc,fdate,fn,pad,pd,sum,today,year} from './util.js';
 import {S,all,cfg,days,lastDay,stationOf,wet} from './dados.js';
 import {PRIORIDADES,destaques,fotoPainel,fasePainel,tempoCompacto,faixaEpoca} from './epocas.js';
 import {fen,fenObs,INCUB,LV,P,alertsFor,col,confObs,dhDay,et0,lembretes,models,riskCalCard,stemIdx} from './modelos.js';
@@ -181,19 +181,22 @@ function destaquePainel(){
  }
  return faixaEpoca(destaques(ctx,fase));
 }
-// O painel volta a calcular a época ao mudar o dia, mesmo se a página ficar aberta.
+// O painel volta a calcular a época ao mudar o dia, e tira os valores que passam dos 90 min, mesmo se a página ficar
+// aberta: com tudo parado não chega nenhum dado novo que o fizesse desenhar outra vez.
 let viragem;
 function ligarEpoca(h){
  clearTimeout(viragem);
+ const est=estDoPainel(),ate=(est&&agoraOf(est)?.ate)||Infinity;
  const atualizar=()=>{
   if(!h.isConnected)return;
-  if(!document.hidden&&h.dataset.dia!==today()&&!document.querySelector('dialog[open]')){
+  const mudou=h.dataset.dia!==today()||Date.now()>ate;
+  if(!document.hidden&&mudou&&!document.querySelector('dialog[open]')){
    render();
    return;
   }
   const d=new Date();
   const ateAmanha=new Date(d.getFullYear(),d.getMonth(),d.getDate()+1,0,0,1)-d;
-  viragem=setTimeout(atualizar,h.dataset.dia===today()?ateAmanha:60000);
+  viragem=setTimeout(atualizar,mudou?60000:Math.min(ateAmanha,ate-d+1000));
  };
  atualizar();
  const e=estDoPainel();
@@ -250,10 +253,17 @@ let animT=0;
 /* ---------- Tempo atual das estações (config/agora, escrito pela sincronização Ecowitt) ---------- */
 const AG={est:null};
 const CARD=['N','NNE','NE','ENE','E','ESE','SE','SSE','S','SSO','SO','OSO','O','ONO','NO','NNO'],cardOf=d=>d==null?'':CARD[Math.round(((+d%360)+360)%360/22.5)%16];
-function agoraOf(e){const A=S.config.get('agora'),o=A?.[e.id];
- if(o&&o.ts&&o.dia===today())return{...o,src:'live'};
+// Leitura para mostrar. Um valor medido há mais de 90 min, ou noutro dia, já não é o tempo de agora: fica em branco e à vista
+// a hora da última medição. Conta sempre o relógio, para valer também quando os sensores param todos ao mesmo tempo.
+const AGORA=['t','hr','orv','sens','chuvaDia','chuva1h','chuvaTaxa','v','raj','dir','pres','rad','uvi'];
+function agoraOf(e){const A=S.config.get('agora'),o=A?.[e.id],ja=Date.now(),hoje=today();
+ if(o&&o.ts&&o.dia===hoje){
+  const r={...o,src:'live',ate:Infinity};
+  for(const k of AGORA)if(o[k]!=null){const ms=horaLida(o,k)*1000;if(ja-ms>PARADO||new Date(ms).toDateString()!==new Date(ja).toDateString())r[k]=null;else r.ate=Math.min(r.ate,ms+PARADO)}
+  return r}
  const n=nowOf(e);if(!n)return null;// sem leitura de hoje: última hora registada
- return{t:n.t,hr:n.hr,chuvaDia:n.chuva,tmax:n.tmax,tmin:n.tmin,v:n.v,ts:n.hora?+new Date(n.d.data+'T'+n.hora):null,src:'hora',dia:n.d.data}}
+ const ts=n.hora?+new Date(n.d.data+'T'+n.hora):null,velho=ts==null||ja-ts>PARADO;
+ return{t:velho?null:n.t,hr:velho?null:n.hr,chuvaDia:n.chuva,tmax:n.tmax,tmin:n.tmin,v:velho?null:n.v,ts,src:'hora',dia:n.d.data,ate:velho?Infinity:ts+PARADO}}
 function agoraCard(){
  const ests=all('estacoes');if(!ests.length)return '';
  const e=ests.find(x=>x.id===AG.est)||stationOf()||ests[0],o=agoraOf(e);

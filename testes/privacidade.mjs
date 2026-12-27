@@ -24,3 +24,12 @@ test('O .gitignore recusa os ficheiros privados',()=>{
  for(const f of ['dados/historico.json','historico (1).json','pomar-backup-2026-12-22.json','Tratamentos2026.xlsx','parcelas.geojson','sync/db/meteo.jsonl','fatura.pdf'])
   assert.doesNotThrow(()=>execFileSync('git',['check-ignore','-q','--no-index',f]),f);
 });
+test('O que corre sozinho a cada envio de código não tem segredos nem consulta a base real',()=>{
+ let automaticos=0;
+ for(const f of ficheiros.filter(f=>/^\.github\/workflows\/.*\.ya?ml$/.test(f)&&existsSync(f))){
+  const t=readFileSync(f,'utf8').split('\n').map(l=>l.replace(/(^|\s)#.*$/,'')).join('\n'),on=/^on:(.*(?:\n(?:[ \t].*)?)*)/m.exec(t)?.[1]||'';
+  if(!/\b(push|pull_request|pull_request_target|workflow_run)\b/.test(on))continue;automaticos++;
+  assert.doesNotMatch(t,/\bsecrets\b/,f+' usa segredos');assert.doesNotMatch(t.slice(t.search(/^jobs:/m)),/supabase\.(co|py)|mista_leitura|sensores\.py|ensaios\/contar/,f+' consulta serviços reais');
+ }
+ assert.ok(automaticos>=1);
+});

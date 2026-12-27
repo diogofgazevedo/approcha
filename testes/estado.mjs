@@ -21,3 +21,10 @@ test('Consumos: projeção do mês, limites e contagens de outro dia',()=>{const
 test('Problemas do vigia, fila por enviar e sem dados nenhuns',()=>{const c=bom();c.vigia.prob={x:{txt:'previsão: falhou',n:3,desde:iso(90)}};let e=E(c,{rede:{n:2,offline:true}});assert.equal(linha(e,'Problema em aberto').s,2);assert.equal(linha(e,'Registos por enviar').v,'2');
  assert.ok(estadoSistema({agora:T}).pior>=1);const h=vEstado({config:{vigia:{visto:iso(1),prob:{x:{txt:'<img src=x>',n:2}}}},estacoes:[{id:'a',nome:'<b>x',ecowitt:'1'}],agora:T});assert.doesNotMatch(h,/<img|<b>x/);assert.doesNotMatch(h,/undefined|NaN|null/)});
 test('Fora da época e na época',()=>{assert.equal(linha(E(bom()),'Alertas de tratamento').v,'Fora de época');const t=Date.parse('2027-04-10T12:00:00Z');assert.equal(linha(estadoSistema({config:{alertas:{lista:[1,2]}},agora:t}),'Alertas de tratamento').v,'2 ativos')});
+test('Sensores parados não aparecem como estando a medir, nem quando param todos ao mesmo tempo',()=>{
+ const c=bom();c.agora.b.folha.ts=s(12);let v;const ver=m=>{c.agora.b.ts=c.agora.b.folha.ts=s(m);return linha(E(c),'Vale')};
+ v=ver(90);assert.equal(v.s,0);assert.match(v.d,/^A medir: temperatura, .*humectação foliar\.$/);
+ for(const [m,n] of [[91,1],[150,1],[300,2]]){v=ver(m);assert.equal(v.s,n,m+' min');assert.doesNotMatch(v.d,/A medir/);assert.match(v.d,/^Sem leitura de temperatura, humidade, chuva, vento, radiação, pressão, humectação foliar desde .*Nenhum sensor a medir\.$/)}
+ // só a temperatura parou: a estação responde, e diz-se o que falta
+ c.agora.b.horas=Object.fromEntries(['hr','chuvaDia','v','rad','pres'].map(k=>[k,s(5)]));v=linha(E(c),'Vale');assert.equal(v.s,1);assert.match(v.v,/5 min/);assert.match(v.d,/^Sem leitura de temperatura, humectação foliar desde /);assert.match(v.d,/A medir: humidade, chuva, vento, radiação, pressão\.$/);
+});

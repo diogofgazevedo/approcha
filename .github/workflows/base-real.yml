@@ -1,0 +1,22 @@
+# Consulta à base real, só de leitura e só à mão: abre a app com os dados verdadeiros. Mostra contagens, nunca os dados.
+# Nenhum envio de código corre isto; os testes automáticos (testes.yml) usam dados inventados.
+name: Consulta à base real
+on: workflow_dispatch
+permissions: { contents: read }
+jobs:
+  leitura:
+    runs-on: ubuntu-latest
+    timeout-minutes: 14
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 20 }
+      - run: npm i --no-save --no-audit --no-fund playwright@1.49.1 && npx playwright install --with-deps chromium
+      - name: Descarregar (só leitura)
+        env: { SUPABASE_URL: '${{ secrets.SUPABASE_URL }}', SUPABASE_SERVICE_KEY: '${{ secrets.SUPABASE_SERVICE_KEY }}' }
+        run: python3 sync/supabase.py baixar config meteo estacoes parcelas tratamentos insumos && python3 testes/ensaios/contar.py sync/db
+      - run: node testes/rapido.js sync/db
+      - run: node testes/rapido.js --supabase sync/db
+      - run: node testes/rapido.js sync/db 2026-05-15
+      - if: always()
+        run: rm -rf sync/db

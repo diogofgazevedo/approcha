@@ -83,6 +83,10 @@ const detSet=(id,ab)=>{ab?ABERTO.add(id):ABERTO.delete(id)};
 // Explicações: o essencial à vista, o resto atrás de «Saber mais».
 const mais=(curto,longo)=>`<p>${curto}</p><details class="mais"><summary>Saber mais</summary><p>${longo}</p></details>`;
 
+// ao fim deste tempo sem medir, um sensor conta como parado, no Painel e no Estado do sistema
+export const PARADO=90*60000;
+// quando foi medido o campo k (segundos); `horas` só traz os que não são da hora da temperatura
+export const horaLida=(o,k)=>o?.horas?.[k]??o?.ts??0;
 export {mais,$,esc,pad,ds,today,pd,addD,fdate,num,fn,uid,sum,year,INS_CAT,insAdj,ADU_FIN,ADJ_FIN,ALVOS,BBCH,fenNorm,EQT,TRAB,MODS,MOD,novo,COLS,det,detSet};
 
 // Compatibilidade com registos anteriores. Só zero explícito indica ausência.
