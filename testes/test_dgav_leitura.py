@@ -61,8 +61,10 @@ class Leitura(_Base):
         f = lambda q, pg, L, t: ([linha(n) for n in range((pg - 1) * 500 + 2, min(pg * 500, t) + 2)], t) if pg > 1 and q == 'usos' else None
         Base.posts = []; erro, _, _ = self.corre(f, vezes=2); self.assertIsNone(erro); self.assertIn('APV-501', self.ativos()); self.assertEqual(Base.docs['_retirados']['r'], [])
     def test_listas_que_nao_concordam(self):
-        troca = lambda q, pg, L, t: ([{**linha(1), 'Teores': 'outro'}] + L[1:], t) if q == 'prods' and pg == 2 else None   # o mesmo produto com outra ficha: não é linha igual
         falta = lambda q, pg, L, t: (L[:-1] + [linha(5000)], t) if q == 'prods' and pg == 1 else None
-        for f in (troca, falta): Base.posts = []; erro, igual, _ = self.corre(f); self.assertIn('fica o catálogo anterior', erro or ''); self.assertTrue(igual)
+        Base.posts = []; erro, igual, _ = self.corre(falta); self.assertIn('fica o catálogo anterior', erro or ''); self.assertTrue(igual)
+    def test_o_mesmo_numero_em_dois_produtos_nao_impede_a_atualizacao(self):
+        dois = lambda q, pg, L, t: (L[:-1] + [{**linha(1300), 'DesignCom': 'Outro'}, L[-1]], t + 1) if q == 'prods' and pg == 3 else (L, t + 1) if q == 'prods' else None
+        Base.posts = []; erro, _, _ = self.corre(dois); self.assertIsNone(erro); self.assertEqual(len(self.ativos()), 1200); self.assertEqual(Base.docs['_retirados']['r'], [])
 
-if __name__ == '__main__': raise SystemExit(not unittest.TextTestRunner().run(unittest.TestSuite(map(Leitura, ('test_incoerente_mantem_o_anterior', 'test_incoerente_so_uma_vez_recomeca', 'test_linhas_iguais_da_dgav_sao_aceites', 'test_linha_que_salta_de_pagina_sem_repeticao', 'test_listas_que_nao_concordam')))).wasSuccessful())
+if __name__ == '__main__': raise SystemExit(not unittest.TextTestRunner().run(unittest.TestSuite(map(Leitura, ('test_incoerente_mantem_o_anterior', 'test_incoerente_so_uma_vez_recomeca', 'test_linhas_iguais_da_dgav_sao_aceites', 'test_linha_que_salta_de_pagina_sem_repeticao', 'test_listas_que_nao_concordam', 'test_o_mesmo_numero_em_dois_produtos_nao_impede_a_atualizacao')))).wasSuccessful())

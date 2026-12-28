@@ -68,8 +68,9 @@ for f in FILTROS:
         vistos.add(k); usos.append(u)
 lista = read_all('divulgacaoprodutos_read')
 prods = {(p['TipoAutProd'], p['NumAutProd']): p for p in lista}
-# as duas listas têm de concordar entre si
-if len(prods) != len(lista): raise SystemExit(f'SIFITO: {len(lista) - len(prods)} produtos repetidos na lista nacional; fica o catálogo anterior')
+# a DGAV tem números de autorização dados a dois produtos (em dezembro de 2026, o AV 2354): fica no registo, não é erro de leitura
+if len(prods) != len(lista): print(f'SIFITO: {len(lista) - len(prods)} números de autorização repetidos na lista nacional', file=sys.stderr)
+# todos os produtos com uso em pereira têm de estar na lista nacional
 orfaos = {(u['TipoAutProd'], u['NumAutProd']) for u in usos} - set(prods)
 if orfaos: raise SystemExit(f'SIFITO: {len(orfaos)} produtos com uso em pereira não estão na lista nacional; fica o catálogo anterior')
 cl = lambda s, n=None: (re.sub(r'\s+', ' ', str(s or '')).strip()[:n] if n else re.sub(r'\s+', ' ', str(s or '')).strip())
