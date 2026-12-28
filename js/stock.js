@@ -4,7 +4,7 @@
 import {$,esc,fdate,fn,num,today} from './util.js';
 import {quantidade,unidadeEfetiva} from './unidades.js';
 import {S,all,put,del} from './dados.js';
-import {areaProduto,TN,FN,libOf,insOf,qtyOf,fertTot,fold,campOf,campLbl,campNow,CAT,loadCat,libFromCat,prodLib,insLib} from './tratamentos.js';
+import {areaProduto,TN,FN,libOf,insOf,qtyOf,fertTot,fold,campOf,campLbl,campNow,CAT,loadCat,libFromCat,catByName,libFito,prodLib,insLib} from './tratamentos.js';
 import {aReal,pdfLines,loadJs,numPT} from './parcelas.js';
 import {render,toast,emptyBox} from './main.js';
 import {setCurMod} from './registos.js';
@@ -261,8 +261,8 @@ function openEntrada(rec,txt){
  F.onsubmit=async e=>{e.preventDefault();if(!F.reportValidity())return;ler();
   const out=[];
   for(const l of Ls){if(!l.ref&&!l.nome)continue;let ref=l.ref;
-   if(ref.startsWith('cat:')){const c=CAT?.by.get(ref.slice(4));if(c){const ex=prodLib().find(p=>fold(p.nome)===fold(c.nome));ref='produtos:'+(ex?ex.id:(await put('produtos',libFromCat(c))).id)}}
-   else if(ref.startsWith('trat:')){const[,t,...nn]=ref.split(':'),nome=nn.join(':'),L=t==='produtos'?prodLib():insLib(),ex=L.find(p=>fold(p.nome)===fold(nome)),c=t==='produtos'&&CAT?.list.find(c=>fold(c.nome)===fold(nome));
+   if(ref.startsWith('cat:')){const c=CAT?.by.get(ref.slice(4));if(c){const ex=libFito(c.nome,c.id);ref='produtos:'+(ex?ex.id:(await put('produtos',libFromCat(c))).id)}}
+   else if(ref.startsWith('trat:')){const[,t,...nn]=ref.split(':'),nome=nn.join(':'),L=t==='produtos'?prodLib():insLib(),ex=L.find(p=>fold(p.nome)===fold(nome)),c=t==='produtos'&&catByName(nome,'');
     ref=t+':'+(ex?ex.id:(await put(t,c?libFromCat(c):t==='produtos'?{nome}:{nome,cat:'Outro'})).id)}
    else if(ref.startsWith('novo:')||!ref){const t=ref?ref.slice(5):'mat';if(!l.nome){toast('Escreva o nome do produto novo');return}
     if(t==='mat')ref='mat:'+l.nome;else{const L=t==='produtos'?prodLib():insLib(),ex=L.find(p=>fold(p.nome)===fold(l.nome));ref=t+':'+(ex?ex.id:(await put(t,t==='produtos'?{nome:l.nome}:{nome:l.nome,cat:'Outro'})).id)}}

@@ -4,16 +4,22 @@ on:
   schedule:
     - cron: '17 4 1 * *'
   workflow_dispatch:
+    inputs:
+      aceitar_descida:
+        description: 'Aceitar uma edição com muito menos produtos'
+        type: boolean
+        default: false
 concurrency: { group: dados, cancel-in-progress: false }
 permissions: { contents: read }
 jobs:
   dgav:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 90   # a DGAV chega a demorar um minuto por página, e cada consulta lê-se duas vezes
     env:
       SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
       SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
       SUPABASE_DONO: ${{ secrets.SUPABASE_DONO }}
+      ACEITAR_DESCIDA: ${{ inputs.aceitar_descida }}
     steps:
       - uses: actions/checkout@v4
       - run: python3 sync/sifito.py

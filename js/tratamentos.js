@@ -19,7 +19,9 @@ function TN(x){
 const tratAll=()=>all('tratamentos').map(TN);
 const prodLib=()=>all('produtos').sort((a,b)=>String(a.nome).localeCompare(String(b.nome),'pt'));
 const insLib=()=>all('insumos').sort((a,b)=>String(a.nome).localeCompare(String(b.nome),'pt'));
-const libOf=p=>p.tp?((p.pid&&S.insumos.get(p.pid))||insLib().find(l=>fold(l.nome)===fold(p.nome))||null):((p.pid&&S.produtos.get(p.pid))||prodLib().find(l=>String(l.nome).toLowerCase()===String(p.nome||'').toLowerCase())||null);
+// ficha da minha lista. Ligação explícita primeiro; depois pela autorização (sid); só pelo nome quando não há duas autorizações diferentes.
+const libFito=(nome,sid)=>{const n=String(nome||'').toLowerCase(),L=prodLib();return (sid&&L.find(l=>l.sid===sid))||L.find(l=>String(l.nome).toLowerCase()===n&&!(sid&&l.sid))||null};
+const libOf=p=>p.tp?((p.pid&&S.insumos.get(p.pid))||insLib().find(l=>fold(l.nome)===fold(p.nome))||null):((p.pid&&S.produtos.get(p.pid))||libFito(p.nome,p.sid));
 const TPN={'':'Fitofármaco',fito:'Fitofármaco',adubo:'Adubo',adj:'Adjuvante'};
 const tpTag=p=>p.tp?` <span class="tag ${p.tp==='adj'?'t9':'t0'}" style="font-size:10px">${TPN[p.tp]}</span>`:'';
 const isFito=p=>!p.tp;
@@ -199,26 +201,45 @@ function meteoAt(d,hora){
  const p=PV();if(p){const i=p.h.time.indexOf(`${d}T${pad(hh)}:00`);if(i>=0)return{t:p.h.t[i],hr:p.h.hr[i],v:p.h.w[i],src:'previsão'}}
  return null;
 }
-const catByName=(nm,sid)=>{if(!CAT)return null;return (sid&&CAT.by.get(sid))||CAT.byName.get(String(nm||'').trim().toLowerCase())||(()=>{const l=prodLib().find(x=>String(x.nome).toLowerCase()===String(nm||'').trim().toLowerCase());return l?.sid?CAT.by.get(l.sid):null})()};
-const prodKey=p=>{const l=libOf(p);return l?.id||(p.sid?'c:'+p.sid:String(p.nome||'').toLowerCase())};
-function maxOf(p){if(p.tp)return null;const l=libOf(p);if(num(l?.maxap))return num(l.maxap);const c=catByName(p.nome,p.sid);if(!c)return null;const us=c.usos.filter(u=>!p.ini||u.i===p.ini).map(nOfU).filter(v=>v!=null);return us.length?Math.min(...us):null}
+// O identificador da autorização (sid) manda sempre: com ele nunca se procura pelo nome, porque o mesmo nome comercial pode ter
+// outra autorização, com outros limites. Só pelo nome, vale apenas quando não há dúvida sobre qual é.
+const nk=nm=>String(nm||'').trim().toLowerCase();
+const catByName=(nm,sid)=>{if(!CAT)return null;if(sid)return CAT.by.get(sid)||null;const L=CAT.nomes.get(nk(nm))||[];if(L.length===1)return L[0];
+ // várias: só se a minha lista já disser qual é
+ const l=prodLib().filter(x=>nk(x.nome)===nk(nm));return l.length===1&&l[0].sid?CAT.by.get(l[0].sid)||null:null};
+// todas as autorizações, atuais e retiradas, com este nome
+const mesmoNome=nm=>CAT?[...(CAT.nomes.get(nk(nm))||[]),...(CAT.oldNomes.get(nk(nm))||[])]:[];
+// o mesmo que catByName, mas também com os produtos retirados: para o que já está registado
+const catHist=(nm,sid)=>{if(!CAT)return null;if(sid)return CAT.by.get(sid)||CAT.old.get(sid)||null;const L=mesmoNome(nm);return L.length>1?null:L[0]||catByName(nm,'')};
+const variasTxt=nm=>{const L=mesmoNome(nm);return `há ${L.length} autorizações com este nome (${L.map(c=>(c.apv||c.id)+(c.retirado?', retirada':'')).join('; ')}). Confirme no rótulo e escolha a certa no catálogo`};
+const foiRetirado=l=>!!(CAT&&l?.sid&&CAT.old.has(l.sid)&&!CAT.by.has(l.sid));
+// a ficha da lista é da mesma autorização? Uma ficha sem identificador só serve se não houver várias com o nome
+const mesmaAut=(l,p)=>!!l&&(!p.sid||(l.sid?l.sid===p.sid:mesmoNome(p.nome).length<2));
+// a autorização de um produto registado: a dele; senão a da ficha a que está ligado; pelo nome, só sem dúvida
+const sidDe=p=>p.sid||((p.pid||mesmoNome(p.nome).length<2)&&libOf(p)?.sid)||'';
+const prodKey=p=>{const l=libOf(p);return mesmaAut(l,p)?l.id:p.sid?'c:'+p.sid:String(p.nome||'').toLowerCase()};
+// sem identificador e com várias autorizações possíveis, conta o limite mais baixo
+function maxOf(p){if(p.tp)return null;const l=libOf(p),n=!p.sid&&!p.pid?prodLib().filter(x=>nk(x.nome)===nk(p.nome)):mesmaAut(l,p)?[l]:[],m=n.map(x=>num(x.maxap)).filter(Boolean);if(m.length)return Math.min(...m);
+ const c=catHist(p.nome,sidDe(p)),us=(c?[c]:p.sid?[]:mesmoNome(p.nome)).flatMap(c=>c.usos).filter(u=>!p.ini||u.i===p.ini).map(nOfU).filter(v=>v!=null);return us.length?Math.min(...us):null}
 const splitSA=s=>String(s||'').split(/\s*\+\s*/).map(x=>x.trim()).filter(Boolean);
 function subsList(){if(!CAT)return[];if(CAT.subs)return CAT.subs;const m=new Map();for(const c of CAT.list)for(const x of splitSA(c.subst)){const k=x.toLowerCase();const o=m.get(k)||{s:x,n:0};o.n++;m.set(k,o)}
  return CAT.subs=[...m.values()].sort((a,b)=>a.s.localeCompare(b.s,'pt'))}
 const prodsOfSA=sa=>CAT?CAT.list.filter(c=>splitSA(c.subst).some(x=>x.toLowerCase()===String(sa).toLowerCase())).sort((a,b)=>(splitSA(a.subst).length-splitSA(b.subst).length)||a.nome.localeCompare(b.nome,'pt')):[];
 const fold=s=>String(s||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/\s+/g,' ').trim();
+const temLib=c=>prodLib().some(l=>l.sid?l.sid===c.id:fold(l.nome)===fold(c.nome)),apvDup=c=>(CAT.nomes.get(nk(c.nome))||[]).length>1||prodLib().some(l=>l.sid&&fold(l.nome)===fold(c.nome))?c.apv+' · ':'';
+const infoLib=l=>'A minha lista'+(foiRetirado(l)?' · retirado do catálogo DGAV':'');
 function prodSearch(q,alvo){
- q=fold(q);const out=[],seen=new Set();
+ q=fold(q);const out=[];
  if(!q){const A=alvo&&alvo!=='Outro'?alvo:null;
-  for(const l of prodLib())if(!A||!l.sid||CAT?.by.get(l.sid)?.usos.some(u=>alvoMatch(A,u.i)))out.push({k:'lib:'+l.id,nome:l.nome,sub:l.subst||'',info:'A minha lista',v:0}),seen.add(fold(l.nome));
-  if(A&&CAT)for(const c of CAT.list){if(seen.has(fold(c.nome)))continue;const us=c.usos.filter(u=>alvoMatch(A,u.i,c.func));if(!us.length)continue;
-   const is=us.map(isOfU).filter(v=>v!=null);out.push({k:'cat:'+c.id,nome:c.nome,sub:c.subst,info:c.func+(is.length?' · IS '+Math.min(...is)+(Math.min(...is)===1?' dia':' dias'):''),v:1})}
+  for(const l of prodLib())if(!A||!l.sid||CAT?.by.get(l.sid)?.usos.some(u=>alvoMatch(A,u.i)))out.push({k:'lib:'+l.id,nome:l.nome,sub:l.subst||'',info:infoLib(l),v:0});
+  if(A&&CAT)for(const c of CAT.list){if(temLib(c))continue;const us=c.usos.filter(u=>alvoMatch(A,u.i,c.func));if(!us.length)continue;
+   const is=us.map(isOfU).filter(v=>v!=null);out.push({k:'cat:'+c.id,nome:c.nome,sub:c.subst,info:apvDup(c)+c.func+(is.length?' · IS '+Math.min(...is)+(Math.min(...is)===1?' dia':' dias'):''),v:1})}
   return out.sort((a,b)=>a.v-b.v||a.nome.localeCompare(b.nome,'pt'))}
  const sc=(nome,sub)=>{const n=fold(nome),s_=fold(sub);if(n===q)return 0;if(n.startsWith(q))return 1;if(n.split(/[^a-z0-9]+/).some(w=>w.startsWith(q)))return 2;if(n.includes(q))return 3;if(s_.includes(q))return 4;return 9};
- for(const l of prodLib()){const v=sc(l.nome,l.subst);if(v<9){out.push({k:'lib:'+l.id,nome:l.nome,sub:l.subst||'',info:'A minha lista',v:v-0.5});seen.add(fold(l.nome))}}
- if(CAT)for(const c of CAT.list){if(seen.has(fold(c.nome)))continue;const v=sc(c.nome,c.subst);if(v>=9)continue;
+ for(const l of prodLib()){const v=sc(l.nome,l.subst);if(v<9){out.push({k:'lib:'+l.id,nome:l.nome,sub:l.subst||'',info:infoLib(l),v:v-0.5})}}
+ if(CAT)for(const c of CAT.list){if(temLib(c))continue;const v=sc(c.nome,c.subst);if(v>=9)continue;
   const ok=alvo&&alvo!=='Outro'?c.usos.some(u=>alvoMatch(alvo,u.i,c.func)):null;
-  out.push({k:'cat:'+c.id,nome:c.nome,sub:c.subst,info:c.func+' · '+[...new Set(c.usos.map(u=>u.i))].slice(0,3).join(', ')+(new Set(c.usos.map(u=>u.i)).size>3?'…':''),v:v+(ok===false?5:0),off:ok===false})}
+  out.push({k:'cat:'+c.id,nome:c.nome,sub:c.subst,info:apvDup(c)+c.func+' · '+[...new Set(c.usos.map(u=>u.i))].slice(0,3).join(', ')+(new Set(c.usos.map(u=>u.i)).size>3?'…':''),v:v+(ok===false?5:0),off:ok===false})}
  return out.sort((a,b)=>a.v-b.v||a.nome.localeCompare(b.nome,'pt')).slice(0,40);
 }
 function prodOpts(){const lib=prodLib(),seen=new Set(lib.map(l=>String(l.nome).toLowerCase()));
@@ -260,7 +281,8 @@ const soFormul=r=>{const w=r.split(' ').filter(Boolean);
 function catAchar(nome){
  if(!CAT)return null;
  const f=cnm(nome);if(!f||GENERICOS.has(f))return null;
- const todos=CAT.idx&&CAT.idx.length?CAT.list.concat(CAT.idx):CAT.list;
+ // com os retirados: um nome antigo não passa para uma autorização nova só por ser igual
+ const todos=CAT.list.concat(CAT.idx||[],[...CAT.old.values()].filter(c=>!CAT.idxBy.has(c.id)));
  const hits=todos.filter(c=>{const a=cnm(c.nome);
   return a&&(a===f||(' '+f+' ').includes(' '+a+' ')||(a.startsWith(f+' ')&&soFormul(a.slice(f.length+1))))});
  if(!hits.length)return null;
@@ -315,19 +337,19 @@ const alvoDe=(ini,func)=>ALVOS.find(a=>a!=='Outro'&&alvoMatch(a,ini,func))||'';
 const naEpoca=(ini,mes,func)=>{const ep=ALVO_EP[alvoDe(ini,func)];if(!ep)return true;
  const[a,b]=ep;return a<=b?mes>=a&&mes<=b:mes>=a||mes<=b};
 // substância ativa → produtos com uso autorizado em pereira
-let SUBI=null,SUBIn=0;
-function subIdx(){if(SUBI&&SUBIn===(CAT?.list.length||0))return SUBI;const m=new Map();
+let SUBI=null,SUBIc=null;
+function subIdx(){if(SUBI&&SUBIc===CAT)return SUBI;const m=new Map();
  for(const c of (CAT?.list||[]))for(const s of String(c.subst||'').split(/\s*\+\s*/)){const k=cnm(s);
   if(!k)continue;if(!m.has(k))m.set(k,[]);m.get(k).push(c)}
- SUBI=m;SUBIn=CAT?.list.length||0;return m}
+ SUBI=m;SUBIc=CAT;return m}
 // os inimigos que a DGAV autoriza para este produto: pelo próprio produto, pela substância do
 // índice nacional (produtos já retirados) ou porque o nome escrito é o de uma substância
 function usosPara(nome,sid){
  if(!CAT)return {u:[],via:'',c:null};
- const c=(sid&&CAT.by.get(sid))||CAT.byName.get(String(nome||'').toLowerCase())||null;
- if(c)return {u:[...new Set(c.usos.map(x=>x.i))],via:'uso autorizado em pereira',c};
+ const c=catHist(nome,sid);
+ if(c)return {u:[...new Set(c.usos.map(x=>x.i))],via:c.retirado?'uso que esteve autorizado em pereira':'uso autorizado em pereira',c};
  const h=catAchar(nome);
- if(h?.uni&&CAT.by.get(h.c.id)){const k=CAT.by.get(h.c.id);return {u:[...new Set(k.usos.map(x=>x.i))],via:'uso autorizado em pereira',c:k}}
+ if(!sid&&h?.uni){const k=CAT.by.get(h.c.id)||CAT.old.get(h.c.id);if(k)return {u:[...new Set(k.usos.map(x=>x.i))],via:k.retirado?'uso que esteve autorizado em pereira':'uso autorizado em pereira',c:k}}
  const SI=subIdx();
  const subs=h?.c?.subst?[h.c.subst]:[];
  for(const s of subs){const ps=[].concat(...String(s).split(/\s*\+\s*/).map(t=>SI.get(cnm(t))||[]));
@@ -337,13 +359,15 @@ function usosPara(nome,sid){
  if(ps.length)return {u:[...new Set([].concat(...ps.map(c=>c.usos.map(x=>x.i))))],via:'é o nome de uma substância ativa',c:null};
  return {u:[],via:'',c:null}}
 // os nomes de fitofármaco que aparecem nos tratamentos sem inimigo
+// a mesma marca com autorizações diferentes são linhas diferentes
+const chA=p=>fold(p.nome)+(p.sid?'|'+p.sid:'');
 function semAlvo(){
  const m=new Map();
  for(const x of tratAll())for(const p of (x.produtos||[])){
   if(p.tp||!p.nome||p.ini)continue;
-  const k=fold(p.nome);let o=m.get(k);
+  const k=chA(p);let o=m.get(k);
   if(!o)m.set(k,o={nome:p.nome,sid:p.sid||'',n:0,anos:new Set(),meses:new Set()});
-  o.n++;if(!o.sid&&p.sid)o.sid=p.sid;
+  o.n++;
   if(x.data){o.anos.add(+x.data.slice(0,4));o.meses.add(+x.data.slice(5,7))}}
  return [...m.values()].map(o=>{const r=usosPara(o.nome,o.sid);
   return {...o,cands:r.u,via:r.via,func:r.c?.func||''}}).sort((a,b)=>b.n-a.n)}
@@ -367,11 +391,11 @@ function alvoDoTrat(ps){
  return E[0][0]}
 function openAlvos(){
  const L=semAlvo();
- const ESC={};L.forEach(o=>{ESC[fold(o.nome)]=o.cands.length===1?o.cands[0]:o.cands.length>1?'__ep':''});
+ const ESC={};L.forEach(o=>{ESC[chA(o)]=o.cands.length===1?o.cands[0]:o.cands.length>1?'__ep':''});
  const anosT=o=>{const a=[...o.anos].sort((x,y)=>x-y);return a.length?a[0]+(a.length>1?'–'+a[a.length-1]:''):''};
  const MESES=['','jan','fev','mar','abr','mai','jun','jul','ago','set','out','nov','dez'];
  const mesesT=o=>{const m=[...o.meses].sort((x,y)=>x-y);return m.length?MESES[m[0]]+(m.length>1?'–'+MESES[m[m.length-1]]:''):''};
- const opts=o=>{const k=ESC[fold(o.nome)]||'';
+ const opts=o=>{const k=ESC[chA(o)]||'';
   const fora=ALVOS.filter(a=>a!=='Outro'&&!o.cands.some(i=>alvoMatch(a,i,o.func)));
   return `<option value="">— deixar em branco —</option>`
    +(o.cands.length>1?`<option value="__ep" ${k==='__ep'?'selected':''}>Conforme a altura do ano</option>`:'')
@@ -380,27 +404,27 @@ function openAlvos(){
  // quantas linhas de cada produto é que a escolha de agora preenche
  const porProd=()=>{const c={};
   for(const x of tratAll())for(const p of (x.produtos||[])){if(p.tp||!p.nome||p.ini)continue;
-   const k=fold(p.nome),o=L.find(o=>fold(o.nome)===k);if(!o)continue;
+   const k=chA(p),o=L.find(o=>chA(o)===k);if(!o)continue;
    if(iniPara(ESC[k],o,x.data))c[k]=(c[k]||0)+1}
   return c};
  const conta=()=>{let lin=0,tr=0;
   for(const x of tratAll()){let n=0;
    for(const p of (x.produtos||[])){if(p.tp||!p.nome||p.ini)continue;
-    const o=L.find(o=>fold(o.nome)===fold(p.nome));if(!o)continue;
-    if(iniPara(ESC[fold(o.nome)],o,x.data))n++}
+    const o=L.find(o=>chA(o)===chA(p));if(!o)continue;
+    if(iniPara(ESC[chA(o)],o,x.data))n++}
    if(n){lin+=n;tr++}}
   return {lin,tr}};
  const pinta=()=>{const c=conta(),pp=porProd();
-  document.querySelectorAll('[data-anq]').forEach(el=>{const k=el.dataset.anq,n=pp[k]||0,o=L.find(o=>fold(o.nome)===k);
+  document.querySelectorAll('[data-anq]').forEach(el=>{const k=el.dataset.anq,n=pp[k]||0,o=L.find(o=>chA(o)===k);
    el.innerHTML=n===o.n?'':n?`escreve em ${n} de ${o.n}`:'<span class="tag t1">por decidir</span>'});
   $('#taN').innerHTML=c.lin?`Vai escrever o inimigo em <b>${c.lin}</b> linhas de ${c.tr} tratamentos.`:'Nada marcado: escolha o inimigo de pelo menos um produto.';
   $('#taB').disabled=!c.lin};
  $('#frm').innerHTML=`<div class="row" style="justify-content:space-between"><h2>Completar o inimigo</h2><button type="button" class="btn sm" id="fx">Fechar</button></div>
  <p class="note">Os tratamentos do caderno de campo vieram sem o inimigo. O que a DGAV autoriza já vem escolhido; o resto — produtos que saíram do mercado, reguladores, adjuvantes — diga-o aqui uma vez por produto e fica escrito em todas as aplicações dele. O que deixar em branco fica como está, e nada do que já estiver preenchido se altera.</p>
  <div class="scroll"><table class="stack"><thead><tr><th>Produto</th><th class="n">Linhas</th><th>Quando</th><th>Contra</th></tr></thead><tbody>
- ${L.map(o=>`<tr><td><b>${esc(o.nome)}</b>${o.via?`<br><span class="note" style="margin:0">${esc(o.via)}</span>`:''}</td>
+ ${L.map(o=>`<tr><td><b>${esc(o.nome)}</b>${o.sid&&L.some(x=>x!==o&&fold(x.nome)===fold(o.nome))?` <span class="note" style="margin:0">${esc(CAT?.by.get(o.sid)?.apv||CAT?.old.get(o.sid)?.apv||o.sid)}</span>`:''}${o.via?`<br><span class="note" style="margin:0">${esc(o.via)}</span>`:''}</td>
   <td class="n">${o.n}</td><td class="nw">${anosT(o)}<br><span class="note" style="margin:0">${esc(mesesT(o))}</span></td>
-  <td><select data-an="${esc(fold(o.nome))}" style="min-width:230px">${opts(o)}</select><div class="note" data-anq="${esc(fold(o.nome))}" style="margin:2px 0 0"></div></td></tr>`).join('')}
+  <td><select data-an="${esc(chA(o))}" style="min-width:230px">${opts(o)}</select><div class="note" data-anq="${esc(chA(o))}" style="margin:2px 0 0"></div></td></tr>`).join('')}
  </tbody></table></div>
  <p class="note" id="taN" style="margin-top:10px"></p>
  <div class="row qbt"><button type="button" class="btn p" id="taB">Escrever nos tratamentos</button><button type="button" class="btn" id="fc">Fechar</button></div>`;
@@ -413,8 +437,8 @@ function openAlvos(){
   for(const x of tratAll()){let mud=false;
    const ps=(x.produtos||[]).map(p=>{
     if(p.tp||!p.nome||p.ini)return p;
-    const o=L.find(o=>fold(o.nome)===fold(p.nome));if(!o)return p;
-    const i=iniPara(ESC[fold(o.nome)],o,x.data);if(!i)return p;
+    const o=L.find(o=>chA(o)===chA(p));if(!o)return p;
+    const i=iniPara(ESC[chA(o)],o,x.data);if(!i)return p;
     mud=true;lin++;return {...p,ini:i}});
    const d={...x,produtos:ps};
    if(!x.alvo){const a=alvoDoTrat(ps);if(a){d.alvo=a;mud=true}}
@@ -428,28 +452,36 @@ function openAlvos(){
 // O que já foi usado no pomar: nome como foi escrito, quantas vezes, a última data e a dose mais
 // repetida. É daqui que saem as sugestões do formulário — os produtos do caderno de campo, não só
 // os do catálogo da DGAV.
+// Com um nome e várias autorizações, a dose e o IS de uma não servem para sugerir na outra.
 let HP=null,HPn=-1;
-function histProds(){
+const resumoH=L=>{const ds=new Map(),r=L.reduce((a,o)=>({nome:o.ult>a.ult?o.nome:a.nome,tp:o.ult>a.ult?o.tp:a.tp,n:a.n+o.n,ult:o.ult>a.ult?o.ult:a.ult,sid:a.sid||o.sid,ini:a.ini||o.ini,is:a.is===''?o.is:a.is}));
+ for(const o of L)for(const [d,n] of o.ds)ds.set(d,(ds.get(d)||0)+n);
+ const varias=new Set(L.map(o=>o.sid).filter(Boolean)).size>1,[dose,un]=varias||!ds.size?['','']:[...ds].sort((a,b)=>b[1]-a[1])[0][0].split('|');
+ return {...r,ds,dose,un,...(varias?{sid:'',ini:'',is:''}:{})}};
+function histPor(){
  const T=tratAll();if(HP&&HPn===T.length)return HP;
  const m=new Map();
  for(const x of T)for(const p of (x.produtos||[])){
-  if(!p.nome)continue;const k=fold(p.nome);
-  const o=m.get(k)||{nome:p.nome,tp:p.tp||'',n:0,ult:'',sid:'',ini:'',is:'',ds:new Map()};
+  if(!p.nome)continue;const k=fold(p.nome),s=p.sid||'',g=m.get(k)||m.set(k,new Map()).get(k);
+  const o=g.get(s)||{nome:p.nome,tp:p.tp||'',n:0,ult:'',sid:s,ini:'',is:'',ds:new Map()};
   o.n++;if((x.data||'')>o.ult){o.ult=x.data||'';o.nome=p.nome;o.tp=p.tp||''}
-  if(p.sid&&!o.sid)o.sid=p.sid;if(p.ini&&!o.ini)o.ini=p.ini;if(p.is!=null&&p.is!==''&&o.is==='')o.is=p.is;
+  if(p.ini&&!o.ini)o.ini=p.ini;if(p.is!=null&&p.is!==''&&o.is==='')o.is=p.is;
   if(p.dose!=null&&p.dose!==''){const d=p.dose+'|'+(p.un||'');o.ds.set(d,(o.ds.get(d)||0)+1)}
-  m.set(k,o)}
- HP=[...m.values()].map(o=>{const d=[...o.ds.entries()].sort((a,b)=>b[1]-a[1])[0];
-  const [dose,un]=d?d[0].split('|'):['',''];return {...o,dose,un}}).sort((a,b)=>b.n-a.n||String(a.nome).localeCompare(String(b.nome),'pt'));
- HPn=T.length;return HP}
-const histDe=nm=>{const k=fold(nm||'');return k?histProds().find(h=>fold(h.nome)===k)||null:null};
+  g.set(s,o)}
+ HP=m;HPn=T.length;return HP}
+const histProds=()=>[...histPor().values()].map(g=>resumoH([...g.values()])).sort((a,b)=>b.n-a.n||String(a.nome).localeCompare(String(b.nome),'pt'));
+// com autorização: só o que se usou dela, e o que ficou registado sem dizer qual, se não houver outra com o mesmo nome
+const histDe=(nm,sid)=>{const g=histPor().get(fold(nm||''));if(!g)return null;let L=[...g.values()];
+ if(sid)L=L.filter(o=>o.sid===sid||(!o.sid&&mesmoNome(nm).length<2&&[...g.keys()].every(s=>!s||s===sid)));return L.length?resumoH(L):null};
 const histTxt=h=>`Já usado <b>${h.n}</b> ${h.n===1?'vez':'vezes'} no pomar${h.ult?' · última a '+fdate(h.ult):''}${h.dose?' · dose habitual '+esc(fdz(h.dose))+' '+esc(h.un||''):''}`;
 
 function pinfo(p){if(!p.nome)return '';
  if(p.tp){const l=libOf(p);if(l)return `<span class="note">${esc(l.cat||'')}${l.comp?' · '+esc(l.comp):''}${l.fab?' · '+esc(l.fab):''}${l.notas?' · '+esc(l.notas):''}</span>`;
   const hi=histDe(p.nome);return `<span class="note">${hi?histTxt(hi):`Ainda não usou este ${p.tp==='adj'?'adjuvante':'adubo'}; ao guardar fica na lista para a próxima vez.`}</span>`}
- const c=catByName(p.nome,p.sid);
- const h=histDe(p.nome);
+ const c=catHist(p.nome,p.sid);
+ const h=histDe(p.nome,p.sid);
+ if(c?.retirado)return `<span class="note">${h?histTxt(h)+'. ':''}<b>Retirado do catálogo DGAV de pereira</b> (desde a edição de ${fdate(c.retirado)}). O que está registado mantém-se.</span>`;
+ if(!c&&!p.sid&&mesmoNome(p.nome).length>1)return `<span class="note">${h?histTxt(h)+'. ':''}Atenção: ${esc(variasTxt(p.nome))}.</span>`;
  if(!c)return CAT?`<span class="note">${h?histTxt(h)+'. ':''}Produto fora do catálogo DGAV de pereira — a dose e o IS são os do rótulo.</span>`:'';
  const u=c.usos.find(u=>u.i===p.ini);
  if(!u)return `<span class="note">${fold(c.nome)!==fold(p.nome)?esc(c.nome)+' · ':''}${esc(c.subst)}${c.teor?' · '+esc(c.teor):''} · ${esc(c.apv)} — escolha a doença ou praga (${new Set(c.usos.map(u=>u.i)).size} autorizadas em pereira).</span>`;
@@ -476,9 +508,9 @@ function openTrat(rec={},copy=false){
  let P_=rec.produtos.length?rec.produtos.map(p=>({...p})):[{}];
  const lib=prodLib(),parc=all('parcelas'),c=cfg();
  const sel=(n,o,v,req)=>`<select name="${n}" id="t_${n}" ${req?'required':''}>${req?'':'<option value=""></option>'}${o.map(x=>`<option ${x===v?'selected':''}>${esc(x)}</option>`).join('')}</select>`;
- const iniOpts=(p)=>{const c=catByName(p.nome,p.sid);if(!c)return p.ini?`<option selected>${esc(p.ini)}</option>`:'<option value="">— escolha primeiro o produto —</option>';
-  const U=[...new Set(c.usos.map(u=>u.i))];return (U.length>1||!p.ini?`<option value="">— escolher (${U.length}) —</option>`:'')+U.map(x=>{const n=maxIni(c,x);return `<option value="${esc(x)}" ${x===p.ini?'selected':''}>${esc(x)}${n!=null?' · máx. '+n+'/campanha':''}</option>`}).join('')};
- const saOf=p=>{if(p.sa)return p.sa;const c=catByName(p.nome,p.sid);if(c)return splitSA(c.subst)[0]||'';return p.nome?'__outro':''};
+ const iniOpts=(p)=>{const c=catHist(p.nome,p.sid);if(!c)return p.ini?`<option selected>${esc(p.ini)}</option>`:'<option value="">— escolha primeiro o produto —</option>';
+  const U=[...new Set([...c.usos.map(u=>u.i),...(p.ini?[p.ini]:[])])];return (U.length>1||!p.ini?`<option value="">— escolher (${U.length}) —</option>`:'')+U.map(x=>{const n=maxIni(c,x);return `<option value="${esc(x)}" ${x===p.ini?'selected':''}>${esc(x)}${n!=null?' · máx. '+n+'/campanha':''}</option>`}).join('')};
+ const saOf=p=>{if(p.sa)return p.sa;const c=catHist(p.nome,p.sid);if(c)return splitSA(c.subst)[0]||'';return p.nome?'__outro':''};
  const saOpts=v=>`<option value="">— escolher substância ativa —</option>${subsList().map(x=>`<option value="${esc(x.s)}" ${x.s===v?'selected':''}>${esc(x.s)} (${x.n})</option>`).join('')}<option value="__outro" ${v==='__outro'?'selected':''}>Outra / produto fora do catálogo</option>`;
  const prodOptsSA=(sa,cur)=>{if(!sa){const L=CAT?[...CAT.list].sort((a,b)=>a.nome.localeCompare(b.nome,'pt')):[];return L.length?`<option value="">— escrever o nome comercial (${L.length}) —</option>`+L.map(c=>`<option value="${esc(c.id)}" ${c.id===cur?'selected':''}>${esc(c.nome)} — ${esc(c.subst)}</option>`).join(''):'<option value="">— a carregar o catálogo… —</option>'}if(sa==='__outro')return '<option value="__outro" selected>Escrever o nome…</option>';
   const ps=prodsOfSA(sa);return `<option value="">— escolher produto (${ps.length}) —</option>`+ps.map(c=>`<option value="${esc(c.id)}" ${c.id===cur?'selected':''}>${esc(c.nome)}${fold(c.subst)!==fold(sa)?' — '+esc(c.subst):''}</option>`).join('')};
@@ -501,14 +533,14 @@ function openTrat(rec={},copy=false){
   <span></span>${rmB(i)}
   <input type="hidden" data-k="is" value=""><input type="hidden" data-k="pid" value="${esc(l?.id||'')}"><input type="hidden" data-k="comp" value="${esc(l?.comp||p.comp||'')}"><input type="hidden" data-k="tp" value="${p.tp}">
   ${seletorAmbito(p)}<div class="pinfo" data-info="${i}">${pinfo(p)}</div></div>`};
- const prow=(p,i)=>{if(p.tp)return irow(p,i);const sa=saOf(p),c=catByName(p.nome,p.sid);return `<div class="prow" data-i="${i}">
+ const prow=(p,i)=>{if(p.tp)return irow(p,i);const sa=saOf(p),c=rec.id&&!copy?catHist(p.nome,p.sid):catByName(p.nome,p.sid);return `<div class="prow" data-i="${i}">
   <label class="pl2"><span class="lt">Fitofármaco</span> Produto<input aria-label="Produto" data-k="nome" list="thist" autocomplete="off" placeholder="Nome, como vem no rótulo" value="${esc(p.nome||'')}"></label>
-  <label class="pc1">Contra<select data-k="ini">${sa==='__outro'?`<option value="">—</option>${ALVOS.map(a=>`<option ${a===p.ini?'selected':''}>${esc(a)}</option>`).join('')}`:iniOpts(p)}</select></label>
+  <label class="pc1">Contra<select data-k="ini">${sa==='__outro'?`<option value="">—</option>${[...new Set([...ALVOS,...(p.ini?[p.ini]:[])])].map(a=>`<option ${a===p.ini?'selected':''}>${esc(a)}</option>`).join('')}`:iniOpts(p)}</select></label>
   <div class="pcat"><span>Ou procurar no catálogo da DGAV</span><select data-k="sa" aria-label="Substância ativa">${saOpts(sa)}</select><select data-k="prod" aria-label="Produto do catálogo">${prodOptsSA(sa,c?.id)}</select></div>
   <label class="arDose">Dose<span class="du"><input aria-label="Dose" data-k="dose" inputmode="decimal" value="${esc(p.dose??'')}">${unSel(p.un)}</span></label>
   <label>IS<span class="du"><input data-k="is" type="number" min="0" step="1" value="${esc(p.is??'')}" aria-label="Intervalo de segurança em dias"><i>dias</i></span></label>
   ${rmB(i)}
-  <input type="hidden" data-k="pid" value="${esc(p.pid||'')}"><input type="hidden" data-k="sid" value="${esc(c?.id||p.sid||'')}"><input type="hidden" data-k="subst" value="${esc(p.subst||'')}">
+  <input type="hidden" data-k="pid" value="${esc(p.pid||'')}"><input type="hidden" data-k="sid" value="${esc(p.sid||(rec.id&&!copy?'':c?.id)||'')}"><input type="hidden" data-k="subst" value="${esc(p.subst||'')}">
   ${seletorAmbito(p)}<div class="pinfo" data-info="${i}">${pinfo(p)}</div></div>`};
  const m=rec.meteo||{};
  const plan0=rec.estado==='Planeado';
@@ -578,6 +610,7 @@ function openTrat(rec={},copy=false){
     if(anterior.nota!=null)o.nota=anterior.nota;
     if(anterior.hist)o.hist=anterior.hist;
    }
+   if(anterior?.grupo&&anterior.nome===o.nome&&(anterior.sid||'')===(o.sid||''))o.grupo=anterior.grupo;
    box.hidden=base.length<2&&modo!=='escolha';
    box.querySelectorAll('[data-amb]').forEach(e=>{
     const ativo=base.includes(e.value);
@@ -641,7 +674,7 @@ function openTrat(rec={},copy=false){
  // escolher um pulverizador registado preenche a capacidade do depósito
  E.equip.onchange=()=>{const v=E.equip.value.trim().toLowerCase(),q=all('equipamentos').find(x=>x.cap&&v.includes(String(x.nome||'').trim().toLowerCase())&&x.nome);if(q){E.cap.value=q.cap;calc()}};
  const sumArea=()=>{const a=sum(parcSel().map(id=>aReal(S.parcelas.get(id))));E.area.value=a&&parcSel().every(id=>aReal(S.parcelas.get(id))>0)?+a.toFixed(4):'';calc()};
- const setAlvo=()=>{const r0=F.querySelector('.prow:not(.ins)')||F.querySelector('.prow');if(!r0)return;if(r0.classList.contains('ins')){const v=r0.querySelector('[data-k=ini]').value;if(v)E.alvo.value=v;return}const ini=r0.querySelector('[data-k=ini]').value;const c=catByName('',r0.querySelector('[data-k=sid]').value);
+ const setAlvo=()=>{const r0=F.querySelector('.prow:not(.ins)')||F.querySelector('.prow');if(!r0)return;if(r0.classList.contains('ins')){const v=r0.querySelector('[data-k=ini]').value;if(v)E.alvo.value=v;return}const ini=r0.querySelector('[data-k=ini]').value;const c=catHist('',r0.querySelector('[data-k=sid]').value);
   E.alvo.value=ini?(ALVOS.includes(ini)?ini:ALVOS.find(a=>a!=='Outro'&&alvoMatch(a,ini,c?.func))||ini):(E.alvo.value||'')};
  // A dose e o IS que estão na linha são o que foi aplicado: o catálogo só os preenche quando estão
  // vazios. Para trocar pela dose de referência da DGAV há o botão «usar esta dose» (forcar).
@@ -666,7 +699,7 @@ function openTrat(rec={},copy=false){
  const onProd=row=>{const g=k=>row.querySelector(`[data-k=${k}]`);const id=g('prod').value;const c=CAT?.by.get(id);
   if(c&&!g('sa').value){const sa=splitSA(c.subst).find(x=>subsList().some(y=>y.s===x))||'';if(sa){g('sa').value=sa;g('prod').innerHTML=prodOptsSA(sa,c.id);if(g('prod').value!==c.id)g('prod').innerHTML=prodOptsSA('',c.id);if(g('sa')._cb)g('sa')._cb.value=g('sa').selectedOptions[0].text}}
   if(!c){if(doCat(g)){g('sid').value='';g('nome').value=''}calc();return}
-  const l=prodLib().find(x=>x.sid===c.id||fold(x.nome)===fold(c.nome));
+  const l=libFito(c.nome,c.id);
   const subst=doCat(g)||!String(g('nome').value).trim();   // nome escrito à mão fica como está
   g('pid').value=l?.id||'';if(subst)g('nome').value=c.nome;
   g('sid').value=c.id;g('subst').value=c.subst+(c.teor?' ('+c.teor+')':'');
@@ -680,10 +713,12 @@ function openTrat(rec={},copy=false){
  const readRow=row=>{const o={};row.querySelectorAll('[data-k]').forEach(el=>o[el.dataset.k]=el.value);return o};
  const onNome=row=>{const g=k=>row.querySelector(`[data-k=${k}]`);const nm=String(g('nome').value||'').trim();
   const cc=nm?catByName(nm,''):null;                       // o nome bate certo com o catálogo?
-  if(cc&&!g('sid').value){g('sid').value=cc.id;g('subst').value=cc.subst+(cc.teor?' ('+cc.teor+')':'');
-   const ini0=g('ini').value;g('ini').innerHTML=iniOpts({nome:cc.nome,sid:cc.id,ini:ini0});
-   const U=[...new Set(cc.usos.map(u=>u.i))];if(U.includes(ini0))g('ini').value=ini0;else if(U.length===1)g('ini').value=U[0]}
-  const h=histDe(nm);
+  // com autorização já escolhida, só um nome que seja o de outro produto a troca
+  const jaE=g('sid').value,era=jaE&&(CAT.by.get(jaE)||CAT.old.get(jaE)),troca=cc&&era&&cc.id!==jaE&&nk(era.nome)!==nk(nm);
+  if(cc&&(!jaE||troca)){if(troca)g('pid').value=libFito(cc.nome,cc.id)?.id||'';g('sid').value=cc.id;g('subst').value=cc.subst+(cc.teor?' ('+cc.teor+')':'');
+   const ini0=g('ini').value;const U=[...new Set(cc.usos.map(u=>u.i))];g('ini').innerHTML=iniOpts({nome:cc.nome,sid:cc.id,ini:U.includes(ini0)?ini0:''});
+   if(U.includes(ini0))g('ini').value=ini0;else if(U.length===1)g('ini').value=U[0]}
+  const h=histDe(nm,g('sid').value);
   if(!h){const info=row.querySelector('.pinfo');if(info)info.innerHTML=pinfo(readRow(row));calc();return}
   if(!String(g('dose').value).trim()&&h.dose!==''){g('dose').value=h.dose;if(h.un)g('un').value=h.un}
   const is=g('is');if(is&&!String(is.value).trim()&&h.is!=='')is.value=h.is;
@@ -758,9 +793,9 @@ const rt=e.target.closest('[data-rt]');if(rt){const x=tratAll().find(t=>t.id===r
    if(p.nota!=null)o.nota=p.nota;
    if(p.parcelas)o.parcelas=p.parcelas;
    else if(p.porConfirmar)o.porConfirmar=true;
-   if(p.tp){o.tp=p.tp;if(p.comp)o.comp=p.comp}if(p.pid)o.pid=p.pid;if(p.sid)o.sid=p.sid;if(p.ini)o.ini=p.ini;if(p.subst)o.subst=p.subst;if(p.dose!=='')o.dose=num(p.dose)??p.dose;if(p.un)o.un=p.un;if(p.is!=='')o.is=num(p.is);const g=p.tp?'':libOf(p)?.grupo;if(g)o.grupo=g;return o});
+   if(p.tp){o.tp=p.tp;if(p.comp)o.comp=p.comp}if(p.pid)o.pid=p.pid;if(p.sid)o.sid=p.sid;if(p.ini)o.ini=p.ini;if(p.subst)o.subst=p.subst;if(p.dose!=='')o.dose=num(p.dose)??p.dose;if(p.un)o.un=p.un;if(p.is!=='')o.is=num(p.is);const lg=p.tp?null:libOf(p),g=p.tp?'':p.grupo||(mesmaAut(lg,p)&&lg.grupo);if(g)o.grupo=g;return o});
   if(!ps.length){toast('Indique pelo menos um produto');return}
-  if(!E.alvo.value){const p0=ps.find(isFito);if(p0){const c=catByName(p0.nome,p0.sid);E.alvo.value=p0.ini?ALVOS.find(a=>a!=='Outro'&&alvoMatch(a,p0.ini,c?.func))||'Outro':'Outro'}else E.alvo.value=ps[0].ini||(ps[0].tp==='adj'?'Adjuvante':'Nutrição foliar')}
+  if(!E.alvo.value){const p0=ps.find(isFito);if(p0){const c=catHist(p0.nome,p0.sid);E.alvo.value=p0.ini?ALVOS.find(a=>a!=='Outro'&&alvoMatch(a,p0.ini,c?.func))||'Outro':'Outro'}else E.alvo.value=ps[0].ini||(ps[0].tp==='adj'?'Adjuvante':'Nutrição foliar')}
   const parcs=parcSel();try{const a=JSON.parse(localStorage.getItem('ar_ult')||'{}');a.tratamentos={_parcs:parcs};localStorage.setItem('ar_ult',JSON.stringify(a))}catch(e){}
   const o={...(copy?{}:rec)};delete o.substancia;delete o.dose;delete o.condicoes;
   Object.assign(o,{data:E.data.value,hora:E.hora.value,estado:E.plan.checked?'Planeado':'Realizado',alvo:E.alvo.value,estadoFen:E.estadoFen.value,just:E.just.value,
@@ -949,18 +984,34 @@ function afterTrat(){
 }
 
 /* ---------- Catálogo DGAV (SIFITO) ---------- */
-let CAT=null,catSub=null;const CF={q:'',i:'',f:'',bio:false,n:60};
+// Catálogo DGAV: os blocos de uma edição são um conjunto, e o _meta diz quais são. Cada um traz a sua edição (`ed`;
+// as gravadas até dezembro de 2026 não a têm).
+//  null: não há catálogo · false: falta-lhe alguma parte
+function catalogoInteiro(docs){
+ const l=docs.filter(d=>d.colecao==='sifito');if(!l.length)return null;
+ const m=new Map(l.map(d=>[d.id,d.dados])),meta=m.get('_meta'),b=meta?.blocos;
+ return !!meta&&(!Array.isArray(b)||b.every(i=>m.has(i)&&m.get(i).ed===meta.ed));
+}
+const porNomeCom=L=>{const m=new Map();for(const x of L){const k=nk(x.nome);m.has(k)?m.get(k).push(x):m.set(k,[x])}return m};
+let CAT=null,catSub=null,catFalta=false;const CF={q:'',i:'',f:'',bio:false,n:60};
 function loadCat(){
  if(catSub||!DB)return;
  try{catSub=DB.collection('sifito').onSnapshot(s=>{const L=[];let meta=null;
   // blocos `p`: produtos autorizados em pereira, com os usos. blocos `x`: índice de todos os
   // produtos autorizados no país, sem usos — só para identificar nomes (orçamentos, faturas).
   // O índice NÃO entra em `list`, para não aparecer como opção de tratamento.
-  const IX=[];
-  s.docs.forEach(d=>{const o=d.data();if(d.id==='_meta')meta=o;else{(o?.p||[]).forEach(x=>L.push(x));(o?.x||[]).forEach(x=>IX.push(x))}});
+  // só conta uma edição inteira: com blocos a chegar um a um, ou por metade, fica a que já estava aberta
+  const D=new Map(s.docs.map(d=>[d.id,d.data()]));if(!D.size)return;
+  catFalta=!catalogoInteiro([...D].map(([id,dados])=>({colecao:'sifito',id,dados})));
+  if(catFalta){if(!CAT&&route()==='catalogo')render();return}
+  // e só os blocos dessa edição: um que tenha sobrado de outra traria produtos já retirados
+  const IX=[];meta=D.get('_meta');
+  for(const id of meta.blocos||[...D.keys()]){const o=D.get(id);(o.p||[]).forEach(x=>L.push(x));(o.x||[]).forEach(x=>IX.push(x))}
+  // retirados: a última ficha conhecida, só para ler os tratamentos antigos. Nunca entram nas escolhas nem na pesquisa.
+  const R=D.get('_retirados')?.r||[];
   L.sort((a,b)=>a.nome.localeCompare(b.nome,'pt'));
-  CAT={list:L,idx:IX,meta,by:new Map(L.map(x=>[x.id,x])),byName:new Map(L.map(x=>[x.nome.toLowerCase(),x])),
-   idxBy:new Map(IX.map(x=>[x.id,x]))};
+  CAT={list:L,idx:IX,meta,by:new Map(L.map(x=>[x.id,x])),nomes:porNomeCom(L),
+   idxBy:new Map(IX.map(x=>[x.id,x])),old:new Map(R.map(x=>[x.id,x])),oldNomes:porNomeCom(R)};
   if(document.querySelector('dialog[open]')){const f=document.getElementById('prows');if(f&&window._tcat)window._tcat()}else if(['catalogo','tratamentos','produtos'].includes(route()))render()},()=>{catSub=null})}catch(e){catSub=null}
 }
 const nrm=s=>String(s||'').replace(/\(.*?\)/g,'').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'').split(/[^a-z0-9]+/).filter(Boolean);
@@ -974,7 +1025,7 @@ function alvoMatch(alvo,ini,func){
  const a=nrm(alvo),b=nrm(ini);if(!a.length||!b.length)return false;
  return a[0].slice(0,5)===b[0].slice(0,5)&&(a.length<2||b.length<2||a[1].slice(0,4)===b[1].slice(0,4));
 }
-const catOf=p=>{if(!CAT)return null;const l=libOf(p);return (l?.sid&&CAT.by.get(l.sid))||CAT.byName.get(String(p.nome||l?.nome||'').toLowerCase())||null};
+const catOf=p=>CAT?catByName(p.nome||libOf(p)?.nome,sidDe(p)):null;
 const nums=s=>(String(s||'').match(/\d+(?:[.,]\d+)?/g)||[]).map(v=>+v.replace(',','.'));
 const isOfU=u=>{const v=String(u.is||'').split('/')[0];const n=nums(v);return n.length?n[0]:null};
 const nOfU=u=>{const v=String(u.n||'').split('/')[0];const n=nums(v);return n.length?n[0]:null};
@@ -1011,12 +1062,12 @@ function vCat(){
  loadCat();
  const head=`<div class="top"><div><h1>Catálogo DGAV · pereira</h1><p>Produtos fitofarmacêuticos com usos autorizados em pereira, segundo o SIFITO da DGAV${CAT?.meta?' · atualizado em '+fdate(CAT.meta.atualizado.slice(0,10))+' · '+CAT.meta.produtos+' produtos, '+CAT.meta.usos+' usos':''}</p></div><div class="row"><a class="btn" href="#produtos">A minha lista (${all('produtos').length})</a></div></div>`;
  if(!DB)return head+emptyBox('Catálogo indisponível neste modo','O catálogo vem da base de dados partilhada. Entre com a sua conta (ou abra a aplicação a partir do Claude) para o consultar.');
- if(!CAT)return head+`<div class="card"><p>A carregar o catálogo…</p></div>`;
+ if(!CAT)return head+`<div class="card"><p>${catFalta?'O catálogo guardado está incompleto. Fica disponível quando houver uma edição inteira; os tratamentos não são afetados.':'A carregar o catálogo…'}</p></div>`;
  const ini={};CAT.list.forEach(c=>c.usos.forEach(u=>ini[u.i]=(ini[u.i]||0)+1));
  const fun=[...new Set(CAT.list.map(c=>c.func))].sort();
  const q=CF.q.toLowerCase();
  let r=CAT.list.filter(c=>(!q||(c.nome+' '+c.subst+' '+c.apv+' '+(c.tit||'')).toLowerCase().includes(q))&&(!CF.f||c.func===CF.f)&&(!CF.bio||c.mpb)&&(!CF.i||c.usos.some(u=>u.i===CF.i)));
- const mine=new Set(all('produtos').map(p=>p.sid).filter(Boolean)),mineN=new Set(all('produtos').map(p=>String(p.nome).toLowerCase()));
+ const mine=new Set(all('produtos').map(p=>p.sid).filter(Boolean)),mineN=new Set(all('produtos').filter(p=>!p.sid).map(p=>String(p.nome).toLowerCase()));
  const PL=porLigar(),nL=PL.reduce((n,x)=>n+x._n,0);
  const ligaCard=nL?`<div class="card" style="margin-bottom:16px"><div class="row" style="justify-content:space-between;align-items:flex-start">
   <div><h2 style="margin-bottom:4px">Identificar os produtos dos tratamentos</h2>
@@ -1051,6 +1102,8 @@ function afterCat(){
 // verificação na ficha de tratamento
 function catCheck(p,alvo){
  if(p.tp)return null;const c=catOf(p);if(!CAT||!p.nome)return null;
+ const v=!c&&catHist(p.nome,sidDe(p));if(v?.retirado)return{n:1,t:`${p.nome}: retirado do catálogo DGAV para pereira (desde a edição de ${fdate(v.retirado)}) — confirme se ainda o pode usar`};
+ if(!c&&!p.sid&&mesmoNome(p.nome).length>1)return{n:1,t:`${p.nome}: ${variasTxt(p.nome)}`};
  if(!c)return{n:1,t:`${p.nome}: não consta do catálogo DGAV para pereira — confirme se está autorizado`};
  const us=p.ini?c.usos.filter(u=>u.i===p.ini):c.usos.filter(u=>alvoMatch(alvo,u.i,c.func));
  if(!us.length&&!p.ini&&!alvo)return null;
@@ -1061,4 +1114,4 @@ function catCheck(p,alvo){
  if(c.lu&&c.lu<today()){t+=' — prazo de utilização terminado em '+fdate(c.lu);n=2}
  return{n,t};
 }
-export {areaProduto,UNID,JUST,TEST,tf,TN,tratAll,prodLib,insLib,libOf,TPN,tpTag,isFito,isEnd,substs,qtyOf,fdz,fq_,custoOf,campStart,campOf,campLbl,campNow,tratNums,tfCamp,tratStats,parcIS,tratRows,vTrat,janTag,meteoAt,catByName,prodKey,maxOf,splitSA,subsList,prodsOfSA,fold,prodSearch,prodOpts,cbSync,combo,cbAll,pinfo,openTrat,csvTrat,cadernoHtml,FUN,NUT,aduLib,insOf,kgHa,nutAdd,FN,fertNut,fertTot,fertCost,parseNPK,nutTxt,nutParc,fertRows,vFert,csvFert,afterFert,openFert,afterTrat,CAT,catSub,CF,loadCat,nrm,alvoMatch,catOf,nums,isOfU,nOfU,intOfU,nTxt,maxIni,prodOrd,doseOfU,usoTxt,libFromCat,vCat,afterCat,catCheck};
+export {areaProduto,UNID,JUST,TEST,tf,TN,tratAll,prodLib,insLib,libOf,TPN,tpTag,isFito,isEnd,substs,qtyOf,fdz,fq_,custoOf,campStart,campOf,campLbl,campNow,tratNums,tfCamp,tratStats,parcIS,tratRows,vTrat,janTag,meteoAt,catByName,catHist,libFito,prodKey,maxOf,splitSA,subsList,prodsOfSA,fold,prodSearch,prodOpts,cbSync,combo,cbAll,pinfo,openTrat,csvTrat,cadernoHtml,FUN,NUT,aduLib,insOf,kgHa,nutAdd,FN,fertNut,fertTot,fertCost,parseNPK,nutTxt,nutParc,fertRows,vFert,csvFert,afterFert,openFert,afterTrat,CAT,catSub,CF,loadCat,nrm,alvoMatch,catOf,nums,isOfU,nOfU,intOfU,nTxt,maxIni,prodOrd,doseOfU,usoTxt,libFromCat,vCat,afterCat,catCheck};

@@ -1,17 +1,14 @@
-# Teste rápido (Painel, gráficos, alertas, entrada no modo site) sempre que o código muda.
+# Testes automáticos, sempre que o código muda: só dados inventados, sem segredos nem acesso à base real (testes/privacidade.mjs recusa-o).
 name: Testes
 on:
   push:
-    paths: ['index.html', 'css/**', '_headers', 'js/**', 'worker/**', 'worker-tempo/**', 'testes/**', 'sync/alertas.js', 'sync/folha.py', 'sync/sync.py', 'sync/agora.py', 'sync/hora.py', 'sync/passagem.py', 'sync/supabase.py', 'sync/vigia.py', 'dados/**', '.gitignore', '.github/workflows/testes.yml']
+    paths: ['index.html', 'css/**', '_headers', 'js/**', 'worker/**', 'worker-tempo/**', 'testes/**', 'sync/alertas.js', 'sync/folha.py', 'sync/sync.py', 'sync/agora.py', 'sync/hora.py', 'sync/passagem.py', 'sync/supabase.py', 'sync/sifito.py', 'sync/vigia.py', 'dados/**', '.gitignore', '.github/workflows/**']
   workflow_dispatch:
 permissions: { contents: read }
 jobs:
   rapido:
     runs-on: ubuntu-slim
     timeout-minutes: 14
-    env:
-      SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
-      SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
     steps:
       - uses: actions/checkout@v4
       - name: Nada de privado no repositório
@@ -22,17 +19,19 @@ jobs:
         run: python3 testes/test_passagem.py
       - name: Horas em falta — própria, vizinha e ERA5 (sem rede nem segredos)
         run: python3 testes/test_vizinha.py
+      - name: Catálogo DGAV (sem rede nem segredos)
+        run: python3 testes/test_catalogo.py && python3 testes/teste_paginas.py && python3 testes/test_dgav_leitura.py
       - uses: actions/setup-node@v4
         with: { node-version: 20 }
       - uses: actions/cache@v4
         with: { path: ~/.cache/ms-playwright, key: pw-1.49-chromium }
       - run: npm i --no-save --no-audit --no-fund playwright@1.49.1 && (npx playwright install --with-deps chromium || npx playwright install chromium)
-      - name: Dados de teste (do Supabase)
-        run: python3 sync/supabase.py baixar config meteo estacoes parcelas tratamentos insumos && python3 testes/ensaios/contar.py sync/db
-      - run: node testes/rapido.js sync/db
-      - run: node testes/rapido.js --supabase sync/db
-      - run: node testes/rapido.js sync/db 2026-05-15
+      - name: Dados de teste (inventados)
+        run: node testes/dados.mjs "$RUNNER_TEMP/db" && node testes/dados.mjs "$RUNNER_TEMP/maio" 2026-05-15
+      - run: node testes/rapido.js "$RUNNER_TEMP/db"
+      - run: node testes/rapido.js --supabase "$RUNNER_TEMP/db"
+      - run: node testes/rapido.js "$RUNNER_TEMP/maio" 2026-05-15
       - name: Humectação foliar na app (estações simuladas)
         run: node testes/folha-app.cjs
       - name: Revisão (aplicações, balanços, observações)
-        run: node --test testes/revisao.mjs testes/epocas.mjs testes/unidades.mjs testes/rotulo.mjs testes/catalogo.mjs testes/ia.mjs testes/cruzar.mjs testes/tempo.mjs && node testes/revisao-app.cjs && node testes/rotulo-app.cjs && node testes/ditado-app.cjs && node testes/sincronizar-app.cjs
+        run: node --test testes/catalogo-app.mjs testes/revisao-apv.mjs testes/revisao.mjs testes/epocas.mjs testes/unidades.mjs testes/rotulo.mjs testes/catalogo.mjs testes/ia.mjs testes/cruzar.mjs testes/tempo.mjs && node testes/revisao-app.cjs && node testes/rotulo-app.cjs && node testes/ditado-app.cjs && node testes/sincronizar-app.cjs
