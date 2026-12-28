@@ -35,7 +35,7 @@ function vMeteo(){
 }
 // A percentagem instantânea tem o seu próprio relógio. A série horária
 // usa o máximo de cada hora e nunca recebe valores inventados a partir da última leitura.
-function sensorFolha(est){
+export function sensorFolha(est){
  const direta=S.config.get('agora')?.[est.id]?.folha;
  const hist=S.config.get('sync')?.[est.id]?.folha;
  const lista=direta?.canais?.length?direta.canais:hist?.canais||[];

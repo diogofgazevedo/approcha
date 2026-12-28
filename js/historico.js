@@ -16,7 +16,7 @@
 // os que já não estão autorizados ficam na mesma, com o nome como foi escrito no caderno.
 import {$,esc,fdate,fn,uid} from './util.js';
 import {DB,all,del,putMany} from './dados.js';
-import {catByName,loadCat} from './tratamentos.js';
+import {catHist,loadCat} from './tratamentos.js';
 import {toast} from './main.js';
 import {unidadeDaNota} from './unidades.js';
 
@@ -137,7 +137,8 @@ function recTrat(t,PM,IM){
  const ps=t.produtos.map(p=>{
   const o={nome:p.nome,dose:p.dose,un:p.un};
   if(p.tipo==='fito'){
-   const c=catByName(p.nome,p.sid);
+   const c=catHist(p.nome,p.sid);
+   if(p.sid)o.sid=p.sid;
    if(c){o.sid=c.id;if(c.subst)o.subst=c.subst}
    else if(p.subst)o.subst=p.subst;
    if(p.hist)o.hist=1;

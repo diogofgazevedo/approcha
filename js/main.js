@@ -11,7 +11,7 @@ import {vStock,afterStock} from './stock.js';
 import {vOrc,afterOrc} from './orcamentos.js';
 import {afterCat,afterFert,afterTrat,loadCat,openConfirmar,openTrat,vCat,vFert,vTrat} from './tratamentos.js';
 import {afterMapa,openPU,vMapa} from './parcelas.js';
-import {CH,chuvaNav,CHILL,CP,demoData,diaNav,ligarSensor,metEst,openDay,openImport,setFrEst,setFrMod,setMetDays,setMetDia,setMetEst,vComp,vFrio,vMeteo} from './meteo.js';
+import {sensorFolha,CH,chuvaNav,CHILL,CP,demoData,diaNav,ligarSensor,metEst,openDay,openImport,setFrEst,setFrMod,setMetDays,setMetDia,setMetEst,vComp,vFrio,vMeteo} from './meteo.js';
 import {AG,PN,animIn,heroBind,pdayBind,vPainel,vPrev} from './painel.js';
 import {drawChuva,drawComp,drawDia,drawFrio,drawFrioAll,drawMeteo,drawMod,drawModelos,drawPainel,drawPrev} from './graficos.js';
 // tabelas no telemóvel: cada célula guarda o título da sua coluna
@@ -89,6 +89,16 @@ for(const ev of ['focusin','input','pointerdown'])document.addEventListener(ev,e
 document.addEventListener('pointerdown',()=>{USO.dedo=true;clearTimeout(USO.td);USO.td=setTimeout(levantou,1500)},true);
 for(const ev of ['pointerup','pointercancel'])document.addEventListener(ev,()=>{clearTimeout(USO.td);USO.td=setTimeout(levantou,40)},true);
 for(const ev of ['change','focusout','submit'])document.addEventListener(ev,()=>setTimeout(livre,0),true);
+// Com o ecrã aberto e tudo parado não chega nenhum dado que o mande desenhar: o relógio também conta (90 min, «há 2 h», …).
+const htmlEstado=()=>vEstado({config:Object.fromEntries(S.config),estacoes:all('estacoes'),rede:REDE});
+const sinalFolha=h=>/class="tag t\d">[^<]*/.exec(h||'')?.[0];
+function passarTempo(){
+ if(LOGIN||document.hidden||document.querySelector('dialog[open]'))return;
+ const r=route(),m=$('#main');if(m.dataset.vista!==r)return;
+ if(r==='estado'){const n=document.createElement('div');n.innerHTML=htmlEstado();for(const s of ['.esR','.esG']){const a=m.querySelector(s),b=n.querySelector(s);if(a&&b&&a.innerHTML!==b.innerHTML)a.innerHTML=b.innerHTML}}
+ else if(r==='meteo'){const c=$('#sensorFolha'),e=c&&S.estacoes.get(metEst);if(e&&sinalFolha(c.innerHTML)!==sinalFolha(sensorFolha(e)))renderCalmo()}
+}
+setInterval(passarTempo,30000);document.addEventListener('visibilitychange',passarTempo);
 function render(){
  if(document.querySelector('dialog[open]'))return; // não refazer com formulário aberto
  DES.falta=false;
@@ -118,7 +128,7 @@ function render(){
  else if(r==='comparar')m.innerHTML=vComp();
  else if(r==='previsao')m.innerHTML=vPrev();
  else if(r==='definicoes')m.innerHTML=vDef();
- else if(r==='estado')m.innerHTML=vEstado({config:Object.fromEntries(S.config),estacoes:all('estacoes'),rede:REDE});
+ else if(r==='estado')m.innerHTML=htmlEstado();
  else if(r==='tratamentos')m.innerHTML=vTrat();
  else if(r==='fertirrega')m.innerHTML=vFert();
  else if(r==='catalogo')m.innerHTML=vCat();

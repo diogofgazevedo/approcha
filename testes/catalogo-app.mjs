@@ -49,3 +49,45 @@ test('todos os sensores param ao mesmo tempo: aos 90 min os valores saem do Pain
  // aberto já depois: em branco logo de início; e no dia seguinte não volta um valor da véspera
  for(const m of [91,14*60]){const q=await app(db,'painel',ts*1000+m*6e4);await q.waitForSelector('#phero');t=await texto(q);assert.match(t,/— °C/,m+' min: '+t);assert.match(t,/Vento —/i);await q.context().close()}
 });
+// ---- o mesmo nome comercial com autorizações diferentes ----
+const N=(n,max,is,x={})=>P(n,{nome:'Marca',subst:'substância '+n,usos:[{i:'Pedrado oficial',n:max+' / -',is:String(is),dose:is/7+' kg/ha'}],...x});
+const linha=(sid,x={})=>({nome:'Marca',...(sid?{sid}:{}),ini:'Pedrado oficial',subst:'s',dose:1,un:'kg/ha',is:14,...x});
+const trat=(id,data,p)=>({id,data,hora:'10:00',estado:'Realizado',alvo:'Pedrado (Venturia pirina)',parcelas:['p1'],calda:1000,produtos:[].concat(p)});
+const abrir=async(p,id,copia)=>{await p.evaluate(async([id,copia])=>{const{openTrat}=await import('./js/tratamentos.js'),{S}=await import('./js/dados.js');openTrat(S.tratamentos.get(id),copia)},[id,copia]);await p.waitForSelector('#prows .prow')};
+const gravar=async p=>{await p.evaluate(()=>{window.__FALSO.escritas=0});await p.locator('dialog[open] button.p[type=submit], dialog[open] .btn.p:not([type=button])').last().click();await p.waitForFunction(()=>window.__FALSO.escritas>0)};
+const pronta=p=>p.waitForFunction(async()=>!!(await import('./js/tratamentos.js')).CAT);
+const doc=(p,id)=>p.evaluate(id=>window.__FALSO.db.tratamentos.find(x=>x.id===id),id);
+
+test('mesmo nome, três autorizações: cada tratamento conta com a sua, e sem identificador não se adivinha',async()=>{
+ // 2 e 3 ativas, 1 retirada; fichas da minha lista para a 1 (limite escrito à mão) e a 3
+ const db={config:[{id:'geral',nome:'E'}],parcelas:[{id:'p1',nome:'Encosta',area:1}],produtos:[{id:'l1',nome:'Marca',sid:'APV-1',maxap:1,preco:10,grupo:'G1'},{id:'l3',nome:'Marca',sid:'APV-3',grupo:'G3'}],
+  tratamentos:[trat('t1','2026-05-01',linha('APV-1')),trat('t2','2026-05-08',linha('APV-2',{is:21})),trat('t3','2026-05-15',linha('APV-3',{is:28})),trat('t0','2026-05-20',linha('',{grupo:'antigo'}))],
+  sifito:ed('2026-12-01',[[N(2,3,21),N(3,4,28)]],[N(1,2,14,{retirado:'2026-12-01'})])};
+ const p=await app(db,'tratamentos','2026-12-22T10:00:00Z');await pronta(p);
+ const r=await p.evaluate(async()=>{const m=await import('./js/tratamentos.js'),{S}=await import('./js/dados.js'),q=['t1','t2','t3','t0'].map(i=>S.tratamentos.get(i).produtos[0]);
+  return{max:q.map(m.maxOf),chave:q.map(m.prodKey),lib:q.map(x=>m.libOf(x)?.id||null),aviso:q.map(x=>m.catCheck(x,'')?.t),nome:m.catByName('Marca','')||null,desconhecido:m.catByName('Marca','APV-99')||null,busca:m.prodSearch('marca','').map(x=>x.k+' '+x.info),contas:Object.values(m.tratStats(2025).prod).map(x=>x.max)}});
+ assert.deepEqual(r.max,[1,3,4,1],'o limite de cada autorização; sem saber qual, o mais baixo');assert.equal(new Set(r.chave.slice(0,3)).size,3);assert.deepEqual(r.lib.slice(0,3),['l1',null,'l3']);
+ assert.match(r.aviso[0],/retirado/);assert.match(r.aviso[1],/IS 21/);assert.match(r.aviso[2],/IS 28/);assert.match(r.aviso[3],/3 autorizações com este nome.*APV 1, retirada/);assert.equal(r.nome,null);assert.equal(r.desconhecido,null,'identificador que não se conhece não passa a outro');
+ assert.ok(r.busca.some(x=>x.startsWith('cat:APV-2')&&/APV 2/.test(x)),'a ficha da lista de outra autorização não a esconde: '+r.busca);
+ for(const id of ['t1','t2','t3','t0']){const a=await doc(p,id);await abrir(p,id);const info=await p.locator('.pinfo').first().textContent();if(id==='t0')assert.match(info,/3 autorizações/);await gravar(p);const d=await doc(p,id);
+  for(const k of ['sid','nome','ini','subst','dose','un','is'])assert.equal(d.produtos[0][k],a.produtos[0][k],id+' '+k);assert.equal(d.is,a.produtos[0].is)}
+ assert.equal((await doc(p,'t0')).produtos[0].grupo,'antigo');
+ // repetir uma calda antiga: leva a autorização dela e avisa
+ await abrir(p,'t1','hoje');assert.equal(await p.locator('[data-k=sid]').first().inputValue(),'APV-1');assert.match(await p.locator('.pinfo').first().textContent(),/Retirado/);
+ assert.deepEqual(p.erros,[]);await p.context().close();
+});
+test('nome igual ao de um retirado: o que se regista de novo leva a autorização ativa, sem herdar a dose nem o IS da antiga',async()=>{
+ const db={config:[{id:'geral',nome:'E'}],parcelas:[{id:'p1',nome:'Encosta',area:1}],produtos:[{id:'l1',nome:'Marca',sid:'APV-1',maxap:1}],tratamentos:[trat('t1','2026-05-01',linha('APV-1')),trat('t0','2026-05-20',linha(''))],sifito:ed('2026-12-01',[[N(3,4,28),P(5)]],[N(1,2,14,{retirado:'2026-12-01'})])};
+ const p=await app(db,'tratamentos','2026-12-22T10:00:00Z');await pronta(p);await p.evaluate(async()=>{(await import('./js/tratamentos.js')).openTrat()});await p.waitForSelector('#prows .prow');
+ const n=p.locator('[data-k=nome]').first(),v=k=>p.locator(`[data-k=${k}]`).first().inputValue();await n.fill('Marca');await n.dispatchEvent('change');assert.deepEqual([await v('sid'),await v('pid'),await v('is'),await v('dose')],['APV-3','','','']);
+ await n.fill('Produto 5');await n.dispatchEvent('change');assert.equal(await v('sid'),'APV-5','trocar o nome troca a autorização');await p.locator('#fx, dialog[open] [data-close]').first().click().catch(()=>{});await p.evaluate(()=>document.querySelector('dialog[open]')?.close());
+ // antigo sem identificador: abrir e guardar não lhe cola o da nova; «Identificar» também não
+ await abrir(p,'t0');await gravar(p);assert.equal((await doc(p,'t0')).produtos[0].sid,undefined);
+ await p.evaluate(()=>{location.hash='catalogo'});await p.waitForSelector('details.catp');if(await p.locator('#cLig').count()){await p.click('#cLig');await p.waitForTimeout(300)}
+ assert.equal((await doc(p,'t0')).produtos[0].sid,undefined);assert.equal((await doc(p,'t1')).produtos[0].sid,'APV-1');assert.deepEqual(p.erros,[]);await p.context().close();
+});
+test('Estado do sistema aberto: atualiza-se sozinho sem mexer no resto da página, e não com um formulário aberto',async()=>{
+ const db=demo('2026-12-22'),ts=db.config.find(x=>x.id==='agora').e1.ts;db.meteo=[];const p=await app(db,'estado',ts*1000+80*6e4),l=()=>p.locator('.esG .esL li').first().textContent();await p.waitForSelector('.esG .esL li');assert.match(await l(),/A medir/);
+ await p.evaluate(()=>{window.__cab=document.querySelector('#main .top');scrollTo(0,200)});const y=await p.evaluate(()=>scrollY);await p.clock.runFor(9*6e4);assert.match(await l(),/A medir/);await p.clock.runFor(2*6e4);assert.match(await l(),/Nenhum sensor a medir/);assert.match(await p.locator('.esR').textContent(),/ver/);
+ assert.ok(await p.evaluate(()=>window.__cab.isConnected));assert.equal(await p.evaluate(()=>scrollY),y);assert.deepEqual(p.erros,[]);await p.context().close();
+});
