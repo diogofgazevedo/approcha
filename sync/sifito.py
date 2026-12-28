@@ -21,21 +21,57 @@ def post(url, form):
         except Exception as e:
             print('nova tentativa:', e, file=sys.stderr); time.sleep(10 * (i + 1))
     raise SystemExit('SIFITO indisponível')
-def read_all(ep, flt=''):
-    out, pg = [], 1
+def pagina(ep, flt, pg, n, total=None):
+    d = post('https://sifito.dgav.pt/tools/' + ep, {'sort': '', 'page': pg, 'pageSize': n, 'group': '', 'filter': flt})
+    t, L = (d.get('Total'), d.get('Data')) if isinstance(d, dict) else (None, None)
+    if type(t) is not int or t < 0: raise ValueError(f'total inválido na página {pg}: {t!r}')
+    if total is not None and t != total: raise ValueError(f'o total mudou de {total} para {t} na página {pg}')
+    cabem = max(0, min(n, t - (pg - 1) * n))
+    if not isinstance(L, list) or len(L) != cabem: raise ValueError(f"a página {pg} trouxe {len(L) if isinstance(L, list) else 'nenhuma'} linhas em vez de {cabem}")
+    return L, t
+def ler_paginas(ep, flt):
+    """Uma consulta inteira. O total e o número de linhas têm de bater certo em todas as páginas, e nenhuma página pode trazer
+    linhas de outra. A DGAV tem algumas linhas iguais, a poucas posições umas das outras: se calharem em páginas diferentes,
+    pede-se essa zona numa só página, e só valem se vierem lá as mesmas linhas."""
+    out, pg, total, onde = [], 1, None, {}
     while True:
-        d = post('https://sifito.dgav.pt/tools/' + ep, {'sort': '', 'page': pg, 'pageSize': 500, 'group': '', 'filter': flt})
-        out += d['Data']
-        if len(out) >= d['Total']: return out
-        if not d['Data']: raise SystemExit(f"SIFITO: a resposta parou em {len(out)} de {d['Total']}; nada foi gravado")
+        L, total = pagina(ep, flt, pg, 500, total); ini, rep = len(out), []
+        out += L
+        chaves = [json.dumps(r, sort_keys=True, ensure_ascii=False) for r in L]
+        for i, k in enumerate(chaves, ini):
+            if k in onde: rep += [onde[k], i]
+        onde.update((k, i) for i, k in enumerate(chaves, ini))
+        if rep:
+            a, b = min(rep), max(rep); n = next((n for n in range(b - a + 1, 201) if a // n == b // n), None)
+            if not n: raise ValueError(f'a página {pg} repete linhas de outra')
+            z = a // n; zona = out[z * n:(z + 1) * n]
+            if pagina(ep, flt, z + 1, n, total)[0][:len(zona)] != zona: raise ValueError(f'a página {pg} sobrepõe-se a outra')
+            time.sleep(1)
+        if len(out) == total: return out
         pg += 1; time.sleep(1)
+def read_all(ep, flt=''):
+    """Só vale uma consulta que dê o mesmo em duas leituras seguidas: se a DGAV mudar a lista a meio, há linhas que saltam de
+    página e se perdem sem que nenhuma se repita."""
+    antes = None
+    for i in range(4):
+        try: L = ler_paginas(ep, flt)
+        except ValueError as e: print(f'SIFITO: {ep}: {e}', file=sys.stderr); antes = None; time.sleep(20); continue
+        if L == antes: return L
+        if antes is not None: print(f'SIFITO: {ep}: duas leituras diferentes', file=sys.stderr)
+        antes = L; time.sleep(1)
+    raise SystemExit(f'SIFITO: {ep}: respostas incoerentes; fica o catálogo anterior')
 usos, vistos = [], set()
 for f in FILTROS:
     for u in read_all('divulgacaousos_read', f):
         k = (u['TipoAutProd'], u['NumAutProd'], u.get('NomeCultura'), u.get('NomeInimigo'), u.get('Dose'), u.get('IsIr'), u.get('ÉpocaAplic'))
         if k in vistos: continue
         vistos.add(k); usos.append(u)
-prods = {(p['TipoAutProd'], p['NumAutProd']): p for p in read_all('divulgacaoprodutos_read')}
+lista = read_all('divulgacaoprodutos_read')
+prods = {(p['TipoAutProd'], p['NumAutProd']): p for p in lista}
+# as duas listas têm de concordar entre si
+if len(prods) != len(lista): raise SystemExit(f'SIFITO: {len(lista) - len(prods)} produtos repetidos na lista nacional; fica o catálogo anterior')
+orfaos = {(u['TipoAutProd'], u['NumAutProd']) for u in usos} - set(prods)
+if orfaos: raise SystemExit(f'SIFITO: {len(orfaos)} produtos com uso em pereira não estão na lista nacional; fica o catálogo anterior')
 cl = lambda s, n=None: (re.sub(r'\s+', ' ', str(s or '')).strip()[:n] if n else re.sub(r'\s+', ' ', str(s or '')).strip())
 d10 = lambda s: (s or '')[:10]
 cat = {}

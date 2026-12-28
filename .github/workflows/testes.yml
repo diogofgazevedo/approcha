@@ -23,7 +23,7 @@ jobs:
       - name: Passagem leve/completa, compressão e vigilância (sem rede nem segredos)
         run: python3 testes/test_passagem.py
       - name: Catálogo DGAV, uma edição de cada vez (base e DGAV simuladas)
-        run: python3 testes/test_catalogo.py
+        run: python3 testes/test_catalogo.py && python3 testes/teste_paginas.py && python3 testes/test_dgav_leitura.py
       - name: Horas em falta — própria, vizinha e ERA5 (sem rede nem segredos)
         run: python3 testes/test_vizinha.py
       - uses: actions/setup-node@v4
