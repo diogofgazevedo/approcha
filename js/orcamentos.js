@@ -10,7 +10,7 @@
 // sempre sem IVA: só se marca a linha quando algum vier com IVA incluído.
 import {$,esc,fdate,fn,num,today,uid} from './util.js';
 import {S,all,cfg,del,put} from './dados.js';
-import {CAT,fold,insLib,loadCat,prodLib} from './tratamentos.js';
+import {CAT,catByName,fold,insLib,loadCat,prodLib} from './tratamentos.js';
 import {candidatos,keyNome,nomeDe,procura} from './stock.js';
 import {numPT} from './parcelas.js';
 import {emptyBox,render,toast} from './main.js';
@@ -158,7 +158,7 @@ function lerWhats(txt){
 /* ---------- pôr tudo na mesma medida ---------- */
 const catDe=ref=>{if(!CAT||!ref)return null;const[t,id]=ref.split(':');
  if(t==='cat')return CAT.by.get(id)||null;
- if(t==='produtos'){const l=S.produtos.get(id);return (l?.sid&&CAT.by.get(l.sid))||CAT.byName.get(String(l?.nome||'').toLowerCase())||null}
+ if(t==='produtos'){const l=S.produtos.get(id);return l?catByName(l.nome,l.sid):null}
  return null};
 const insDe=ref=>{const[t,id]=String(ref||'').split(':');return t==='insumos'?S.insumos.get(id):null};
 // nome legível de uma referência ('produtos:id', 'insumos:id', 'cat:id', 'trat:produtos:Nome')

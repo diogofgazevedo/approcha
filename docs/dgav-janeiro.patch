@@ -1,0 +1,964 @@
+From 5a018541fefcb75420a661e4f512d50fe20abb1b Mon Sep 17 00:00:00 2001
+From: AppRocha <noreply@anthropic.com>
+Date: Mon, 28 Dec 2026 18:30:53 +0000
+Subject: [PATCH] =?UTF-8?q?Cat=C3=A1logo=20DGAV:=20uma=20edi=C3=A7=C3=A3o?=
+ =?UTF-8?q?=20de=20cada=20vez,=20retirados=20=C3=A0=20parte,=20e=20o=20ide?=
+ =?UTF-8?q?ntificador=20do=20produto=20manda=20sempre=20sobre=20o=20nome?=
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01K3Znm2SmjuZkmFYRZvg8wa
+---
+ .github/workflows/dgav.yml   |   6 ++
+ .github/workflows/testes.yml |   4 +-
+ js/historico.js              |   5 +-
+ js/orcamentos.js             |   4 +-
+ js/stock.js                  |   6 +-
+ js/tratamentos.js            | 181 ++++++++++++++++++++++-------------
+ sync/sifito.py               |  28 ++----
+ sync/supabase.py             |  34 ++++++-
+ testes/catalogo-app.mjs      |  81 ++++++++++++++++
+ testes/revisao-apv.mjs       |  53 ++++++++++
+ testes/supabase_falso.js     |  28 +++++-
+ testes/test_catalogo.py      | 112 ++++++++++++++++++++++
+ 12 files changed, 443 insertions(+), 99 deletions(-)
+ create mode 100644 testes/catalogo-app.mjs
+ create mode 100644 testes/revisao-apv.mjs
+ create mode 100644 testes/test_catalogo.py
+
+diff --git a/.github/workflows/dgav.yml b/.github/workflows/dgav.yml
+index ef926c7..45fa623 100644
+--- a/.github/workflows/dgav.yml
++++ b/.github/workflows/dgav.yml
+@@ -4,6 +4,11 @@ on:
+   schedule:
+     - cron: '17 4 1 * *'
+   workflow_dispatch:
++    inputs:
++      aceitar_descida:
++        description: 'Aceitar uma edição com muito menos produtos'
++        type: boolean
++        default: false
+ concurrency: { group: dados, cancel-in-progress: false }
+ permissions: { contents: read }
+ jobs:
+@@ -14,6 +19,7 @@ jobs:
+       SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+       SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
+       SUPABASE_DONO: ${{ secrets.SUPABASE_DONO }}
++      ACEITAR_DESCIDA: ${{ inputs.aceitar_descida }}
+     steps:
+       - uses: actions/checkout@v4
+       - run: python3 sync/sifito.py
+diff --git a/.github/workflows/testes.yml b/.github/workflows/testes.yml
+index 401f9cf..9a84ad1 100644
+--- a/.github/workflows/testes.yml
++++ b/.github/workflows/testes.yml
+@@ -22,6 +22,8 @@ jobs:
+         run: python3 testes/test_passagem.py
+       - name: Horas em falta — própria, vizinha e ERA5 (sem rede nem segredos)
+         run: python3 testes/test_vizinha.py
++      - name: Catálogo DGAV (sem rede nem segredos)
++        run: python3 testes/test_catalogo.py
+       - uses: actions/setup-node@v4
+         with: { node-version: 20 }
+       - uses: actions/cache@v4
+@@ -35,4 +37,4 @@ jobs:
+       - name: Humectação foliar na app (estações simuladas)
+         run: node testes/folha-app.cjs
+       - name: Revisão (aplicações, balanços, observações)
+-        run: node --test testes/revisao.mjs testes/epocas.mjs testes/unidades.mjs testes/rotulo.mjs testes/catalogo.mjs testes/ia.mjs testes/cruzar.mjs testes/tempo.mjs && node testes/revisao-app.cjs && node testes/rotulo-app.cjs && node testes/ditado-app.cjs && node testes/sincronizar-app.cjs
++        run: node --test testes/catalogo-app.mjs testes/revisao-apv.mjs testes/revisao.mjs testes/epocas.mjs testes/unidades.mjs testes/rotulo.mjs testes/catalogo.mjs testes/ia.mjs testes/cruzar.mjs testes/tempo.mjs && node testes/revisao-app.cjs && node testes/rotulo-app.cjs && node testes/ditado-app.cjs && node testes/sincronizar-app.cjs
+diff --git a/js/historico.js b/js/historico.js
+index 8c0fe0f..fb84bd4 100644
+--- a/js/historico.js
++++ b/js/historico.js
+@@ -16,7 +16,7 @@
+ // os que já não estão autorizados ficam na mesma, com o nome como foi escrito no caderno.
+ import {$,esc,fdate,fn,uid} from './util.js';
+ import {DB,all,del,putMany} from './dados.js';
+-import {catByName,loadCat} from './tratamentos.js';
++import {catHist,loadCat} from './tratamentos.js';
+ import {toast} from './main.js';
+ import {unidadeDaNota} from './unidades.js';
+ 
+@@ -134,7 +134,8 @@ function recTrat(t,PM,IM){
+  const ps=t.produtos.map(p=>{
+   const o={nome:p.nome,dose:p.dose,un:p.un};
+   if(p.tipo==='fito'){
+-   const c=catByName(p.nome,p.sid);
++   const c=catHist(p.nome,p.sid);
++   if(p.sid)o.sid=p.sid;
+    if(c){o.sid=c.id;if(c.subst)o.subst=c.subst}
+    else if(p.subst)o.subst=p.subst;
+    if(p.hist)o.hist=1;
+diff --git a/js/orcamentos.js b/js/orcamentos.js
+index 2e8fb58..5d85a50 100644
+--- a/js/orcamentos.js
++++ b/js/orcamentos.js
+@@ -10,7 +10,7 @@
+ // sempre sem IVA: só se marca a linha quando algum vier com IVA incluído.
+ import {$,esc,fdate,fn,num,today,uid} from './util.js';
+ import {S,all,cfg,del,put} from './dados.js';
+-import {CAT,fold,insLib,loadCat,prodLib} from './tratamentos.js';
++import {CAT,catByName,fold,insLib,loadCat,prodLib} from './tratamentos.js';
+ import {candidatos,keyNome,nomeDe,procura} from './stock.js';
+ import {numPT} from './parcelas.js';
+ import {emptyBox,render,toast} from './main.js';
+@@ -158,7 +158,7 @@ function lerWhats(txt){
+ /* ---------- pôr tudo na mesma medida ---------- */
+ const catDe=ref=>{if(!CAT||!ref)return null;const[t,id]=ref.split(':');
+  if(t==='cat')return CAT.by.get(id)||null;
+- if(t==='produtos'){const l=S.produtos.get(id);return (l?.sid&&CAT.by.get(l.sid))||CAT.byName.get(String(l?.nome||'').toLowerCase())||null}
++ if(t==='produtos'){const l=S.produtos.get(id);return l?catByName(l.nome,l.sid):null}
+  return null};
+ const insDe=ref=>{const[t,id]=String(ref||'').split(':');return t==='insumos'?S.insumos.get(id):null};
+ // nome legível de uma referência ('produtos:id', 'insumos:id', 'cat:id', 'trat:produtos:Nome')
+diff --git a/js/stock.js b/js/stock.js
+index 5b767e6..843f171 100644
+--- a/js/stock.js
++++ b/js/stock.js
+@@ -4,7 +4,7 @@
+ import {$,esc,fdate,fn,num,today} from './util.js';
+ import {quantidade,unidadeEfetiva} from './unidades.js';
+ import {S,all,put,del} from './dados.js';
+-import {areaProduto,TN,FN,libOf,insOf,qtyOf,fertTot,fold,campOf,campLbl,campNow,CAT,loadCat,libFromCat,prodLib,insLib} from './tratamentos.js';
++import {areaProduto,TN,FN,libOf,insOf,qtyOf,fertTot,fold,campOf,campLbl,campNow,CAT,loadCat,libFromCat,catByName,libFito,prodLib,insLib} from './tratamentos.js';
+ import {aReal,pdfLines,loadJs,numPT} from './parcelas.js';
+ import {render,toast,emptyBox} from './main.js';
+ import {setCurMod} from './registos.js';
+@@ -261,8 +261,8 @@ function openEntrada(rec,txt){
+  F.onsubmit=async e=>{e.preventDefault();if(!F.reportValidity())return;ler();
+   const out=[];
+   for(const l of Ls){if(!l.ref&&!l.nome)continue;let ref=l.ref;
+-   if(ref.startsWith('cat:')){const c=CAT?.by.get(ref.slice(4));if(c){const ex=prodLib().find(p=>fold(p.nome)===fold(c.nome));ref='produtos:'+(ex?ex.id:(await put('produtos',libFromCat(c))).id)}}
+-   else if(ref.startsWith('trat:')){const[,t,...nn]=ref.split(':'),nome=nn.join(':'),L=t==='produtos'?prodLib():insLib(),ex=L.find(p=>fold(p.nome)===fold(nome)),c=t==='produtos'&&CAT?.list.find(c=>fold(c.nome)===fold(nome));
++   if(ref.startsWith('cat:')){const c=CAT?.by.get(ref.slice(4));if(c){const ex=libFito(c.nome,c.id);ref='produtos:'+(ex?ex.id:(await put('produtos',libFromCat(c))).id)}}
++   else if(ref.startsWith('trat:')){const[,t,...nn]=ref.split(':'),nome=nn.join(':'),L=t==='produtos'?prodLib():insLib(),ex=L.find(p=>fold(p.nome)===fold(nome)),c=t==='produtos'&&catByName(nome,'');
+     ref=t+':'+(ex?ex.id:(await put(t,c?libFromCat(c):t==='produtos'?{nome}:{nome,cat:'Outro'})).id)}
+    else if(ref.startsWith('novo:')||!ref){const t=ref?ref.slice(5):'mat';if(!l.nome){toast('Escreva o nome do produto novo');return}
+     if(t==='mat')ref='mat:'+l.nome;else{const L=t==='produtos'?prodLib():insLib(),ex=L.find(p=>fold(p.nome)===fold(l.nome));ref=t+':'+(ex?ex.id:(await put(t,t==='produtos'?{nome:l.nome}:{nome:l.nome,cat:'Outro'})).id)}}
+diff --git a/js/tratamentos.js b/js/tratamentos.js
+index df560d7..57659d9 100644
+--- a/js/tratamentos.js
++++ b/js/tratamentos.js
+@@ -19,7 +19,9 @@ function TN(x){
+ const tratAll=()=>all('tratamentos').map(TN);
+ const prodLib=()=>all('produtos').sort((a,b)=>String(a.nome).localeCompare(String(b.nome),'pt'));
+ const insLib=()=>all('insumos').sort((a,b)=>String(a.nome).localeCompare(String(b.nome),'pt'));
+-const libOf=p=>p.tp?((p.pid&&S.insumos.get(p.pid))||insLib().find(l=>fold(l.nome)===fold(p.nome))||null):((p.pid&&S.produtos.get(p.pid))||prodLib().find(l=>String(l.nome).toLowerCase()===String(p.nome||'').toLowerCase())||null);
++// ficha da minha lista. Ligação explícita primeiro; depois pela autorização (sid); só pelo nome quando não há duas autorizações diferentes.
++const libFito=(nome,sid)=>{const n=String(nome||'').toLowerCase(),L=prodLib();return (sid&&L.find(l=>l.sid===sid))||L.find(l=>String(l.nome).toLowerCase()===n&&!(sid&&l.sid))||null};
++const libOf=p=>p.tp?((p.pid&&S.insumos.get(p.pid))||insLib().find(l=>fold(l.nome)===fold(p.nome))||null):((p.pid&&S.produtos.get(p.pid))||libFito(p.nome,p.sid));
+ const TPN={'':'Fitofármaco',fito:'Fitofármaco',adubo:'Adubo',adj:'Adjuvante'};
+ const tpTag=p=>p.tp?` <span class="tag ${p.tp==='adj'?'t9':'t0'}" style="font-size:10px">${TPN[p.tp]}</span>`:'';
+ const isFito=p=>!p.tp;
+@@ -199,26 +201,45 @@ function meteoAt(d,hora){
+  const p=PV();if(p){const i=p.h.time.indexOf(`${d}T${pad(hh)}:00`);if(i>=0)return{t:p.h.t[i],hr:p.h.hr[i],v:p.h.w[i],src:'previsão'}}
+  return null;
+ }
+-const catByName=(nm,sid)=>{if(!CAT)return null;return (sid&&CAT.by.get(sid))||CAT.byName.get(String(nm||'').trim().toLowerCase())||(()=>{const l=prodLib().find(x=>String(x.nome).toLowerCase()===String(nm||'').trim().toLowerCase());return l?.sid?CAT.by.get(l.sid):null})()};
+-const prodKey=p=>{const l=libOf(p);return l?.id||(p.sid?'c:'+p.sid:String(p.nome||'').toLowerCase())};
+-function maxOf(p){if(p.tp)return null;const l=libOf(p);if(num(l?.maxap))return num(l.maxap);const c=catByName(p.nome,p.sid);if(!c)return null;const us=c.usos.filter(u=>!p.ini||u.i===p.ini).map(nOfU).filter(v=>v!=null);return us.length?Math.min(...us):null}
++// O identificador da autorização (sid) manda sempre: com ele nunca se procura pelo nome, porque o mesmo nome comercial pode ter
++// outra autorização, com outros limites. Só pelo nome, vale apenas quando não há dúvida sobre qual é.
++const nk=nm=>String(nm||'').trim().toLowerCase();
++const catByName=(nm,sid)=>{if(!CAT)return null;if(sid)return CAT.by.get(sid)||null;const L=CAT.nomes.get(nk(nm))||[];if(L.length===1)return L[0];
++ // várias: só se a minha lista já disser qual é
++ const l=prodLib().filter(x=>nk(x.nome)===nk(nm));return l.length===1&&l[0].sid?CAT.by.get(l[0].sid)||null:null};
++// todas as autorizações, atuais e retiradas, com este nome
++const mesmoNome=nm=>CAT?[...(CAT.nomes.get(nk(nm))||[]),...(CAT.oldNomes.get(nk(nm))||[])]:[];
++// o mesmo que catByName, mas também com os produtos retirados: para o que já está registado
++const catHist=(nm,sid)=>{if(!CAT)return null;if(sid)return CAT.by.get(sid)||CAT.old.get(sid)||null;const L=mesmoNome(nm);return L.length>1?null:L[0]||catByName(nm,'')};
++const variasTxt=nm=>{const L=mesmoNome(nm);return `há ${L.length} autorizações com este nome (${L.map(c=>(c.apv||c.id)+(c.retirado?', retirada':'')).join('; ')}). Confirme no rótulo e escolha a certa no catálogo`};
++const foiRetirado=l=>!!(CAT&&l?.sid&&CAT.old.has(l.sid)&&!CAT.by.has(l.sid));
++// a ficha da lista é da mesma autorização? Uma ficha sem identificador só serve se não houver várias com o nome
++const mesmaAut=(l,p)=>!!l&&(!p.sid||(l.sid?l.sid===p.sid:mesmoNome(p.nome).length<2));
++// a autorização de um produto registado: a dele; senão a da ficha a que está ligado; pelo nome, só sem dúvida
++const sidDe=p=>p.sid||((p.pid||mesmoNome(p.nome).length<2)&&libOf(p)?.sid)||'';
++const prodKey=p=>{const l=libOf(p);return mesmaAut(l,p)?l.id:p.sid?'c:'+p.sid:String(p.nome||'').toLowerCase()};
++// sem identificador e com várias autorizações possíveis, conta o limite mais baixo
++function maxOf(p){if(p.tp)return null;const l=libOf(p),n=!p.sid&&!p.pid?prodLib().filter(x=>nk(x.nome)===nk(p.nome)):mesmaAut(l,p)?[l]:[],m=n.map(x=>num(x.maxap)).filter(Boolean);if(m.length)return Math.min(...m);
++ const c=catHist(p.nome,sidDe(p)),us=(c?[c]:p.sid?[]:mesmoNome(p.nome)).flatMap(c=>c.usos).filter(u=>!p.ini||u.i===p.ini).map(nOfU).filter(v=>v!=null);return us.length?Math.min(...us):null}
+ const splitSA=s=>String(s||'').split(/\s*\+\s*/).map(x=>x.trim()).filter(Boolean);
+ function subsList(){if(!CAT)return[];if(CAT.subs)return CAT.subs;const m=new Map();for(const c of CAT.list)for(const x of splitSA(c.subst)){const k=x.toLowerCase();const o=m.get(k)||{s:x,n:0};o.n++;m.set(k,o)}
+  return CAT.subs=[...m.values()].sort((a,b)=>a.s.localeCompare(b.s,'pt'))}
+ const prodsOfSA=sa=>CAT?CAT.list.filter(c=>splitSA(c.subst).some(x=>x.toLowerCase()===String(sa).toLowerCase())).sort((a,b)=>(splitSA(a.subst).length-splitSA(b.subst).length)||a.nome.localeCompare(b.nome,'pt')):[];
+ const fold=s=>String(s||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/\s+/g,' ').trim();
++const temLib=c=>prodLib().some(l=>l.sid?l.sid===c.id:fold(l.nome)===fold(c.nome)),apvDup=c=>(CAT.nomes.get(nk(c.nome))||[]).length>1||prodLib().some(l=>l.sid&&fold(l.nome)===fold(c.nome))?c.apv+' · ':'';
++const infoLib=l=>'A minha lista'+(foiRetirado(l)?' · retirado do catálogo DGAV':'');
+ function prodSearch(q,alvo){
+- q=fold(q);const out=[],seen=new Set();
++ q=fold(q);const out=[];
+  if(!q){const A=alvo&&alvo!=='Outro'?alvo:null;
+-  for(const l of prodLib())if(!A||!l.sid||CAT?.by.get(l.sid)?.usos.some(u=>alvoMatch(A,u.i)))out.push({k:'lib:'+l.id,nome:l.nome,sub:l.subst||'',info:'A minha lista',v:0}),seen.add(fold(l.nome));
+-  if(A&&CAT)for(const c of CAT.list){if(seen.has(fold(c.nome)))continue;const us=c.usos.filter(u=>alvoMatch(A,u.i,c.func));if(!us.length)continue;
+-   const is=us.map(isOfU).filter(v=>v!=null);out.push({k:'cat:'+c.id,nome:c.nome,sub:c.subst,info:c.func+(is.length?' · IS '+Math.min(...is)+(Math.min(...is)===1?' dia':' dias'):''),v:1})}
++  for(const l of prodLib())if(!A||!l.sid||CAT?.by.get(l.sid)?.usos.some(u=>alvoMatch(A,u.i)))out.push({k:'lib:'+l.id,nome:l.nome,sub:l.subst||'',info:infoLib(l),v:0});
++  if(A&&CAT)for(const c of CAT.list){if(temLib(c))continue;const us=c.usos.filter(u=>alvoMatch(A,u.i,c.func));if(!us.length)continue;
++   const is=us.map(isOfU).filter(v=>v!=null);out.push({k:'cat:'+c.id,nome:c.nome,sub:c.subst,info:apvDup(c)+c.func+(is.length?' · IS '+Math.min(...is)+(Math.min(...is)===1?' dia':' dias'):''),v:1})}
+   return out.sort((a,b)=>a.v-b.v||a.nome.localeCompare(b.nome,'pt'))}
+  const sc=(nome,sub)=>{const n=fold(nome),s_=fold(sub);if(n===q)return 0;if(n.startsWith(q))return 1;if(n.split(/[^a-z0-9]+/).some(w=>w.startsWith(q)))return 2;if(n.includes(q))return 3;if(s_.includes(q))return 4;return 9};
+- for(const l of prodLib()){const v=sc(l.nome,l.subst);if(v<9){out.push({k:'lib:'+l.id,nome:l.nome,sub:l.subst||'',info:'A minha lista',v:v-0.5});seen.add(fold(l.nome))}}
+- if(CAT)for(const c of CAT.list){if(seen.has(fold(c.nome)))continue;const v=sc(c.nome,c.subst);if(v>=9)continue;
++ for(const l of prodLib()){const v=sc(l.nome,l.subst);if(v<9){out.push({k:'lib:'+l.id,nome:l.nome,sub:l.subst||'',info:infoLib(l),v:v-0.5})}}
++ if(CAT)for(const c of CAT.list){if(temLib(c))continue;const v=sc(c.nome,c.subst);if(v>=9)continue;
+   const ok=alvo&&alvo!=='Outro'?c.usos.some(u=>alvoMatch(alvo,u.i,c.func)):null;
+-  out.push({k:'cat:'+c.id,nome:c.nome,sub:c.subst,info:c.func+' · '+[...new Set(c.usos.map(u=>u.i))].slice(0,3).join(', ')+(new Set(c.usos.map(u=>u.i)).size>3?'…':''),v:v+(ok===false?5:0),off:ok===false})}
++  out.push({k:'cat:'+c.id,nome:c.nome,sub:c.subst,info:apvDup(c)+c.func+' · '+[...new Set(c.usos.map(u=>u.i))].slice(0,3).join(', ')+(new Set(c.usos.map(u=>u.i)).size>3?'…':''),v:v+(ok===false?5:0),off:ok===false})}
+  return out.sort((a,b)=>a.v-b.v||a.nome.localeCompare(b.nome,'pt')).slice(0,40);
+ }
+ function prodOpts(){const lib=prodLib(),seen=new Set(lib.map(l=>String(l.nome).toLowerCase()));
+@@ -260,7 +281,8 @@ const soFormul=r=>{const w=r.split(' ').filter(Boolean);
+ function catAchar(nome){
+  if(!CAT)return null;
+  const f=cnm(nome);if(!f||GENERICOS.has(f))return null;
+- const todos=CAT.idx&&CAT.idx.length?CAT.list.concat(CAT.idx):CAT.list;
++ // com os retirados: um nome antigo não passa para uma autorização nova só por ser igual
++ const todos=CAT.list.concat(CAT.idx||[],[...CAT.old.values()].filter(c=>!CAT.idxBy.has(c.id)));
+  const hits=todos.filter(c=>{const a=cnm(c.nome);
+   return a&&(a===f||(' '+f+' ').includes(' '+a+' ')||(a.startsWith(f+' ')&&soFormul(a.slice(f.length+1))))});
+  if(!hits.length)return null;
+@@ -315,19 +337,19 @@ const alvoDe=(ini,func)=>ALVOS.find(a=>a!=='Outro'&&alvoMatch(a,ini,func))||'';
+ const naEpoca=(ini,mes,func)=>{const ep=ALVO_EP[alvoDe(ini,func)];if(!ep)return true;
+  const[a,b]=ep;return a<=b?mes>=a&&mes<=b:mes>=a||mes<=b};
+ // substância ativa → produtos com uso autorizado em pereira
+-let SUBI=null,SUBIn=0;
+-function subIdx(){if(SUBI&&SUBIn===(CAT?.list.length||0))return SUBI;const m=new Map();
++let SUBI=null,SUBIc=null;
++function subIdx(){if(SUBI&&SUBIc===CAT)return SUBI;const m=new Map();
+  for(const c of (CAT?.list||[]))for(const s of String(c.subst||'').split(/\s*\+\s*/)){const k=cnm(s);
+   if(!k)continue;if(!m.has(k))m.set(k,[]);m.get(k).push(c)}
+- SUBI=m;SUBIn=CAT?.list.length||0;return m}
++ SUBI=m;SUBIc=CAT;return m}
+ // os inimigos que a DGAV autoriza para este produto: pelo próprio produto, pela substância do
+ // índice nacional (produtos já retirados) ou porque o nome escrito é o de uma substância
+ function usosPara(nome,sid){
+  if(!CAT)return {u:[],via:'',c:null};
+- const c=(sid&&CAT.by.get(sid))||CAT.byName.get(String(nome||'').toLowerCase())||null;
+- if(c)return {u:[...new Set(c.usos.map(x=>x.i))],via:'uso autorizado em pereira',c};
++ const c=catHist(nome,sid);
++ if(c)return {u:[...new Set(c.usos.map(x=>x.i))],via:c.retirado?'uso que esteve autorizado em pereira':'uso autorizado em pereira',c};
+  const h=catAchar(nome);
+- if(h?.uni&&CAT.by.get(h.c.id)){const k=CAT.by.get(h.c.id);return {u:[...new Set(k.usos.map(x=>x.i))],via:'uso autorizado em pereira',c:k}}
++ if(!sid&&h?.uni){const k=CAT.by.get(h.c.id)||CAT.old.get(h.c.id);if(k)return {u:[...new Set(k.usos.map(x=>x.i))],via:k.retirado?'uso que esteve autorizado em pereira':'uso autorizado em pereira',c:k}}
+  const SI=subIdx();
+  const subs=h?.c?.subst?[h.c.subst]:[];
+  for(const s of subs){const ps=[].concat(...String(s).split(/\s*\+\s*/).map(t=>SI.get(cnm(t))||[]));
+@@ -337,13 +359,15 @@ function usosPara(nome,sid){
+  if(ps.length)return {u:[...new Set([].concat(...ps.map(c=>c.usos.map(x=>x.i))))],via:'é o nome de uma substância ativa',c:null};
+  return {u:[],via:'',c:null}}
+ // os nomes de fitofármaco que aparecem nos tratamentos sem inimigo
++// a mesma marca com autorizações diferentes são linhas diferentes
++const chA=p=>fold(p.nome)+(p.sid?'|'+p.sid:'');
+ function semAlvo(){
+  const m=new Map();
+  for(const x of tratAll())for(const p of (x.produtos||[])){
+   if(p.tp||!p.nome||p.ini)continue;
+-  const k=fold(p.nome);let o=m.get(k);
++  const k=chA(p);let o=m.get(k);
+   if(!o)m.set(k,o={nome:p.nome,sid:p.sid||'',n:0,anos:new Set(),meses:new Set()});
+-  o.n++;if(!o.sid&&p.sid)o.sid=p.sid;
++  o.n++;
+   if(x.data){o.anos.add(+x.data.slice(0,4));o.meses.add(+x.data.slice(5,7))}}
+  return [...m.values()].map(o=>{const r=usosPara(o.nome,o.sid);
+   return {...o,cands:r.u,via:r.via,func:r.c?.func||''}}).sort((a,b)=>b.n-a.n)}
+@@ -367,11 +391,11 @@ function alvoDoTrat(ps){
+  return E[0][0]}
+ function openAlvos(){
+  const L=semAlvo();
+- const ESC={};L.forEach(o=>{ESC[fold(o.nome)]=o.cands.length===1?o.cands[0]:o.cands.length>1?'__ep':''});
++ const ESC={};L.forEach(o=>{ESC[chA(o)]=o.cands.length===1?o.cands[0]:o.cands.length>1?'__ep':''});
+  const anosT=o=>{const a=[...o.anos].sort((x,y)=>x-y);return a.length?a[0]+(a.length>1?'–'+a[a.length-1]:''):''};
+  const MESES=['','jan','fev','mar','abr','mai','jun','jul','ago','set','out','nov','dez'];
+  const mesesT=o=>{const m=[...o.meses].sort((x,y)=>x-y);return m.length?MESES[m[0]]+(m.length>1?'–'+MESES[m[m.length-1]]:''):''};
+- const opts=o=>{const k=ESC[fold(o.nome)]||'';
++ const opts=o=>{const k=ESC[chA(o)]||'';
+   const fora=ALVOS.filter(a=>a!=='Outro'&&!o.cands.some(i=>alvoMatch(a,i,o.func)));
+   return `<option value="">— deixar em branco —</option>`
+    +(o.cands.length>1?`<option value="__ep" ${k==='__ep'?'selected':''}>Conforme a altura do ano</option>`:'')
+@@ -380,27 +404,27 @@ function openAlvos(){
+  // quantas linhas de cada produto é que a escolha de agora preenche
+  const porProd=()=>{const c={};
+   for(const x of tratAll())for(const p of (x.produtos||[])){if(p.tp||!p.nome||p.ini)continue;
+-   const k=fold(p.nome),o=L.find(o=>fold(o.nome)===k);if(!o)continue;
++   const k=chA(p),o=L.find(o=>chA(o)===k);if(!o)continue;
+    if(iniPara(ESC[k],o,x.data))c[k]=(c[k]||0)+1}
+   return c};
+  const conta=()=>{let lin=0,tr=0;
+   for(const x of tratAll()){let n=0;
+    for(const p of (x.produtos||[])){if(p.tp||!p.nome||p.ini)continue;
+-    const o=L.find(o=>fold(o.nome)===fold(p.nome));if(!o)continue;
+-    if(iniPara(ESC[fold(o.nome)],o,x.data))n++}
++    const o=L.find(o=>chA(o)===chA(p));if(!o)continue;
++    if(iniPara(ESC[chA(o)],o,x.data))n++}
+    if(n){lin+=n;tr++}}
+   return {lin,tr}};
+  const pinta=()=>{const c=conta(),pp=porProd();
+-  document.querySelectorAll('[data-anq]').forEach(el=>{const k=el.dataset.anq,n=pp[k]||0,o=L.find(o=>fold(o.nome)===k);
++  document.querySelectorAll('[data-anq]').forEach(el=>{const k=el.dataset.anq,n=pp[k]||0,o=L.find(o=>chA(o)===k);
+    el.innerHTML=n===o.n?'':n?`escreve em ${n} de ${o.n}`:'<span class="tag t1">por decidir</span>'});
+   $('#taN').innerHTML=c.lin?`Vai escrever o inimigo em <b>${c.lin}</b> linhas de ${c.tr} tratamentos.`:'Nada marcado: escolha o inimigo de pelo menos um produto.';
+   $('#taB').disabled=!c.lin};
+  $('#frm').innerHTML=`<div class="row" style="justify-content:space-between"><h2>Completar o inimigo</h2><button type="button" class="btn sm" id="fx">Fechar</button></div>
+  <p class="note">Os tratamentos do caderno de campo vieram sem o inimigo. O que a DGAV autoriza já vem escolhido; o resto — produtos que saíram do mercado, reguladores, adjuvantes — diga-o aqui uma vez por produto e fica escrito em todas as aplicações dele. O que deixar em branco fica como está, e nada do que já estiver preenchido se altera.</p>
+  <div class="scroll"><table class="stack"><thead><tr><th>Produto</th><th class="n">Linhas</th><th>Quando</th><th>Contra</th></tr></thead><tbody>
+- ${L.map(o=>`<tr><td><b>${esc(o.nome)}</b>${o.via?`<br><span class="note" style="margin:0">${esc(o.via)}</span>`:''}</td>
++ ${L.map(o=>`<tr><td><b>${esc(o.nome)}</b>${o.sid&&L.some(x=>x!==o&&fold(x.nome)===fold(o.nome))?` <span class="note" style="margin:0">${esc(CAT?.by.get(o.sid)?.apv||CAT?.old.get(o.sid)?.apv||o.sid)}</span>`:''}${o.via?`<br><span class="note" style="margin:0">${esc(o.via)}</span>`:''}</td>
+   <td class="n">${o.n}</td><td class="nw">${anosT(o)}<br><span class="note" style="margin:0">${esc(mesesT(o))}</span></td>
+-  <td><select data-an="${esc(fold(o.nome))}" style="min-width:230px">${opts(o)}</select><div class="note" data-anq="${esc(fold(o.nome))}" style="margin:2px 0 0"></div></td></tr>`).join('')}
++  <td><select data-an="${esc(chA(o))}" style="min-width:230px">${opts(o)}</select><div class="note" data-anq="${esc(chA(o))}" style="margin:2px 0 0"></div></td></tr>`).join('')}
+  </tbody></table></div>
+  <p class="note" id="taN" style="margin-top:10px"></p>
+  <div class="row qbt"><button type="button" class="btn p" id="taB">Escrever nos tratamentos</button><button type="button" class="btn" id="fc">Fechar</button></div>`;
+@@ -413,8 +437,8 @@ function openAlvos(){
+   for(const x of tratAll()){let mud=false;
+    const ps=(x.produtos||[]).map(p=>{
+     if(p.tp||!p.nome||p.ini)return p;
+-    const o=L.find(o=>fold(o.nome)===fold(p.nome));if(!o)return p;
+-    const i=iniPara(ESC[fold(o.nome)],o,x.data);if(!i)return p;
++    const o=L.find(o=>chA(o)===chA(p));if(!o)return p;
++    const i=iniPara(ESC[chA(o)],o,x.data);if(!i)return p;
+     mud=true;lin++;return {...p,ini:i}});
+    const d={...x,produtos:ps};
+    if(!x.alvo){const a=alvoDoTrat(ps);if(a){d.alvo=a;mud=true}}
+@@ -428,28 +452,36 @@ function openAlvos(){
+ // O que já foi usado no pomar: nome como foi escrito, quantas vezes, a última data e a dose mais
+ // repetida. É daqui que saem as sugestões do formulário — os produtos do caderno de campo, não só
+ // os do catálogo da DGAV.
++// Com um nome e várias autorizações, a dose e o IS de uma não servem para sugerir na outra.
+ let HP=null,HPn=-1;
+-function histProds(){
++const resumoH=L=>{const ds=new Map(),r=L.reduce((a,o)=>({nome:o.ult>a.ult?o.nome:a.nome,tp:o.ult>a.ult?o.tp:a.tp,n:a.n+o.n,ult:o.ult>a.ult?o.ult:a.ult,sid:a.sid||o.sid,ini:a.ini||o.ini,is:a.is===''?o.is:a.is}));
++ for(const o of L)for(const [d,n] of o.ds)ds.set(d,(ds.get(d)||0)+n);
++ const varias=new Set(L.map(o=>o.sid).filter(Boolean)).size>1,[dose,un]=varias||!ds.size?['','']:[...ds].sort((a,b)=>b[1]-a[1])[0][0].split('|');
++ return {...r,ds,dose,un,...(varias?{sid:'',ini:'',is:''}:{})}};
++function histPor(){
+  const T=tratAll();if(HP&&HPn===T.length)return HP;
+  const m=new Map();
+  for(const x of T)for(const p of (x.produtos||[])){
+-  if(!p.nome)continue;const k=fold(p.nome);
+-  const o=m.get(k)||{nome:p.nome,tp:p.tp||'',n:0,ult:'',sid:'',ini:'',is:'',ds:new Map()};
++  if(!p.nome)continue;const k=fold(p.nome),s=p.sid||'',g=m.get(k)||m.set(k,new Map()).get(k);
++  const o=g.get(s)||{nome:p.nome,tp:p.tp||'',n:0,ult:'',sid:s,ini:'',is:'',ds:new Map()};
+   o.n++;if((x.data||'')>o.ult){o.ult=x.data||'';o.nome=p.nome;o.tp=p.tp||''}
+-  if(p.sid&&!o.sid)o.sid=p.sid;if(p.ini&&!o.ini)o.ini=p.ini;if(p.is!=null&&p.is!==''&&o.is==='')o.is=p.is;
++  if(p.ini&&!o.ini)o.ini=p.ini;if(p.is!=null&&p.is!==''&&o.is==='')o.is=p.is;
+   if(p.dose!=null&&p.dose!==''){const d=p.dose+'|'+(p.un||'');o.ds.set(d,(o.ds.get(d)||0)+1)}
+-  m.set(k,o)}
+- HP=[...m.values()].map(o=>{const d=[...o.ds.entries()].sort((a,b)=>b[1]-a[1])[0];
+-  const [dose,un]=d?d[0].split('|'):['',''];return {...o,dose,un}}).sort((a,b)=>b.n-a.n||String(a.nome).localeCompare(String(b.nome),'pt'));
+- HPn=T.length;return HP}
+-const histDe=nm=>{const k=fold(nm||'');return k?histProds().find(h=>fold(h.nome)===k)||null:null};
++  g.set(s,o)}
++ HP=m;HPn=T.length;return HP}
++const histProds=()=>[...histPor().values()].map(g=>resumoH([...g.values()])).sort((a,b)=>b.n-a.n||String(a.nome).localeCompare(String(b.nome),'pt'));
++// com autorização: só o que se usou dela, e o que ficou registado sem dizer qual, se não houver outra com o mesmo nome
++const histDe=(nm,sid)=>{const g=histPor().get(fold(nm||''));if(!g)return null;let L=[...g.values()];
++ if(sid)L=L.filter(o=>o.sid===sid||(!o.sid&&mesmoNome(nm).length<2&&[...g.keys()].every(s=>!s||s===sid)));return L.length?resumoH(L):null};
+ const histTxt=h=>`Já usado <b>${h.n}</b> ${h.n===1?'vez':'vezes'} no pomar${h.ult?' · última a '+fdate(h.ult):''}${h.dose?' · dose habitual '+esc(fdz(h.dose))+' '+esc(h.un||''):''}`;
+ 
+ function pinfo(p){if(!p.nome)return '';
+  if(p.tp){const l=libOf(p);if(l)return `<span class="note">${esc(l.cat||'')}${l.comp?' · '+esc(l.comp):''}${l.fab?' · '+esc(l.fab):''}${l.notas?' · '+esc(l.notas):''}</span>`;
+   const hi=histDe(p.nome);return `<span class="note">${hi?histTxt(hi):`Ainda não usou este ${p.tp==='adj'?'adjuvante':'adubo'}; ao guardar fica na lista para a próxima vez.`}</span>`}
+- const c=catByName(p.nome,p.sid);
+- const h=histDe(p.nome);
++ const c=catHist(p.nome,p.sid);
++ const h=histDe(p.nome,p.sid);
++ if(c?.retirado)return `<span class="note">${h?histTxt(h)+'. ':''}<b>Retirado do catálogo DGAV de pereira</b> (desde a edição de ${fdate(c.retirado)}). O que está registado mantém-se.</span>`;
++ if(!c&&!p.sid&&mesmoNome(p.nome).length>1)return `<span class="note">${h?histTxt(h)+'. ':''}Atenção: ${esc(variasTxt(p.nome))}.</span>`;
+  if(!c)return CAT?`<span class="note">${h?histTxt(h)+'. ':''}Produto fora do catálogo DGAV de pereira — a dose e o IS são os do rótulo.</span>`:'';
+  const u=c.usos.find(u=>u.i===p.ini);
+  if(!u)return `<span class="note">${fold(c.nome)!==fold(p.nome)?esc(c.nome)+' · ':''}${esc(c.subst)}${c.teor?' · '+esc(c.teor):''} · ${esc(c.apv)} — escolha a doença ou praga (${new Set(c.usos.map(u=>u.i)).size} autorizadas em pereira).</span>`;
+@@ -476,9 +508,9 @@ function openTrat(rec={},copy=false){
+  let P_=rec.produtos.length?rec.produtos.map(p=>({...p})):[{}];
+  const lib=prodLib(),parc=all('parcelas'),c=cfg();
+  const sel=(n,o,v,req)=>`<select name="${n}" id="t_${n}" ${req?'required':''}>${req?'':'<option value=""></option>'}${o.map(x=>`<option ${x===v?'selected':''}>${esc(x)}</option>`).join('')}</select>`;
+- const iniOpts=(p)=>{const c=catByName(p.nome,p.sid);if(!c)return p.ini?`<option selected>${esc(p.ini)}</option>`:'<option value="">— escolha primeiro o produto —</option>';
+-  const U=[...new Set(c.usos.map(u=>u.i))];return (U.length>1||!p.ini?`<option value="">— escolher (${U.length}) —</option>`:'')+U.map(x=>{const n=maxIni(c,x);return `<option value="${esc(x)}" ${x===p.ini?'selected':''}>${esc(x)}${n!=null?' · máx. '+n+'/campanha':''}</option>`}).join('')};
+- const saOf=p=>{if(p.sa)return p.sa;const c=catByName(p.nome,p.sid);if(c)return splitSA(c.subst)[0]||'';return p.nome?'__outro':''};
++ const iniOpts=(p)=>{const c=catHist(p.nome,p.sid);if(!c)return p.ini?`<option selected>${esc(p.ini)}</option>`:'<option value="">— escolha primeiro o produto —</option>';
++  const U=[...new Set([...c.usos.map(u=>u.i),...(p.ini?[p.ini]:[])])];return (U.length>1||!p.ini?`<option value="">— escolher (${U.length}) —</option>`:'')+U.map(x=>{const n=maxIni(c,x);return `<option value="${esc(x)}" ${x===p.ini?'selected':''}>${esc(x)}${n!=null?' · máx. '+n+'/campanha':''}</option>`}).join('')};
++ const saOf=p=>{if(p.sa)return p.sa;const c=catHist(p.nome,p.sid);if(c)return splitSA(c.subst)[0]||'';return p.nome?'__outro':''};
+  const saOpts=v=>`<option value="">— escolher substância ativa —</option>${subsList().map(x=>`<option value="${esc(x.s)}" ${x.s===v?'selected':''}>${esc(x.s)} (${x.n})</option>`).join('')}<option value="__outro" ${v==='__outro'?'selected':''}>Outra / produto fora do catálogo</option>`;
+  const prodOptsSA=(sa,cur)=>{if(!sa){const L=CAT?[...CAT.list].sort((a,b)=>a.nome.localeCompare(b.nome,'pt')):[];return L.length?`<option value="">— escrever o nome comercial (${L.length}) —</option>`+L.map(c=>`<option value="${esc(c.id)}" ${c.id===cur?'selected':''}>${esc(c.nome)} — ${esc(c.subst)}</option>`).join(''):'<option value="">— a carregar o catálogo… —</option>'}if(sa==='__outro')return '<option value="__outro" selected>Escrever o nome…</option>';
+   const ps=prodsOfSA(sa);return `<option value="">— escolher produto (${ps.length}) —</option>`+ps.map(c=>`<option value="${esc(c.id)}" ${c.id===cur?'selected':''}>${esc(c.nome)}${fold(c.subst)!==fold(sa)?' — '+esc(c.subst):''}</option>`).join('')};
+@@ -501,14 +533,14 @@ function openTrat(rec={},copy=false){
+   <span></span>${rmB(i)}
+   <input type="hidden" data-k="is" value=""><input type="hidden" data-k="pid" value="${esc(l?.id||'')}"><input type="hidden" data-k="comp" value="${esc(l?.comp||p.comp||'')}"><input type="hidden" data-k="tp" value="${p.tp}">
+   ${seletorAmbito(p)}<div class="pinfo" data-info="${i}">${pinfo(p)}</div></div>`};
+- const prow=(p,i)=>{if(p.tp)return irow(p,i);const sa=saOf(p),c=catByName(p.nome,p.sid);return `<div class="prow" data-i="${i}">
++ const prow=(p,i)=>{if(p.tp)return irow(p,i);const sa=saOf(p),c=rec.id&&!copy?catHist(p.nome,p.sid):catByName(p.nome,p.sid);return `<div class="prow" data-i="${i}">
+   <label class="pl2"><span class="lt">Fitofármaco</span> Produto<input aria-label="Produto" data-k="nome" list="thist" autocomplete="off" placeholder="Nome, como vem no rótulo" value="${esc(p.nome||'')}"></label>
+-  <label class="pc1">Contra<select data-k="ini">${sa==='__outro'?`<option value="">—</option>${ALVOS.map(a=>`<option ${a===p.ini?'selected':''}>${esc(a)}</option>`).join('')}`:iniOpts(p)}</select></label>
++  <label class="pc1">Contra<select data-k="ini">${sa==='__outro'?`<option value="">—</option>${[...new Set([...ALVOS,...(p.ini?[p.ini]:[])])].map(a=>`<option ${a===p.ini?'selected':''}>${esc(a)}</option>`).join('')}`:iniOpts(p)}</select></label>
+   <div class="pcat"><span>Ou procurar no catálogo da DGAV</span><select data-k="sa" aria-label="Substância ativa">${saOpts(sa)}</select><select data-k="prod" aria-label="Produto do catálogo">${prodOptsSA(sa,c?.id)}</select></div>
+   <label class="arDose">Dose<span class="du"><input aria-label="Dose" data-k="dose" inputmode="decimal" value="${esc(p.dose??'')}">${unSel(p.un)}</span></label>
+   <label>IS<span class="du"><input data-k="is" type="number" min="0" step="1" value="${esc(p.is??'')}" aria-label="Intervalo de segurança em dias"><i>dias</i></span></label>
+   ${rmB(i)}
+-  <input type="hidden" data-k="pid" value="${esc(p.pid||'')}"><input type="hidden" data-k="sid" value="${esc(c?.id||p.sid||'')}"><input type="hidden" data-k="subst" value="${esc(p.subst||'')}">
++  <input type="hidden" data-k="pid" value="${esc(p.pid||'')}"><input type="hidden" data-k="sid" value="${esc(p.sid||(rec.id&&!copy?'':c?.id)||'')}"><input type="hidden" data-k="subst" value="${esc(p.subst||'')}">
+   ${seletorAmbito(p)}<div class="pinfo" data-info="${i}">${pinfo(p)}</div></div>`};
+  const m=rec.meteo||{};
+  const plan0=rec.estado==='Planeado';
+@@ -578,6 +610,7 @@ function openTrat(rec={},copy=false){
+     if(anterior.nota!=null)o.nota=anterior.nota;
+     if(anterior.hist)o.hist=anterior.hist;
+    }
++   if(anterior?.grupo&&anterior.nome===o.nome&&(anterior.sid||'')===(o.sid||''))o.grupo=anterior.grupo;
+    box.hidden=base.length<2&&modo!=='escolha';
+    box.querySelectorAll('[data-amb]').forEach(e=>{
+     const ativo=base.includes(e.value);
+@@ -641,7 +674,7 @@ function openTrat(rec={},copy=false){
+  // escolher um pulverizador registado preenche a capacidade do depósito
+  E.equip.onchange=()=>{const v=E.equip.value.trim().toLowerCase(),q=all('equipamentos').find(x=>x.cap&&v.includes(String(x.nome||'').trim().toLowerCase())&&x.nome);if(q){E.cap.value=q.cap;calc()}};
+  const sumArea=()=>{const a=sum(parcSel().map(id=>aReal(S.parcelas.get(id))));E.area.value=a&&parcSel().every(id=>aReal(S.parcelas.get(id))>0)?+a.toFixed(4):'';calc()};
+- const setAlvo=()=>{const r0=F.querySelector('.prow:not(.ins)')||F.querySelector('.prow');if(!r0)return;if(r0.classList.contains('ins')){const v=r0.querySelector('[data-k=ini]').value;if(v)E.alvo.value=v;return}const ini=r0.querySelector('[data-k=ini]').value;const c=catByName('',r0.querySelector('[data-k=sid]').value);
++ const setAlvo=()=>{const r0=F.querySelector('.prow:not(.ins)')||F.querySelector('.prow');if(!r0)return;if(r0.classList.contains('ins')){const v=r0.querySelector('[data-k=ini]').value;if(v)E.alvo.value=v;return}const ini=r0.querySelector('[data-k=ini]').value;const c=catHist('',r0.querySelector('[data-k=sid]').value);
+   E.alvo.value=ini?(ALVOS.includes(ini)?ini:ALVOS.find(a=>a!=='Outro'&&alvoMatch(a,ini,c?.func))||ini):(E.alvo.value||'')};
+  // A dose e o IS que estão na linha são o que foi aplicado: o catálogo só os preenche quando estão
+  // vazios. Para trocar pela dose de referência da DGAV há o botão «usar esta dose» (forcar).
+@@ -666,7 +699,7 @@ function openTrat(rec={},copy=false){
+  const onProd=row=>{const g=k=>row.querySelector(`[data-k=${k}]`);const id=g('prod').value;const c=CAT?.by.get(id);
+   if(c&&!g('sa').value){const sa=splitSA(c.subst).find(x=>subsList().some(y=>y.s===x))||'';if(sa){g('sa').value=sa;g('prod').innerHTML=prodOptsSA(sa,c.id);if(g('prod').value!==c.id)g('prod').innerHTML=prodOptsSA('',c.id);if(g('sa')._cb)g('sa')._cb.value=g('sa').selectedOptions[0].text}}
+   if(!c){if(doCat(g)){g('sid').value='';g('nome').value=''}calc();return}
+-  const l=prodLib().find(x=>x.sid===c.id||fold(x.nome)===fold(c.nome));
++  const l=libFito(c.nome,c.id);
+   const subst=doCat(g)||!String(g('nome').value).trim();   // nome escrito à mão fica como está
+   g('pid').value=l?.id||'';if(subst)g('nome').value=c.nome;
+   g('sid').value=c.id;g('subst').value=c.subst+(c.teor?' ('+c.teor+')':'');
+@@ -680,10 +713,12 @@ function openTrat(rec={},copy=false){
+  const readRow=row=>{const o={};row.querySelectorAll('[data-k]').forEach(el=>o[el.dataset.k]=el.value);return o};
+  const onNome=row=>{const g=k=>row.querySelector(`[data-k=${k}]`);const nm=String(g('nome').value||'').trim();
+   const cc=nm?catByName(nm,''):null;                       // o nome bate certo com o catálogo?
+-  if(cc&&!g('sid').value){g('sid').value=cc.id;g('subst').value=cc.subst+(cc.teor?' ('+cc.teor+')':'');
+-   const ini0=g('ini').value;g('ini').innerHTML=iniOpts({nome:cc.nome,sid:cc.id,ini:ini0});
+-   const U=[...new Set(cc.usos.map(u=>u.i))];if(U.includes(ini0))g('ini').value=ini0;else if(U.length===1)g('ini').value=U[0]}
+-  const h=histDe(nm);
++  // com autorização já escolhida, só um nome que seja o de outro produto a troca
++  const jaE=g('sid').value,era=jaE&&(CAT.by.get(jaE)||CAT.old.get(jaE)),troca=cc&&era&&cc.id!==jaE&&nk(era.nome)!==nk(nm);
++  if(cc&&(!jaE||troca)){if(troca)g('pid').value=libFito(cc.nome,cc.id)?.id||'';g('sid').value=cc.id;g('subst').value=cc.subst+(cc.teor?' ('+cc.teor+')':'');
++   const ini0=g('ini').value;const U=[...new Set(cc.usos.map(u=>u.i))];g('ini').innerHTML=iniOpts({nome:cc.nome,sid:cc.id,ini:U.includes(ini0)?ini0:''});
++   if(U.includes(ini0))g('ini').value=ini0;else if(U.length===1)g('ini').value=U[0]}
++  const h=histDe(nm,g('sid').value);
+   if(!h){const info=row.querySelector('.pinfo');if(info)info.innerHTML=pinfo(readRow(row));calc();return}
+   if(!String(g('dose').value).trim()&&h.dose!==''){g('dose').value=h.dose;if(h.un)g('un').value=h.un}
+   const is=g('is');if(is&&!String(is.value).trim()&&h.is!=='')is.value=h.is;
+@@ -758,9 +793,9 @@ const rt=e.target.closest('[data-rt]');if(rt){const x=tratAll().find(t=>t.id===r
+    if(p.nota!=null)o.nota=p.nota;
+    if(p.parcelas)o.parcelas=p.parcelas;
+    else if(p.porConfirmar)o.porConfirmar=true;
+-   if(p.tp){o.tp=p.tp;if(p.comp)o.comp=p.comp}if(p.pid)o.pid=p.pid;if(p.sid)o.sid=p.sid;if(p.ini)o.ini=p.ini;if(p.subst)o.subst=p.subst;if(p.dose!=='')o.dose=num(p.dose)??p.dose;if(p.un)o.un=p.un;if(p.is!=='')o.is=num(p.is);const g=p.tp?'':libOf(p)?.grupo;if(g)o.grupo=g;return o});
++   if(p.tp){o.tp=p.tp;if(p.comp)o.comp=p.comp}if(p.pid)o.pid=p.pid;if(p.sid)o.sid=p.sid;if(p.ini)o.ini=p.ini;if(p.subst)o.subst=p.subst;if(p.dose!=='')o.dose=num(p.dose)??p.dose;if(p.un)o.un=p.un;if(p.is!=='')o.is=num(p.is);const lg=p.tp?null:libOf(p),g=p.tp?'':p.grupo||(mesmaAut(lg,p)&&lg.grupo);if(g)o.grupo=g;return o});
+   if(!ps.length){toast('Indique pelo menos um produto');return}
+-  if(!E.alvo.value){const p0=ps.find(isFito);if(p0){const c=catByName(p0.nome,p0.sid);E.alvo.value=p0.ini?ALVOS.find(a=>a!=='Outro'&&alvoMatch(a,p0.ini,c?.func))||'Outro':'Outro'}else E.alvo.value=ps[0].ini||(ps[0].tp==='adj'?'Adjuvante':'Nutrição foliar')}
++  if(!E.alvo.value){const p0=ps.find(isFito);if(p0){const c=catHist(p0.nome,p0.sid);E.alvo.value=p0.ini?ALVOS.find(a=>a!=='Outro'&&alvoMatch(a,p0.ini,c?.func))||'Outro':'Outro'}else E.alvo.value=ps[0].ini||(ps[0].tp==='adj'?'Adjuvante':'Nutrição foliar')}
+   const parcs=parcSel();try{const a=JSON.parse(localStorage.getItem('ar_ult')||'{}');a.tratamentos={_parcs:parcs};localStorage.setItem('ar_ult',JSON.stringify(a))}catch(e){}
+   const o={...(copy?{}:rec)};delete o.substancia;delete o.dose;delete o.condicoes;
+   Object.assign(o,{data:E.data.value,hora:E.hora.value,estado:E.plan.checked?'Planeado':'Realizado',alvo:E.alvo.value,estadoFen:E.estadoFen.value,just:E.just.value,
+@@ -949,18 +984,34 @@ function afterTrat(){
+ }
+ 
+ /* ---------- Catálogo DGAV (SIFITO) ---------- */
+-let CAT=null,catSub=null;const CF={q:'',i:'',f:'',bio:false,n:60};
++// Catálogo DGAV: os blocos de uma edição são um conjunto, e o _meta diz quais são. Cada um traz a sua edição (`ed`;
++// as gravadas até dezembro de 2026 não a têm).
++//  null: não há catálogo · false: falta-lhe alguma parte
++function catalogoInteiro(docs){
++ const l=docs.filter(d=>d.colecao==='sifito');if(!l.length)return null;
++ const m=new Map(l.map(d=>[d.id,d.dados])),meta=m.get('_meta'),b=meta?.blocos;
++ return !!meta&&(!Array.isArray(b)||b.every(i=>m.has(i)&&m.get(i).ed===meta.ed));
++}
++const porNomeCom=L=>{const m=new Map();for(const x of L){const k=nk(x.nome);m.has(k)?m.get(k).push(x):m.set(k,[x])}return m};
++let CAT=null,catSub=null,catFalta=false;const CF={q:'',i:'',f:'',bio:false,n:60};
+ function loadCat(){
+  if(catSub||!DB)return;
+  try{catSub=DB.collection('sifito').onSnapshot(s=>{const L=[];let meta=null;
+   // blocos `p`: produtos autorizados em pereira, com os usos. blocos `x`: índice de todos os
+   // produtos autorizados no país, sem usos — só para identificar nomes (orçamentos, faturas).
+   // O índice NÃO entra em `list`, para não aparecer como opção de tratamento.
+-  const IX=[];
+-  s.docs.forEach(d=>{const o=d.data();if(d.id==='_meta')meta=o;else{(o?.p||[]).forEach(x=>L.push(x));(o?.x||[]).forEach(x=>IX.push(x))}});
++  // só conta uma edição inteira: com blocos a chegar um a um, ou por metade, fica a que já estava aberta
++  const D=new Map(s.docs.map(d=>[d.id,d.data()]));if(!D.size)return;
++  catFalta=!catalogoInteiro([...D].map(([id,dados])=>({colecao:'sifito',id,dados})));
++  if(catFalta){if(!CAT&&route()==='catalogo')render();return}
++  // e só os blocos dessa edição: um que tenha sobrado de outra traria produtos já retirados
++  const IX=[];meta=D.get('_meta');
++  for(const id of meta.blocos||[...D.keys()]){const o=D.get(id);(o.p||[]).forEach(x=>L.push(x));(o.x||[]).forEach(x=>IX.push(x))}
++  // retirados: a última ficha conhecida, só para ler os tratamentos antigos. Nunca entram nas escolhas nem na pesquisa.
++  const R=D.get('_retirados')?.r||[];
+   L.sort((a,b)=>a.nome.localeCompare(b.nome,'pt'));
+-  CAT={list:L,idx:IX,meta,by:new Map(L.map(x=>[x.id,x])),byName:new Map(L.map(x=>[x.nome.toLowerCase(),x])),
+-   idxBy:new Map(IX.map(x=>[x.id,x]))};
++  CAT={list:L,idx:IX,meta,by:new Map(L.map(x=>[x.id,x])),nomes:porNomeCom(L),
++   idxBy:new Map(IX.map(x=>[x.id,x])),old:new Map(R.map(x=>[x.id,x])),oldNomes:porNomeCom(R)};
+   if(document.querySelector('dialog[open]')){const f=document.getElementById('prows');if(f&&window._tcat)window._tcat()}else if(['catalogo','tratamentos','produtos'].includes(route()))render()},()=>{catSub=null})}catch(e){catSub=null}
+ }
+ const nrm=s=>String(s||'').replace(/\(.*?\)/g,'').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'').split(/[^a-z0-9]+/).filter(Boolean);
+@@ -974,7 +1025,7 @@ function alvoMatch(alvo,ini,func){
+  const a=nrm(alvo),b=nrm(ini);if(!a.length||!b.length)return false;
+  return a[0].slice(0,5)===b[0].slice(0,5)&&(a.length<2||b.length<2||a[1].slice(0,4)===b[1].slice(0,4));
+ }
+-const catOf=p=>{if(!CAT)return null;const l=libOf(p);return (l?.sid&&CAT.by.get(l.sid))||CAT.byName.get(String(p.nome||l?.nome||'').toLowerCase())||null};
++const catOf=p=>CAT?catByName(p.nome||libOf(p)?.nome,sidDe(p)):null;
+ const nums=s=>(String(s||'').match(/\d+(?:[.,]\d+)?/g)||[]).map(v=>+v.replace(',','.'));
+ const isOfU=u=>{const v=String(u.is||'').split('/')[0];const n=nums(v);return n.length?n[0]:null};
+ const nOfU=u=>{const v=String(u.n||'').split('/')[0];const n=nums(v);return n.length?n[0]:null};
+@@ -1011,12 +1062,12 @@ function vCat(){
+  loadCat();
+  const head=`<div class="top"><div><h1>Catálogo DGAV · pereira</h1><p>Produtos fitofarmacêuticos com usos autorizados em pereira, segundo o SIFITO da DGAV${CAT?.meta?' · atualizado em '+fdate(CAT.meta.atualizado.slice(0,10))+' · '+CAT.meta.produtos+' produtos, '+CAT.meta.usos+' usos':''}</p></div><div class="row"><a class="btn" href="#produtos">A minha lista (${all('produtos').length})</a></div></div>`;
+  if(!DB)return head+emptyBox('Catálogo indisponível neste modo','O catálogo vem da base de dados partilhada. Entre com a sua conta (ou abra a aplicação a partir do Claude) para o consultar.');
+- if(!CAT)return head+`<div class="card"><p>A carregar o catálogo…</p></div>`;
++ if(!CAT)return head+`<div class="card"><p>${catFalta?'O catálogo guardado está incompleto. Fica disponível quando houver uma edição inteira; os tratamentos não são afetados.':'A carregar o catálogo…'}</p></div>`;
+  const ini={};CAT.list.forEach(c=>c.usos.forEach(u=>ini[u.i]=(ini[u.i]||0)+1));
+  const fun=[...new Set(CAT.list.map(c=>c.func))].sort();
+  const q=CF.q.toLowerCase();
+  let r=CAT.list.filter(c=>(!q||(c.nome+' '+c.subst+' '+c.apv+' '+(c.tit||'')).toLowerCase().includes(q))&&(!CF.f||c.func===CF.f)&&(!CF.bio||c.mpb)&&(!CF.i||c.usos.some(u=>u.i===CF.i)));
+- const mine=new Set(all('produtos').map(p=>p.sid).filter(Boolean)),mineN=new Set(all('produtos').map(p=>String(p.nome).toLowerCase()));
++ const mine=new Set(all('produtos').map(p=>p.sid).filter(Boolean)),mineN=new Set(all('produtos').filter(p=>!p.sid).map(p=>String(p.nome).toLowerCase()));
+  const PL=porLigar(),nL=PL.reduce((n,x)=>n+x._n,0);
+  const ligaCard=nL?`<div class="card" style="margin-bottom:16px"><div class="row" style="justify-content:space-between;align-items:flex-start">
+   <div><h2 style="margin-bottom:4px">Identificar os produtos dos tratamentos</h2>
+@@ -1051,6 +1102,8 @@ function afterCat(){
+ // verificação na ficha de tratamento
+ function catCheck(p,alvo){
+  if(p.tp)return null;const c=catOf(p);if(!CAT||!p.nome)return null;
++ const v=!c&&catHist(p.nome,sidDe(p));if(v?.retirado)return{n:1,t:`${p.nome}: retirado do catálogo DGAV para pereira (desde a edição de ${fdate(v.retirado)}) — confirme se ainda o pode usar`};
++ if(!c&&!p.sid&&mesmoNome(p.nome).length>1)return{n:1,t:`${p.nome}: ${variasTxt(p.nome)}`};
+  if(!c)return{n:1,t:`${p.nome}: não consta do catálogo DGAV para pereira — confirme se está autorizado`};
+  const us=p.ini?c.usos.filter(u=>u.i===p.ini):c.usos.filter(u=>alvoMatch(alvo,u.i,c.func));
+  if(!us.length&&!p.ini&&!alvo)return null;
+@@ -1061,4 +1114,4 @@ function catCheck(p,alvo){
+  if(c.lu&&c.lu<today()){t+=' — prazo de utilização terminado em '+fdate(c.lu);n=2}
+  return{n,t};
+ }
+-export {areaProduto,UNID,JUST,TEST,tf,TN,tratAll,prodLib,insLib,libOf,TPN,tpTag,isFito,isEnd,substs,qtyOf,fdz,fq_,custoOf,campStart,campOf,campLbl,campNow,tratNums,tfCamp,tratStats,parcIS,tratRows,vTrat,janTag,meteoAt,catByName,prodKey,maxOf,splitSA,subsList,prodsOfSA,fold,prodSearch,prodOpts,cbSync,combo,cbAll,pinfo,openTrat,csvTrat,cadernoHtml,FUN,NUT,aduLib,insOf,kgHa,nutAdd,FN,fertNut,fertTot,fertCost,parseNPK,nutTxt,nutParc,fertRows,vFert,csvFert,afterFert,openFert,afterTrat,CAT,catSub,CF,loadCat,nrm,alvoMatch,catOf,nums,isOfU,nOfU,intOfU,nTxt,maxIni,prodOrd,doseOfU,usoTxt,libFromCat,vCat,afterCat,catCheck};
++export {areaProduto,UNID,JUST,TEST,tf,TN,tratAll,prodLib,insLib,libOf,TPN,tpTag,isFito,isEnd,substs,qtyOf,fdz,fq_,custoOf,campStart,campOf,campLbl,campNow,tratNums,tfCamp,tratStats,parcIS,tratRows,vTrat,janTag,meteoAt,catByName,catHist,libFito,prodKey,maxOf,splitSA,subsList,prodsOfSA,fold,prodSearch,prodOpts,cbSync,combo,cbAll,pinfo,openTrat,csvTrat,cadernoHtml,FUN,NUT,aduLib,insOf,kgHa,nutAdd,FN,fertNut,fertTot,fertCost,parseNPK,nutTxt,nutParc,fertRows,vFert,csvFert,afterFert,openFert,afterTrat,CAT,catSub,CF,loadCat,nrm,alvoMatch,catOf,nums,isOfU,nOfU,intOfU,nTxt,maxIni,prodOrd,doseOfU,usoTxt,libFromCat,vCat,afterCat,catCheck};
+diff --git a/sync/sifito.py b/sync/sifito.py
+index 82496df..4b33f43 100644
+--- a/sync/sifito.py
++++ b/sync/sifito.py
+@@ -3,8 +3,8 @@
+ Blocos s* : produtos autorizados em pereira, com os usos (doses, IS, inimigos).
+ Blocos i* : índice de todos os produtos autorizados em Portugal (nome, APV, substância, teor), sem usos,
+             só para identificar o que chega num orçamento ou numa fatura.
+-Uso: python3 sifito.py [DUMP_SIFITO]   (DUMP = db_list da coleção sifito, para as versões; opcional)
+-Escreve sifito_docs/*.json e batches_sifito.json (lotes para db_write_files)."""
++Uso: python3 sifito.py   (só lê a DGAV; não toca na base)
++Escreve sifito_docs/*.json e batches_sifito.json; `supabase.py gravar` põe a edição na base de uma só vez (gravar_catalogo)."""
+ import json, os, re, sys, time, glob, urllib.request, urllib.parse, datetime as dt
+ B = os.path.dirname(os.path.abspath(__file__)); OUT = os.path.join(B, 'sifito_docs')
+ # qualquer cultura que mencione pereira (o SIFITO escreve "Macieira; Pereira", "Pereira-nashi", ...)
+@@ -26,7 +26,8 @@ def read_all(ep, flt=''):
+     while True:
+         d = post('https://sifito.dgav.pt/tools/' + ep, {'sort': '', 'page': pg, 'pageSize': 500, 'group': '', 'filter': flt})
+         out += d['Data']
+-        if pg * 500 >= d['Total']: return out
++        if len(out) >= d['Total']: return out
++        if not d['Data']: raise SystemExit(f"SIFITO: a resposta parou em {len(out)} de {d['Total']}; nada foi gravado")
+         pg += 1; time.sleep(1)
+ usos, vistos = [], set()
+ for f in FILTROS:
+@@ -63,10 +64,6 @@ idxl = sorted(({'id': f"{p['TipoAutProd']}-{p['NumAutProd']}", 'nome': cl(p['Des
+                for p in prods.values() if f"{p['TipoAutProd']}-{p['NumAutProd']}" not in cat), key=lambda o: o['nome'].lower())
+ os.makedirs(OUT, exist_ok=True)
+ for f in glob.glob(os.path.join(OUT, '*.json')): os.remove(f)
+-versions = {}
+-if len(sys.argv) > 1 and os.path.exists(sys.argv[1]):
+-    for line in open(sys.argv[1]):
+-        if line.strip(): o = json.loads(line); versions[o['id']] = o.get('version')
+ docs, cur, size = [], [], 0
+ for o in lst:
+     n = len(json.dumps(o, ensure_ascii=False, separators=(',', ':')))
+@@ -86,19 +83,8 @@ if cur: idocs.append(cur)
+ for i, ps in enumerate(idocs):
+     did = f'i{i:02d}'; ids.append(did)
+     json.dump({'id': did, 'x': ps}, open(os.path.join(OUT, did + '.json'), 'w'), ensure_ascii=False, separators=(',', ':'))
+-for did in versions:  # blocos que deixaram de ser precisos ficam vazios
+-    if did[0] in 'si' and did not in ids:
+-        ids.append(did); json.dump({'id': did, 'p': [], 'x': []}, open(os.path.join(OUT, did + '.json'), 'w'))
+ meta = {'id': '_meta', 'atualizado': dt.datetime.now(dt.timezone.utc).isoformat(timespec='seconds'), 'produtos': len(lst), 'usos': sum(len(o['usos']) for o in lst), 'indice': len(idxl),
+-        'blocos': [d for d in ids if os.path.getsize(os.path.join(OUT, d + '.json')) > 20], 'fonte': 'DGAV — SIFITO: usos autorizados em pereira e índice de todos os produtos autorizados'}
++        'blocos': list(ids), 'fonte': 'DGAV — SIFITO: usos autorizados em pereira e índice de todos os produtos autorizados'}
+ json.dump(meta, open(os.path.join(OUT, '_meta.json'), 'w'), ensure_ascii=False); ids.append('_meta')
+-batches, cur, size = [], [], 0
+-for did in ids:
+-    p = os.path.join(OUT, did + '.json'); n = os.path.getsize(p)
+-    if cur and (len(cur) >= 50 or size + n > 900_000): batches.append(cur); cur, size = [], 0
+-    e = {'op': 'set', 'path': 'sifito/' + did, 'file_path': p}
+-    if versions.get(did): e['ifVersion'] = versions[did]
+-    cur.append(e); size += n
+-if cur: batches.append(cur)
+-json.dump(batches, open(os.path.join(B, 'batches_sifito.json'), 'w'), indent=0)
+-print(f"produtos={meta['produtos']} usos={meta['usos']} indice={meta['indice']} blocos={len(meta['blocos'])} lotes={len(batches)} tamanho={sum(os.path.getsize(os.path.join(OUT, d + '.json')) for d in ids)//1024} KB")
++json.dump([{'op': 'set', 'path': 'sifito/' + did, 'file_path': os.path.join(OUT, did + '.json')} for did in ids], open(os.path.join(B, 'batches_sifito.json'), 'w'), indent=0)
++print(f"produtos={meta['produtos']} usos={meta['usos']} indice={meta['indice']} blocos={len(meta['blocos'])} tamanho={sum(os.path.getsize(os.path.join(OUT, d + '.json')) for d in ids)//1024} KB")
+diff --git a/sync/supabase.py b/sync/supabase.py
+index efaf1f1..06320f2 100644
+--- a/sync/supabase.py
++++ b/sync/supabase.py
+@@ -67,16 +67,47 @@ def baixar_hora(tudo=False):
+ 
+ def trafego(): print(f"tráfego do Supabase: {TRAFEGO['rede'] / 1e3:.0f} KB recebidos ({TRAFEGO['dados'] / 1e3:.0f} KB descomprimidos)", file=sys.stderr)
+ 
++def gravar_catalogo(docs):
++    """Catálogo DGAV: a edição nova entra num só pedido, que o Postgres faz por inteiro ou não faz.
++    Cada bloco leva a edição (`ed`), para a app nunca juntar blocos de duas. No mesmo pedido, os blocos que deixaram de
++    ser precisos ficam vazios e os produtos que saíram do catálogo passam para `_retirados`, só para consultar os
++    tratamentos antigos. Uma resposta curta da DGAV não substitui um catálogo bom."""
++    novo = {d['id']: d for d in docs}; meta = novo.get('_meta') or {}; ed = meta.get('atualizado'); blocos = meta.get('blocos') or []
++    if not ed or not blocos or any(b not in novo for b in blocos): raise SystemExit('catálogo DGAV: a edição nova está incompleta; nada foi alterado')
++    ler = lambda campos: {r['id']: r for r in pedido('GET', f'/rest/v1/docs?select={campos}&colecao=eq.sifito&order=id&dono=eq.{DONO}', cab={'Range-Unit': 'items', 'Range': '0-999'})}
++    base = {i: r['dados'] for i, r in ler('id,dados').items()}; velho = base.get('_meta') or {}
++    if (velho.get('ed') or velho.get('atualizado') or '') > ed: raise SystemExit('catálogo DGAV: a base já tem uma edição mais recente; nada foi alterado')
++    chave = lambda p: p.get('id') or p['nome']
++    fichas = lambda D, m, k: {chave(p): p for i in D if i in (m.get('blocos') or D) for p in D[i].get(k) or []}
++    for k, que in (('p', 'produtos para pereira'), ('x', 'produtos no índice nacional')):
++        a, d = len(fichas(base, velho, k)), len(fichas(novo, meta, k))
++        if a and (not d or (a >= 20 and d < .7 * a and os.environ.get('ACEITAR_DESCIDA') != 'true')):
++            raise SystemExit(f'catálogo DGAV: a resposta trouxe {d} {que} e a base tem {a}; parece incompleta e nada foi alterado. Se estiver certa, repetir a tarefa com «aceitar descida».')
++    ativos = fichas(novo, meta, 'p')
++    ret = {chave(p): p for p in (base.get('_retirados') or {}).get('r') or []}
++    for d in base.values():
++        for p in d.get('p') or []: ret[chave(p)] = {**p, 'retirado': ed[:10]}
++    novo['_retirados'] = {'id': '_retirados', 'r': [ret[i] for i in sorted(ret) if i not in ativos]}
++    novo['_meta'] = {**meta, 'blocos': [*(b for b in blocos if b != '_retirados'), '_retirados']}
++    for _ in range(3):
++        for i in base: novo.setdefault(i, {'id': i, 'p': [], 'x': []})
++        pedido('POST', '/rest/v1/docs?on_conflict=colecao,id', [{'colecao': 'sifito', 'id': i, 'dados': {**d, 'ed': ed}, 'dono': DONO} for i, d in novo.items()], {'Prefer': 'resolution=merge-duplicates,return=minimal'})
++        base = ler('id,ed:dados->>ed')   # confirmar: tudo da mesma edição, e nenhum bloco posto entretanto por outro lado
++        if set(novo) == set(base) and all(r['ed'] == ed for r in base.values()):
++            print(f"catálogo DGAV: edição de {ed[:10]}, {len(ativos)} produtos, {len(novo['_retirados']['r'])} retirados"); return len(novo)
++    raise SystemExit('catálogo DGAV: a base não ficou com uma só edição')
++
+ def gravar(ficheiro):
+     o = json.load(open(ficheiro))
+     lotes = o.get('escritas', []) if isinstance(o, dict) else o
+     if lotes and isinstance(lotes[0], dict): lotes = [lotes]
+-    linhas, apagar = [], []
++    linhas, apagar, catalogo = [], [], []
+     for lote in lotes:
+         for e in lote:
+             col, did = (e.get('path') or f"{e['collection']}/{e['doc_id']}").split('/', 1)
+             if e.get('op') == 'delete': apagar.append((col, did)); continue
+             fp = e['file_path'] if os.path.isabs(e['file_path']) else os.path.join(B, e['file_path'])
++            if col == 'sifito': catalogo.append({**json.load(open(fp)), 'id': did}); continue
+             linhas.append({'colecao': col, 'id': did, 'dados': json.load(open(fp)), 'dono': DONO})
+     # lotes até ~800 KB por pedido
+     cur, tam, n = [], 0, 0
+@@ -90,6 +121,7 @@ def gravar(ficheiro):
+         if cur and (tam + t > 800_000 or len(cur) >= 50): envia()
+         cur.append(l); tam += t
+     envia()
++    if catalogo: n += gravar_catalogo(catalogo)
+     for col, did in apagar:
+         pedido('DELETE', '/rest/v1/docs?' + urllib.parse.urlencode({'colecao': 'eq.' + col, 'id': 'eq.' + did}))
+     print(f'gravados {n}, apagados {len(apagar)}')
+diff --git a/testes/catalogo-app.mjs b/testes/catalogo-app.mjs
+new file mode 100644
+index 0000000..e86842d
+--- /dev/null
++++ b/testes/catalogo-app.mjs
+@@ -0,0 +1,81 @@
++// node --test testes/catalogo-app.mjs — catálogo DGAV na app (uma edição de cada vez, produtos retirados). Dados inventados.
++import test from 'node:test';import assert from 'node:assert/strict';import{createRequire}from'node:module';import path from'node:path';import fs from'node:fs';
++const{chromium}=createRequire(import.meta.url)('playwright'),RAIZ=path.resolve(import.meta.dirname,'..'),T={'.js':'text/javascript','.css':'text/css','.html':'text/html'},cl=x=>JSON.parse(JSON.stringify(x));
++const b=await chromium.launch();test.after(()=>b.close());
++async function app(db,rota,hora){
++ const cx=await b.newContext({locale:'pt-PT',timezoneId:'Europe/Lisbon',serviceWorkers:'block'}),p=await cx.newPage();p.setDefaultTimeout(15000);p.erros=[];p.on('pageerror',e=>p.erros.push(e.message));if(hora)await p.clock.install({time:new Date(hora)});
++ await p.route('**/*',q=>{const u=new URL(q.request().url());if(u.hostname!=='approcha.local')return q.fulfill(/supabase-js/.test(u.href)?{path:path.join(RAIZ,'testes/supabase_falso.js'),contentType:T['.js']}:{status:200,body:'',contentType:'text/plain'});const f=path.join(RAIZ,u.pathname);return fs.existsSync(f)&&fs.statSync(f).isFile()?q.fulfill({path:f,contentType:T[path.extname(f)]||'x/y'}):q.fulfill({status:404,body:''})});
++ await p.addInitScript(db=>{window.__FALSO={sessao:true,db}},db);await p.goto('http://approcha.local/index.html#'+rota);await p.waitForFunction(()=>document.body.textContent.includes('Dados: base de dados partilhada'));return p}
++const P=(n,x={})=>({id:'APV-'+n,nome:'Produto '+n,apv:'APV '+n,subst:'substância '+n,func:'Fungicida',usos:[{i:'Pedrado oficial',n:'2 / -',is:'14',dose:'1 kg/ha'}],...x});
++const ed=(e,s,ret=[])=>[...s.map((p,i)=>({id:'s0'+i,p,ed:e})),{id:'_retirados',r:ret,ed:e},{id:'_meta',ed:e,atualizado:e,produtos:s.flat().length,usos:1,blocos:[...s.map((_,i)=>'s0'+i),'_retirados']}];
++const lista=p=>p.locator('details.catp b:first-child').allTextContents().then(l=>l.filter(x=>/^Produto/.test(x)).sort());
++// uma linha de cada vez, como o tempo real do Supabase as entrega
++const chega=(p,d,v=9)=>p.evaluate(([d,v])=>{const l=window.__FALSO.db.sifito,i=l.findIndex(x=>x.id===d.id);i<0?l.push(d):l[i]=d;window.__FALSO.tempoReal({eventType:'UPDATE',new:{colecao:'sifito',id:d.id,dados:d,versao:v}})},[d,v]);
++
++test('edição nova a chegar bloco a bloco: vê-se a antiga até estar toda, nunca as duas',async()=>{
++ const A=ed('2026-11-01',[[P(1)],[P(2)]]),B=ed('2026-12-01',[[P(1)],[P(3)]],[P(2,{retirado:'2026-12-01'})]),p=await app({config:[{id:'geral',nome:'E'}],sifito:A},'catalogo');await p.waitForSelector('details.catp');assert.deepEqual(await lista(p),['Produto 1','Produto 2']);
++ for(const d of [B.at(-1),B[0],B[1]]){await chega(p,d);await p.waitForTimeout(250);assert.deepEqual(await lista(p),['Produto 1','Produto 2'],'a meio, depois de '+d.id)}
++ await chega(p,B[2]);await p.waitForFunction(()=>document.body.textContent.includes('Produto 3'));assert.deepEqual(await lista(p),['Produto 1','Produto 3']);assert.deepEqual(p.erros,[]);await p.context().close();
++});
++test('catálogo por metade ao abrir: não se mostra metade; bloco que sobrou de outra edição não conta',async()=>{
++ const A=ed('2026-11-01',[[P(1)],[P(2)]]);let p=await app({config:[{id:'geral',nome:'E'}],sifito:[A[0],A.at(-1)]},'catalogo');await p.waitForFunction(()=>document.body.textContent.includes('está incompleto'));assert.deepEqual(await lista(p),[]);
++ await chega(p,A[1]);await chega(p,A[2]);await p.waitForSelector('details.catp');assert.equal((await lista(p)).length,2);await p.context().close();
++ // como está hoje na base: sem edição nos blocos, e com um bloco que ninguém esvaziou
++ const legado=[{id:'s00',p:[P(1)]},{id:'s05',p:[P(77)]},{id:'_meta',atualizado:'2026-11-01',produtos:1,usos:1,blocos:['s00']}];p=await app({config:[{id:'geral',nome:'E'}],sifito:legado},'catalogo');await p.waitForSelector('details.catp');assert.deepEqual(await lista(p),['Produto 1']);await p.context().close();
++});
++test('produto retirado: sai das escolhas, e o tratamento antigo abre e guarda-se sem perder nada',async()=>{
++ const velho={id:'t1',data:'2026-05-10',hora:'10:00',estado:'Realizado',alvo:'Pedrado (Venturia pirina)',parcelas:['p1'],calda:1000,produtos:[{nome:'Produto 2',sid:'APV-2',ini:'Pedrado oficial',subst:'substância 2',dose:1,un:'kg/ha',is:14}]};
++ // t2: retirado há mais tempo, já sem ficha nenhuma
++ const semFicha={...cl(velho),id:'t2',data:'2026-05-20',produtos:[{nome:'Produto 9',sid:'APV-9',ini:'Inimigo com nome antigo',subst:'z',dose:2,un:'kg/ha',is:7}]};
++ const db={config:[{id:'geral',nome:'E'}],parcelas:[{id:'p1',nome:'Encosta',area:1}],produtos:[{id:'l2',nome:'Produto 2',sid:'APV-2',subst:'substância 2'}],tratamentos:[velho,semFicha],sifito:ed('2026-12-01',[[P(1)]],[P(2,{retirado:'2026-12-01'})])};
++ const p=await app(db,'tratamentos','2026-12-22T10:00:00Z');
++ const r=await p.evaluate(async()=>{const m=await import('./js/tratamentos.js');for(let i=0;!m.CAT&&i<100;i++)await new Promise(r=>setTimeout(r,50));
++  return{max:m.maxOf({nome:'Produto 2',sid:'APV-2',ini:'Pedrado oficial'}),subs:m.subsList().map(x=>x.s),opc:m.prodOpts(),busca:m.prodSearch('produto 2','').map(x=>x.k+'|'+x.info),aviso:m.catCheck({nome:'Produto 2',sid:'APV-2'},'').t,by:m.CAT.by.has('APV-2'),nome:m.catByName('Produto 2','APV-2')}});
++ assert.equal(r.max,2,'o limite que tinha continua a contar para a campanha');assert.deepEqual(r.subs,['substância 1']);assert.equal(r.by,false);assert.ok(!r.nome);assert.deepEqual(r.busca,['lib:l2|A minha lista · retirado do catálogo DGAV']);assert.match(r.aviso,/retirado do catálogo DGAV/);
++ for(const [id,txt] of [['t1',/Retirado do catálogo DGAV de pereira/],['t2',/fora do catálogo/]]){
++  const antes=await p.evaluate(id=>window.__FALSO.db.tratamentos.find(x=>x.id===id),id);
++  await p.evaluate(async id=>{const{openTrat}=await import('./js/tratamentos.js'),{S}=await import('./js/dados.js');openTrat(S.tratamentos.get(id))},id);await p.waitForSelector('#prows .prow');assert.match(await p.locator('.pinfo').first().textContent(),txt);
++  assert.equal(await p.locator('[data-k=ini]').first().inputValue(),antes.produtos[0].ini);assert.doesNotMatch(await p.locator('[data-k=prod]').first().innerHTML(),/APV-2|APV-9/);
++  await p.evaluate(()=>{window.__FALSO.escritas=0});await p.locator('dialog[open] button.p[type=submit], dialog[open] .btn.p:not([type=button])').last().click();await p.waitForFunction(()=>window.__FALSO.escritas>0);
++  const d=await p.evaluate(id=>window.__FALSO.db.tratamentos.find(x=>x.id===id),id);for(const k of ['nome','sid','ini','subst','dose','un','is'])assert.equal(d.produtos[0][k],antes.produtos[0][k],id+' '+k);assert.deepEqual([d.data,d.alvo,d.parcelas],[antes.data,antes.alvo,antes.parcelas]);
++ }
++ assert.deepEqual(p.erros,[]);await p.context().close();
++});
++const texto=p=>p.locator('#phero').innerText().then(t=>t.replace(/\s+/g,' '));
++// ---- o mesmo nome comercial com autorizações diferentes ----
++const N=(n,max,is,x={})=>P(n,{nome:'Marca',subst:'substância '+n,usos:[{i:'Pedrado oficial',n:max+' / -',is:String(is),dose:is/7+' kg/ha'}],...x});
++const linha=(sid,x={})=>({nome:'Marca',...(sid?{sid}:{}),ini:'Pedrado oficial',subst:'s',dose:1,un:'kg/ha',is:14,...x});
++const trat=(id,data,p)=>({id,data,hora:'10:00',estado:'Realizado',alvo:'Pedrado (Venturia pirina)',parcelas:['p1'],calda:1000,produtos:[].concat(p)});
++const abrir=async(p,id,copia)=>{await p.evaluate(async([id,copia])=>{const{openTrat}=await import('./js/tratamentos.js'),{S}=await import('./js/dados.js');openTrat(S.tratamentos.get(id),copia)},[id,copia]);await p.waitForSelector('#prows .prow')};
++const gravar=async p=>{await p.evaluate(()=>{window.__FALSO.escritas=0});await p.locator('dialog[open] button.p[type=submit], dialog[open] .btn.p:not([type=button])').last().click();await p.waitForFunction(()=>window.__FALSO.escritas>0)};
++const pronta=p=>p.waitForFunction(async()=>!!(await import('./js/tratamentos.js')).CAT);
++const doc=(p,id)=>p.evaluate(id=>window.__FALSO.db.tratamentos.find(x=>x.id===id),id);
++
++test('mesmo nome, três autorizações: cada tratamento conta com a sua, e sem identificador não se adivinha',async()=>{
++ // 2 e 3 ativas, 1 retirada; fichas da minha lista para a 1 (limite escrito à mão) e a 3
++ const db={config:[{id:'geral',nome:'E'}],parcelas:[{id:'p1',nome:'Encosta',area:1}],produtos:[{id:'l1',nome:'Marca',sid:'APV-1',maxap:1,preco:10,grupo:'G1'},{id:'l3',nome:'Marca',sid:'APV-3',grupo:'G3'}],
++  tratamentos:[trat('t1','2026-05-01',linha('APV-1')),trat('t2','2026-05-08',linha('APV-2',{is:21})),trat('t3','2026-05-15',linha('APV-3',{is:28})),trat('t0','2026-05-20',linha('',{grupo:'antigo'}))],
++  sifito:ed('2026-12-01',[[N(2,3,21),N(3,4,28)]],[N(1,2,14,{retirado:'2026-12-01'})])};
++ const p=await app(db,'tratamentos','2026-12-22T10:00:00Z');await pronta(p);
++ const r=await p.evaluate(async()=>{const m=await import('./js/tratamentos.js'),{S}=await import('./js/dados.js'),q=['t1','t2','t3','t0'].map(i=>S.tratamentos.get(i).produtos[0]);
++  return{max:q.map(m.maxOf),chave:q.map(m.prodKey),lib:q.map(x=>m.libOf(x)?.id||null),aviso:q.map(x=>m.catCheck(x,'')?.t),nome:m.catByName('Marca','')||null,desconhecido:m.catByName('Marca','APV-99')||null,busca:m.prodSearch('marca','').map(x=>x.k+' '+x.info),contas:Object.values(m.tratStats(2025).prod).map(x=>x.max)}});
++ assert.deepEqual(r.max,[1,3,4,1],'o limite de cada autorização; sem saber qual, o mais baixo');assert.equal(new Set(r.chave.slice(0,3)).size,3);assert.deepEqual(r.lib.slice(0,3),['l1',null,'l3']);
++ assert.match(r.aviso[0],/retirado/);assert.match(r.aviso[1],/IS 21/);assert.match(r.aviso[2],/IS 28/);assert.match(r.aviso[3],/3 autorizações com este nome.*APV 1, retirada/);assert.equal(r.nome,null);assert.equal(r.desconhecido,null,'identificador que não se conhece não passa a outro');
++ assert.ok(r.busca.some(x=>x.startsWith('cat:APV-2')&&/APV 2/.test(x)),'a ficha da lista de outra autorização não a esconde: '+r.busca);
++ for(const id of ['t1','t2','t3','t0']){const a=await doc(p,id);await abrir(p,id);const info=await p.locator('.pinfo').first().textContent();if(id==='t0')assert.match(info,/3 autorizações/);await gravar(p);const d=await doc(p,id);
++  for(const k of ['sid','nome','ini','subst','dose','un','is'])assert.equal(d.produtos[0][k],a.produtos[0][k],id+' '+k);assert.equal(d.is,a.produtos[0].is)}
++ assert.equal((await doc(p,'t0')).produtos[0].grupo,'antigo');
++ // repetir uma calda antiga: leva a autorização dela e avisa
++ await abrir(p,'t1','hoje');assert.equal(await p.locator('[data-k=sid]').first().inputValue(),'APV-1');assert.match(await p.locator('.pinfo').first().textContent(),/Retirado/);
++ assert.deepEqual(p.erros,[]);await p.context().close();
++});
++test('nome igual ao de um retirado: o que se regista de novo leva a autorização ativa, sem herdar a dose nem o IS da antiga',async()=>{
++ const db={config:[{id:'geral',nome:'E'}],parcelas:[{id:'p1',nome:'Encosta',area:1}],produtos:[{id:'l1',nome:'Marca',sid:'APV-1',maxap:1}],tratamentos:[trat('t1','2026-05-01',linha('APV-1')),trat('t0','2026-05-20',linha(''))],sifito:ed('2026-12-01',[[N(3,4,28),P(5)]],[N(1,2,14,{retirado:'2026-12-01'})])};
++ const p=await app(db,'tratamentos','2026-12-22T10:00:00Z');await pronta(p);await p.evaluate(async()=>{(await import('./js/tratamentos.js')).openTrat()});await p.waitForSelector('#prows .prow');
++ const n=p.locator('[data-k=nome]').first(),v=k=>p.locator(`[data-k=${k}]`).first().inputValue();await n.fill('Marca');await n.dispatchEvent('change');assert.deepEqual([await v('sid'),await v('pid'),await v('is'),await v('dose')],['APV-3','','','']);
++ await n.fill('Produto 5');await n.dispatchEvent('change');assert.equal(await v('sid'),'APV-5','trocar o nome troca a autorização');await p.locator('#fx, dialog[open] [data-close]').first().click().catch(()=>{});await p.evaluate(()=>document.querySelector('dialog[open]')?.close());
++ // antigo sem identificador: abrir e guardar não lhe cola o da nova; «Identificar» também não
++ await abrir(p,'t0');await gravar(p);assert.equal((await doc(p,'t0')).produtos[0].sid,undefined);
++ await p.evaluate(()=>{location.hash='catalogo'});await p.waitForSelector('details.catp');if(await p.locator('#cLig').count()){await p.click('#cLig');await p.waitForTimeout(300)}
++ assert.equal((await doc(p,'t0')).produtos[0].sid,undefined);assert.equal((await doc(p,'t1')).produtos[0].sid,'APV-1');assert.deepEqual(p.erros,[]);await p.context().close();
++});
+diff --git a/testes/revisao-apv.mjs b/testes/revisao-apv.mjs
+new file mode 100644
+index 0000000..37639ef
+--- /dev/null
++++ b/testes/revisao-apv.mjs
+@@ -0,0 +1,53 @@
++/*
++AppRocha | Reprodução local de duas falhas, 28 de dezembro de 2026
++Guardar como testes/revisao-apv.mjs e executar na raiz do projeto
++    node --test testes/revisao-apv.mjs
++Usar Node 22.12 ou superior, Playwright e Chromium. A variável CHROMIUM é opcional.
++Só dados fictícios e pedidos intercetados. Não publicar nem alterar dados reais.
++As duas falhas foram reproduzidas nos ramos f7db6a02a e 45b1e6042.
++
++1. APV-2 saiu do catálogo. APV-3 tem o mesmo nome. Abrir e gravar o tratamento
++   antigo sem o editar deve conservar a APV-2 e os valores históricos.
++   Um nome igual não justifica trocar uma autorização conhecida.
++2. Abrir Estado do sistema aos 80 minutos e deixar passar mais 51 sem dados.
++   Aos 131 minutos deve indicar que nenhum sensor está a medir, tal como
++   acontece quando se sai e se volta a entrar nesse ecrã.
++*/
++import test from 'node:test';import assert from 'node:assert/strict';import{createRequire}from'node:module';import path from'node:path';import fs from'node:fs';
++const{chromium}=createRequire(import.meta.url)('playwright'),RAIZ=path.resolve(import.meta.dirname,'..'),T={'.js':'text/javascript','.css':'text/css','.html':'text/html'};
++const b=await chromium.launch({executablePath:process.env.CHROMIUM || undefined});test.after(()=>b.close());
++async function app(db,rota,hora){
++ const cx=await b.newContext({locale:'pt-PT',timezoneId:'Europe/Lisbon',serviceWorkers:'block'}),p=await cx.newPage();p.setDefaultTimeout(15000);p.erros=[];p.on('pageerror',e=>p.erros.push(e.message));if(hora)await p.clock.install({time:new Date(hora)});
++ await p.route('**/*',q=>{const u=new URL(q.request().url());if(u.hostname!=='approcha.local')return q.fulfill(/supabase-js/.test(u.href)?{path:path.join(RAIZ,'testes/supabase_falso.js'),contentType:T['.js']}:{status:200,body:'',contentType:'text/plain'});const f=path.join(RAIZ,u.pathname);return fs.existsSync(f)&&fs.statSync(f).isFile()?q.fulfill({path:f,contentType:T[path.extname(f)]||'x/y'}):q.fulfill({status:404,body:''})});
++ await p.addInitScript(db=>{window.__FALSO={sessao:true,db}},db);await p.goto('http://approcha.local/index.html#'+rota);await p.waitForFunction(()=>document.body.textContent.includes('Dados: base de dados partilhada'));return p}
++const P=(n,x={})=>({id:'APV-'+n,nome:'Produto '+n,apv:'APV '+n,subst:'substância '+n,func:'Fungicida',usos:[{i:'Pedrado oficial',n:'2 / -',is:'14',dose:'1 kg/ha'}],...x});
++const ed=(e,s,ret=[])=>[...s.map((p,i)=>({id:'s0'+i,p,ed:e})),{id:'_retirados',r:ret,ed:e},{id:'_meta',ed:e,atualizado:e,produtos:s.flat().length,usos:1,blocos:[...s.map((_,i)=>'s0'+i),'_retirados']}];
++
++test('Ficha histórica com o mesmo nome de uma nova autorização',async t=>{
++ const velho={id:'t1',data:'2026-05-10',hora:'10:00',estado:'Realizado',alvo:'Pedrado (Venturia pirina)',parcelas:['p1'],calda:1000,produtos:[{nome:'Produto 2',sid:'APV-2',ini:'Pedrado oficial',subst:'substância 2',dose:1,un:'kg/ha',is:14}]};
++ const db={config:[{id:'geral',nome:'E'}],parcelas:[{id:'p1',nome:'Encosta',area:1}],produtos:[{id:'l2',nome:'Produto 2',sid:'APV-2',subst:'substância 2'}],tratamentos:[velho],sifito:ed('2026-12-01',[[P(3,{nome:'Produto 2',usos:[{i:'Pedrado oficial',n:'4 / -',is:'7',dose:'2 kg/ha'}]})]],[P(2,{retirado:'2026-12-01'})])};
++ const p=await app(db,'tratamentos','2026-12-22T10:00:00Z');
++ try {
++  await p.waitForFunction(async()=>!!(await import('./js/tratamentos.js')).CAT);
++  const dados=await p.evaluate(async()=>{
++    const m=await import('./js/tratamentos.js'),{S}=await import('./js/dados.js'),reg=S.tratamentos.get('t1'),prod=reg.produtos[0];
++    const antes={sid:prod.sid,max:m.maxOf(prod),aviso:m.catCheck(prod,reg.alvo)?.t};
++    m.openTrat(reg);return antes;
++  });
++  await p.waitForSelector('#prows .prow');
++  const ficha={sid:await p.locator('[data-k=sid]').first().inputValue(),info:await p.locator('.pinfo').first().textContent()};
++  await p.evaluate(()=>{window.__FALSO.escritas=0});
++  await p.locator('dialog[open] button.p[type=submit], dialog[open] .btn.p:not([type=button])').last().click();
++  await p.waitForFunction(()=>window.__FALSO.escritas>0);
++  const depois=await p.evaluate(()=>window.__FALSO.db.tratamentos[0].produtos[0]);
++  console.log({dados,ficha,depois,erros:p.erros});
++  assert.deepEqual(p.erros,[]);
++  assert.equal(depois.is,14);
++  assert.equal(depois.dose,1);
++  assert.equal(depois.sid,'APV-2');
++  assert.equal(ficha.sid,'APV-2');
++  assert.equal(dados.max,2);
++  assert.match(dados.aviso,/retirado/i);
++  assert.match(ficha.info,/retirado/i);
++ } finally {await p.context().close()}
++});
+diff --git a/testes/supabase_falso.js b/testes/supabase_falso.js
+index 0b2f7ca..5dacb65 100644
+--- a/testes/supabase_falso.js
++++ b/testes/supabase_falso.js
+@@ -5,10 +5,28 @@ export function createClient(){const F=window.__FALSO;return{
+   getSession:async()=>F.offline?{data:{session:null},error:{message:'Failed to fetch'}}:({data:{session:F.sessao?{access_token:'tok',user:{id:'teste'}}:null}}),
+   signInWithPassword:async({password})=>password==='certa'?(F.sessao=true,{error:null}):{error:{message:'Invalid login credentials'}},
+   signOut:async()=>{F.sessao=false}},
+- from:()=>{const q={c:null,r:[0,1e9],
+-  select(){return q},order(){return q},in(k,l){q.ids=l;return q},eq(k,v){if(k==='colecao')q.c=v;return q},range(a,b){q.r=[a,b];return q},
+-  then(ok){if(F.offline)return ok({data:null,error:{message:'TypeError: Failed to fetch',code:''}});ok({data:(F.db[q.c]||[]).filter(o=>!q.ids||q.ids.includes(o.id)).map(o=>({id:o.id,dados:o})).slice(q.r[0],q.r[1]+1),error:null})},
+-  upsert:async(rows)=>{if(F.offline)return{error:{message:'TypeError: Failed to fetch',code:''}};for(const r of [].concat(rows)){(F.db[r.colecao]=F.db[r.colecao]||[]).push({...r.dados,id:r.id});F.escritas=(F.escritas||0)+1}return{error:null}},
++ from:()=>{const q={c:null,r:[0,1e9],f:{},
++  select(x){q.sel=x;return q},order(){return q},in(k,l){q.ids=l;return q},eq(k,v){if(k==='colecao')q.c=v;q.f[k]=v;return q},range(a,b){q.r=[a,b];return q},
++  upsert(rows,o){q.esc={rows:[].concat(rows),saltar:!!o?.ignoreDuplicates};return q},insert(rows){q.esc={rows:[].concat(rows),novo:true};return q},update(x){q.muda=x;return q},
++  then(ok0){const at=F.atraso?.[q.c]||0,ok=x=>at?new Promise(r=>setTimeout(()=>r(ok0(x)),at)):ok0(x);
++   const rede={data:null,error:{message:'TypeError: Failed to fetch',code:''}};if(F.offline)return ok(rede);
++   if(q.esc||q.muda){const g=F.antesDeEscrever;if(g){F.antesDeEscrever=null;g(F.db)}return ok(escreve(F,q,rede))}
++   const l=q.c?[q.c]:Object.keys(F.db).sort();
++   ok({data:l.flatMap(c=>(F.db[c]||[]).filter(o=>!q.ids||q.ids.includes(o.id)).map(o=>linha(F,c,o))).slice(q.r[0],q.r[1]+1),error:null})},
+   delete(){return{eq(){return{eq:async()=>({error:null})}}}}};return q},
+- channel(){const c={on(){return c},subscribe(){return c}};return c}
++ channel(){const c={on(_e,_f,cb){F.tempoReal=cb;return c},subscribe(){return c}};return c}
+ }}
++
++// Versão e data de cada documento, também quando o teste mexe em F.db diretamente (outro aparelho).
++function linha(F,c,o){const V=F.V=F.V||new Map(),k=c+'|'+o.id,j=JSON.stringify(o);let v=V.get(k);if(!v||v.j!==j){v={j,n:(v?.n||0)+1};V.set(k,v)}return{colecao:c,id:o.id,dados:o,versao:v.n,atualizado:'2026-01-01T00:00:00.'+String(v.n).padStart(6,'0')+'+00:00'}}
++// falhaApos: a ligação cai antes do pedido que passaria desse número de escritas. perdeResposta: grava, mas a resposta não chega.
++function escreve(F,q,rede){
++ const tem=(c,i)=>(F.db[c]||[]).findIndex(x=>x.id===i),por=(c,id,dados)=>{const l=F.db[c]=F.db[c]||[],i=tem(c,id),n={...dados,id};i<0?l.push(n):l[i]=n;linha(F,c,n);F.escritas=(F.escritas||0)+1};
++ let alvo;
++ if(q.muda){const o=(F.db[q.f.colecao]||[]).find(x=>x.id===q.f.id),v=o&&linha(F,q.f.colecao,o);alvo=v&&['versao','atualizado'].every(k=>!(k in q.f)||q.f[k]===v[k])?[{colecao:q.f.colecao,id:q.f.id,dados:q.muda.dados}]:[]}
++ else{if(q.esc.novo&&q.esc.rows.some(r=>tem(r.colecao,r.id)>=0))return{data:null,error:{message:'duplicate key',code:'23505'}};alvo=q.esc.rows.filter(r=>!q.esc.saltar||tem(r.colecao,r.id)<0)}
++ if(F.falhaApos!=null&&(F.escritas||0)+alvo.length>F.falhaApos)return rede;
++ for(const r of alvo)por(r.colecao,r.id,r.dados);
++ if(F.perdeResposta){F.perdeResposta=false;return rede}
++ return{data:q.sel?alvo.map(r=>({colecao:r.colecao,id:r.id})):null,error:null};
++}
+diff --git a/testes/test_catalogo.py b/testes/test_catalogo.py
+new file mode 100644
+index 0000000..2698177
+--- /dev/null
++++ b/testes/test_catalogo.py
+@@ -0,0 +1,112 @@
++"""Atualização mensal do catálogo DGAV: uma edição inteira de cada vez, produtos retirados à parte. Base e DGAV simuladas, sem
++rede nem segredos: python3 testes/test_catalogo.py"""
++import contextlib, io, json, os, shutil, sys, tempfile, threading, unittest, urllib.request
++from http.server import BaseHTTPRequestHandler, HTTPServer
++from pathlib import Path
++from unittest import mock
++from urllib.parse import parse_qs, urlparse
++SYNC = Path(__file__).resolve().parent.parent / 'sync'; sys.path.insert(0, str(SYNC))
++import supabase
++
++class Base(BaseHTTPRequestHandler):
++    """Como o PostgREST: cada pedido grava tudo ou nada."""
++    docs, posts, falhas, depois, antes = {}, [], [], None, None
++    def log_message(self, *a): pass
++    def responde(self, cod, x=None):
++        c = json.dumps(x).encode() if x is not None else b''; self.send_response(cod); self.send_header('Content-Length', str(len(c))); self.end_headers(); self.wfile.write(c)
++    def do_GET(self):
++        q = parse_qs(urlparse(self.path).query); assert q['colecao'] == ['eq.sifito'] and q['dono'] == ['eq.dono']
++        so = 'ed:' in q['select'][0]; self.responde(200, [{'id': i, 'ed': d.get('ed')} if so else {'id': i, 'dados': d} for i, d in sorted(Base.docs.items())])
++    def do_POST(self):
++        L = json.loads(self.rfile.read(int(self.headers['Content-Length']))); Base.posts.append([l['id'] for l in L])
++        if Base.antes: f, Base.antes = Base.antes, None; f()
++        falha = Base.falhas.pop(0) if Base.falhas else None
++        if falha == 'recusa': return self.responde(400, {'message': 'x'})
++        if falha == 'cai': return self.responde(503)
++        Base.docs.update({l['id']: l['dados'] for l in L})
++        if Base.depois: f, Base.depois = Base.depois, None; f()
++        self.responde(503 if falha == 'perde a resposta' else 201)
++
++prod = lambda n, **x: {'id': f'APV-{n}', 'nome': f'Produto {n}', 'subst': 'x', 'usos': [{'i': 'Pedrado', 'n': '2 / -'}], **x}
++def edicao(data, nums, por=2, indice=(900,)):
++    b = {f's{k // por:02d}': {'id': f's{k // por:02d}', 'p': [prod(n) for n in nums[k:k + por]]} for k in range(0, len(nums), por)}
++    b['i00'] = {'id': 'i00', 'x': [prod(n) for n in indice]}
++    return [*b.values(), {'id': '_meta', 'atualizado': data, 'produtos': len(nums), 'indice': len(indice), 'blocos': list(b)}]
++
++class T(unittest.TestCase):
++    def setUp(self):
++        Base.docs, Base.posts, Base.falhas, Base.depois, Base.antes = {}, [], [], None, None
++        self.srv = HTTPServer(('127.0.0.1', 0), Base); threading.Thread(target=self.srv.serve_forever, daemon=True).start()
++        self.p = Path(tempfile.mkdtemp()); self.a = [mock.patch.multiple(supabase, URL=f'http://127.0.0.1:{self.srv.server_port}', KEY='k', DONO='dono'), mock.patch('time.sleep')]
++        for a in self.a: a.start()
++    def tearDown(self):
++        for a in self.a: a.stop()
++        self.srv.shutdown(); self.srv.server_close(); shutil.rmtree(self.p)
++    def gravar(self, docs):
++        """Pelo mesmo caminho da tarefa: lista de ficheiros → supabase.py gravar."""
++        L = []
++        for d in docs: (self.p / (d['id'] + '.json')).write_text(json.dumps(d)); L.append({'op': 'set', 'path': 'sifito/' + d['id'], 'file_path': str(self.p / (d['id'] + '.json'))})
++        meio = len(L) // 2; (self.p / 'l.json').write_text(json.dumps([L[:meio], L[meio:]]))   # mesmo que venha em vários lotes
++        with contextlib.redirect_stdout(io.StringIO()): supabase.gravar(str(self.p / 'l.json'))
++    def antiga(self, *a, **k): Base.docs = {d['id']: d for d in edicao(*a, **k)}
++    def ativos(self): return sorted(p['id'] for b in Base.docs['_meta']['blocos'] for p in Base.docs[b].get('p', []))
++    def inteira(self, ed):
++        self.assertEqual({d.get('ed') for d in Base.docs.values()}, {ed}); self.assertTrue(set(Base.docs['_meta']['blocos']) <= set(Base.docs))
++
++    def test_um_so_pedido_mesmo_com_varios_lotes(self):
++        self.antiga('2026-11-01', [1, 2, 3, 4]); self.gravar(edicao('2026-12-01', [1, 2, 3, 5]))
++        self.assertEqual(len(Base.posts), 1); self.inteira('2026-12-01'); self.assertEqual(self.ativos(), ['APV-1', 'APV-2', 'APV-3', 'APV-5'])
++    def test_falha_nunca_deixa_duas_edicoes(self):
++        for falha in (['recusa'], ['cai'] * 4):
++            with self.subTest(falha[0]):
++                self.antiga('2026-11-01', [1, 2, 3, 4]); antes = json.dumps(Base.docs); Base.falhas = list(falha)
++                with self.assertRaises(SystemExit): self.gravar(edicao('2026-12-01', [1, 5, 6, 7]))
++                self.assertEqual(json.dumps(Base.docs), antes)
++        for falha in ('cai', 'perde a resposta'):   # repete e fica igual
++            with self.subTest(falha):
++                self.antiga('2026-11-01', [1, 2, 3, 4]); Base.falhas = [falha]; self.gravar(edicao('2026-12-01', [1, 5, 6, 7])); self.inteira('2026-12-01'); self.assertEqual(len(Base.docs['_retirados']['r']), 3)
++    def test_edicao_mais_pequena_esvazia_o_que_sobra_e_guarda_os_retirados(self):
++        self.antiga('2026-11-01', [1, 2, 3, 4, 5, 6]); self.gravar(edicao('2026-12-01', [1, 2, 3, 4]))
++        self.inteira('2026-12-01'); self.assertEqual(Base.docs['s02']['p'], []); self.assertEqual(self.ativos(), [f'APV-{n}' for n in (1, 2, 3, 4)])
++        r = Base.docs['_retirados']['r']; self.assertEqual([(p['id'], p['retirado'], p['usos'][0]['i']) for p in r], [('APV-5', '2026-12-01', 'Pedrado'), ('APV-6', '2026-12-01', 'Pedrado')])
++        # no mês seguinte um volta a ser autorizado, outro sai; a data do que já tinha saído não muda
++        self.gravar(edicao('2027-01-01', [1, 2, 3, 5])); self.inteira('2027-01-01'); self.assertEqual([(p['id'], p['retirado']) for p in Base.docs['_retirados']['r']], [('APV-4', '2027-01-01'), ('APV-6', '2026-12-01')])
++        self.gravar(edicao('2027-01-01', [1, 2, 3, 5])); self.assertEqual(len(Base.docs['_retirados']['r']), 2, 'repetir não muda nada')
++    def test_bloco_velho_que_ja_ca_estava(self):
++        self.antiga('2026-11-01', [1, 2]); Base.docs['s07'] = {'id': 's07', 'p': [prod(77)]}   # sobra de uma edição de antes desta correção
++        self.gravar(edicao('2026-12-01', [1, 2])); self.inteira('2026-12-01'); self.assertEqual(Base.docs['s07']['p'], []); self.assertEqual(Base.docs['_retirados']['r'][0]['id'], 'APV-77')
++    def test_outro_lado_grava_ao_mesmo_tempo(self):
++        def restauro(): Base.docs['s09'] = {'id': 's09', 'p': [prod(9)], 'ed': '2026-10-01'}
++        for quando in ('antes', 'depois'):
++            with self.subTest(quando): self.antiga('2026-11-01', [1, 2]); setattr(Base, quando, restauro); self.gravar(edicao('2026-12-01', [1, 2])); self.inteira('2026-12-01'); self.assertEqual(self.ativos(), ['APV-1', 'APV-2'])
++    def test_respostas_incompletas_nao_substituem(self):
++        muitos = list(range(100, 140))
++        for nome, nova in {'sem meta': edicao('2026-12-01', muitos)[:-1], 'falta um bloco': edicao('2026-12-01', muitos)[1:], 'vazia': edicao('2026-12-01', []), 'metade': edicao('2026-12-01', muitos[:20]), 'mais antiga': edicao('2026-10-01', muitos), 'sem índice': edicao('2026-12-01', muitos, indice=())}.items():
++            with self.subTest(nome):
++                self.antiga('2026-11-01', muitos); antes = json.dumps(Base.docs); Base.posts = []
++                with self.assertRaises(SystemExit): self.gravar(nova)
++                self.assertEqual((json.dumps(Base.docs), Base.posts), (antes, []))
++        with mock.patch.dict(os.environ, ACEITAR_DESCIDA='true'):
++            self.gravar(edicao('2026-12-01', muitos[:20])); self.assertEqual(len(self.ativos()), 20)
++            with self.assertRaises(SystemExit): self.gravar(edicao('2027-01-01', []))
++    def test_da_dgav_a_base(self):
++        """sifito.py verdadeiro com a DGAV simulada, e o que ele escreve a ir para a base."""
++        def dgav(corta=0):
++            def abre(rq, timeout=0):
++                f = parse_qs(rq.data.decode()); pg = int(f['page'][0])
++                if 'usos_read' in rq.full_url:
++                    L = [{'TipoAutProd': 'APV', 'NumAutProd': n, 'NomeCultura': 'Pereira', 'NomeInimigo': 'Pedrado', 'DesignCom': f'Produto {n}', 'SaSin': 'x', 'Funcao': 'Fungicida', 'TipoUtilDivulg1': 'Uso profissional', 'NºMaxAplic': '2', 'Concentracao': '', 'VolumeCalda': '', 'Dose': '1 kg/ha', 'IsIr': '7', 'ÉpocaAplic': '', 'Condições': '', 'ArLivreProtInt': 'A'} for n in range(1, 4)] if 'ereira' in f['filter'][0] else []
++                    return io.BytesIO(json.dumps({'Data': L, 'Total': len(L)}).encode())
++                L = [{'TipoAutProd': 'APV', 'NumAutProd': n, 'DesignCom': f'Produto {n}', 'SaSin': 'x'} for n in range(1, 701)]
++                return io.BytesIO(json.dumps({'Data': L[(pg - 1) * 500:pg * 500][:None if pg == 1 or not corta else 0], 'Total': 700}).encode())
++            return abre
++        s = self.p / 'sync'; s.mkdir(); shutil.copy(SYNC / 'sifito.py', s)
++        def corre(corta=0):
++            with mock.patch('urllib.request.urlopen', dgav(corta)), contextlib.redirect_stdout(io.StringIO()): exec(compile((s / 'sifito.py').read_text(), 'sifito.py', 'exec'), {'__file__': str(s / 'sifito.py'), '__name__': '__main__'})
++        with self.assertRaises(SystemExit): corre(1)
++        self.assertFalse((s / 'batches_sifito.json').exists(), 'uma lista cortada a meio não chega a ser escrita')
++        corre()
++        with contextlib.redirect_stdout(io.StringIO()): supabase.gravar(str(s / 'batches_sifito.json'))
++        self.assertEqual(self.ativos(), ['APV-1', 'APV-2', 'APV-3']); self.assertEqual(sum(len(d.get('x', [])) for d in Base.docs.values()), 697); self.assertEqual(len(Base.posts), 1)
++
++if __name__ == '__main__': unittest.main()
+-- 
+2.43.0
+
