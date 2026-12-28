@@ -1,9 +1,10 @@
-From 5a018541fefcb75420a661e4f512d50fe20abb1b Mon Sep 17 00:00:00 2001
+From 146817371c96ceaa742278bf3e97846cda6233e2 Mon Sep 17 00:00:00 2001
 From: AppRocha <noreply@anthropic.com>
-Date: Mon, 28 Dec 2026 18:30:53 +0000
-Subject: [PATCH] =?UTF-8?q?Cat=C3=A1logo=20DGAV:=20uma=20edi=C3=A7=C3=A3o?=
- =?UTF-8?q?=20de=20cada=20vez,=20retirados=20=C3=A0=20parte,=20e=20o=20ide?=
- =?UTF-8?q?ntificador=20do=20produto=20manda=20sempre=20sobre=20o=20nome?=
+Date: Mon, 28 Dec 2026 22:25:40 +0000
+Subject: [PATCH] =?UTF-8?q?Cat=C3=A1logo=20DGAV:=20leitura=20verificada,?=
+ =?UTF-8?q?=20uma=20edi=C3=A7=C3=A3o=20de=20cada=20vez,=20retirados=20?=
+ =?UTF-8?q?=C3=A0=20parte,=20e=20o=20identificador=20manda=20sempre=20sobr?=
+ =?UTF-8?q?e=20o=20nome;=20testes=20s=C3=B3=20com=20dados=20inventados?=
 MIME-Version: 1.0
 Content-Type: text/plain; charset=UTF-8
 Content-Transfer-Encoding: 8bit
@@ -11,28 +12,37 @@ Content-Transfer-Encoding: 8bit
 Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
 Claude-Session: https://claude.ai/code/session_01K3Znm2SmjuZkmFYRZvg8wa
 ---
- .github/workflows/dgav.yml   |   6 ++
- .github/workflows/testes.yml |   4 +-
+ .github/workflows/dgav.yml   |   8 +-
+ .github/workflows/testes.yml |  21 ++--
  js/historico.js              |   5 +-
  js/orcamentos.js             |   4 +-
  js/stock.js                  |   6 +-
  js/tratamentos.js            | 181 ++++++++++++++++++++++-------------
- sync/sifito.py               |  28 ++----
+ sync/sifito.py               |  75 ++++++++++-----
  sync/supabase.py             |  34 ++++++-
  testes/catalogo-app.mjs      |  81 ++++++++++++++++
+ testes/dados.mjs             |   4 +
+ testes/demo.mjs              |  42 ++++++++
+ testes/privacidade.mjs       |   9 ++
  testes/revisao-apv.mjs       |  53 ++++++++++
  testes/supabase_falso.js     |  28 +++++-
  testes/test_catalogo.py      | 112 ++++++++++++++++++++++
- 12 files changed, 443 insertions(+), 99 deletions(-)
+ testes/test_dgav_leitura.py  |  70 ++++++++++++++
+ testes/teste_paginas.py      |  56 +++++++++++
+ 17 files changed, 674 insertions(+), 115 deletions(-)
  create mode 100644 testes/catalogo-app.mjs
+ create mode 100644 testes/dados.mjs
+ create mode 100644 testes/demo.mjs
  create mode 100644 testes/revisao-apv.mjs
  create mode 100644 testes/test_catalogo.py
+ create mode 100644 testes/test_dgav_leitura.py
+ create mode 100644 testes/teste_paginas.py
 
 diff --git a/.github/workflows/dgav.yml b/.github/workflows/dgav.yml
-index ef926c7..45fa623 100644
+index ef926c7..d04435f 100644
 --- a/.github/workflows/dgav.yml
 +++ b/.github/workflows/dgav.yml
-@@ -4,6 +4,11 @@ on:
+@@ -4,16 +4,22 @@ on:
    schedule:
      - cron: '17 4 1 * *'
    workflow_dispatch:
@@ -44,7 +54,11 @@ index ef926c7..45fa623 100644
  concurrency: { group: dados, cancel-in-progress: false }
  permissions: { contents: read }
  jobs:
-@@ -14,6 +19,7 @@ jobs:
+   dgav:
+     runs-on: ubuntu-latest
+-    timeout-minutes: 30
++    timeout-minutes: 90   # a DGAV chega a demorar um minuto por página, e cada consulta lê-se duas vezes
+     env:
        SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
        SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
        SUPABASE_DONO: ${{ secrets.SUPABASE_DONO }}
@@ -53,19 +67,50 @@ index ef926c7..45fa623 100644
        - uses: actions/checkout@v4
        - run: python3 sync/sifito.py
 diff --git a/.github/workflows/testes.yml b/.github/workflows/testes.yml
-index 401f9cf..9a84ad1 100644
+index 401f9cf..4fdf0a4 100644
 --- a/.github/workflows/testes.yml
 +++ b/.github/workflows/testes.yml
-@@ -22,6 +22,8 @@ jobs:
+@@ -1,17 +1,14 @@
+-# Teste rápido (Painel, gráficos, alertas, entrada no modo site) sempre que o código muda.
++# Testes automáticos, sempre que o código muda: só dados inventados, sem segredos nem acesso à base real (testes/privacidade.mjs recusa-o).
+ name: Testes
+ on:
+   push:
+-    paths: ['index.html', 'css/**', '_headers', 'js/**', 'worker/**', 'worker-tempo/**', 'testes/**', 'sync/alertas.js', 'sync/folha.py', 'sync/sync.py', 'sync/agora.py', 'sync/hora.py', 'sync/passagem.py', 'sync/supabase.py', 'sync/vigia.py', 'dados/**', '.gitignore', '.github/workflows/testes.yml']
++    paths: ['index.html', 'css/**', '_headers', 'js/**', 'worker/**', 'worker-tempo/**', 'testes/**', 'sync/alertas.js', 'sync/folha.py', 'sync/sync.py', 'sync/agora.py', 'sync/hora.py', 'sync/passagem.py', 'sync/supabase.py', 'sync/sifito.py', 'sync/vigia.py', 'dados/**', '.gitignore', '.github/workflows/**']
+   workflow_dispatch:
+ permissions: { contents: read }
+ jobs:
+   rapido:
+     runs-on: ubuntu-slim
+     timeout-minutes: 14
+-    env:
+-      SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+-      SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
+     steps:
+       - uses: actions/checkout@v4
+       - name: Nada de privado no repositório
+@@ -22,17 +19,19 @@ jobs:
          run: python3 testes/test_passagem.py
        - name: Horas em falta — própria, vizinha e ERA5 (sem rede nem segredos)
          run: python3 testes/test_vizinha.py
 +      - name: Catálogo DGAV (sem rede nem segredos)
-+        run: python3 testes/test_catalogo.py
++        run: python3 testes/test_catalogo.py && python3 testes/teste_paginas.py && python3 testes/test_dgav_leitura.py
        - uses: actions/setup-node@v4
          with: { node-version: 20 }
        - uses: actions/cache@v4
-@@ -35,4 +37,4 @@ jobs:
+         with: { path: ~/.cache/ms-playwright, key: pw-1.49-chromium }
+       - run: npm i --no-save --no-audit --no-fund playwright@1.49.1 && (npx playwright install --with-deps chromium || npx playwright install chromium)
+-      - name: Dados de teste (do Supabase)
+-        run: python3 sync/supabase.py baixar config meteo estacoes parcelas tratamentos insumos && python3 testes/ensaios/contar.py sync/db
+-      - run: node testes/rapido.js sync/db
+-      - run: node testes/rapido.js --supabase sync/db
+-      - run: node testes/rapido.js sync/db 2026-05-15
++      - name: Dados de teste (inventados)
++        run: node testes/dados.mjs "$RUNNER_TEMP/db" && node testes/dados.mjs "$RUNNER_TEMP/maio" 2026-05-15
++      - run: node testes/rapido.js "$RUNNER_TEMP/db"
++      - run: node testes/rapido.js --supabase "$RUNNER_TEMP/db"
++      - run: node testes/rapido.js "$RUNNER_TEMP/maio" 2026-05-15
        - name: Humectação foliar na app (estações simuladas)
          run: node testes/folha-app.cjs
        - name: Revisão (aplicações, balanços, observações)
@@ -538,7 +583,7 @@ index df560d7..57659d9 100644
 -export {areaProduto,UNID,JUST,TEST,tf,TN,tratAll,prodLib,insLib,libOf,TPN,tpTag,isFito,isEnd,substs,qtyOf,fdz,fq_,custoOf,campStart,campOf,campLbl,campNow,tratNums,tfCamp,tratStats,parcIS,tratRows,vTrat,janTag,meteoAt,catByName,prodKey,maxOf,splitSA,subsList,prodsOfSA,fold,prodSearch,prodOpts,cbSync,combo,cbAll,pinfo,openTrat,csvTrat,cadernoHtml,FUN,NUT,aduLib,insOf,kgHa,nutAdd,FN,fertNut,fertTot,fertCost,parseNPK,nutTxt,nutParc,fertRows,vFert,csvFert,afterFert,openFert,afterTrat,CAT,catSub,CF,loadCat,nrm,alvoMatch,catOf,nums,isOfU,nOfU,intOfU,nTxt,maxIni,prodOrd,doseOfU,usoTxt,libFromCat,vCat,afterCat,catCheck};
 +export {areaProduto,UNID,JUST,TEST,tf,TN,tratAll,prodLib,insLib,libOf,TPN,tpTag,isFito,isEnd,substs,qtyOf,fdz,fq_,custoOf,campStart,campOf,campLbl,campNow,tratNums,tfCamp,tratStats,parcIS,tratRows,vTrat,janTag,meteoAt,catByName,catHist,libFito,prodKey,maxOf,splitSA,subsList,prodsOfSA,fold,prodSearch,prodOpts,cbSync,combo,cbAll,pinfo,openTrat,csvTrat,cadernoHtml,FUN,NUT,aduLib,insOf,kgHa,nutAdd,FN,fertNut,fertTot,fertCost,parseNPK,nutTxt,nutParc,fertRows,vFert,csvFert,afterFert,openFert,afterTrat,CAT,catSub,CF,loadCat,nrm,alvoMatch,catOf,nums,isOfU,nOfU,intOfU,nTxt,maxIni,prodOrd,doseOfU,usoTxt,libFromCat,vCat,afterCat,catCheck};
 diff --git a/sync/sifito.py b/sync/sifito.py
-index 82496df..4b33f43 100644
+index 82496df..6ce3eed 100644
 --- a/sync/sifito.py
 +++ b/sync/sifito.py
 @@ -3,8 +3,8 @@
@@ -552,17 +597,72 @@ index 82496df..4b33f43 100644
  import json, os, re, sys, time, glob, urllib.request, urllib.parse, datetime as dt
  B = os.path.dirname(os.path.abspath(__file__)); OUT = os.path.join(B, 'sifito_docs')
  # qualquer cultura que mencione pereira (o SIFITO escreve "Macieira; Pereira", "Pereira-nashi", ...)
-@@ -26,7 +26,8 @@ def read_all(ep, flt=''):
+@@ -21,20 +21,58 @@ def post(url, form):
+         except Exception as e:
+             print('nova tentativa:', e, file=sys.stderr); time.sleep(10 * (i + 1))
+     raise SystemExit('SIFITO indisponível')
+-def read_all(ep, flt=''):
+-    out, pg = [], 1
++def pagina(ep, flt, pg, n, total=None):
++    d = post('https://sifito.dgav.pt/tools/' + ep, {'sort': '', 'page': pg, 'pageSize': n, 'group': '', 'filter': flt})
++    t, L = (d.get('Total'), d.get('Data')) if isinstance(d, dict) else (None, None)
++    if type(t) is not int or t < 0: raise ValueError(f'total inválido na página {pg}: {t!r}')
++    if total is not None and t != total: raise ValueError(f'o total mudou de {total} para {t} na página {pg}')
++    cabem = max(0, min(n, t - (pg - 1) * n))
++    if not isinstance(L, list) or len(L) != cabem: raise ValueError(f"a página {pg} trouxe {len(L) if isinstance(L, list) else 'nenhuma'} linhas em vez de {cabem}")
++    return L, t
++def ler_paginas(ep, flt):
++    """Uma consulta inteira. O total e o número de linhas têm de bater certo em todas as páginas, e nenhuma página pode trazer
++    linhas de outra. A DGAV tem algumas linhas iguais, a poucas posições umas das outras: se calharem em páginas diferentes,
++    pede-se essa zona numa só página, e só valem se vierem lá as mesmas linhas."""
++    out, pg, total, onde = [], 1, None, {}
      while True:
-         d = post('https://sifito.dgav.pt/tools/' + ep, {'sort': '', 'page': pg, 'pageSize': 500, 'group': '', 'filter': flt})
-         out += d['Data']
+-        d = post('https://sifito.dgav.pt/tools/' + ep, {'sort': '', 'page': pg, 'pageSize': 500, 'group': '', 'filter': flt})
+-        out += d['Data']
 -        if pg * 500 >= d['Total']: return out
-+        if len(out) >= d['Total']: return out
-+        if not d['Data']: raise SystemExit(f"SIFITO: a resposta parou em {len(out)} de {d['Total']}; nada foi gravado")
++        L, total = pagina(ep, flt, pg, 500, total); ini, rep = len(out), []
++        out += L
++        chaves = [json.dumps(r, sort_keys=True, ensure_ascii=False) for r in L]
++        for i, k in enumerate(chaves, ini):
++            if k in onde: rep += [onde[k], i]
++        onde.update((k, i) for i, k in enumerate(chaves, ini))
++        if rep:
++            a, b = min(rep), max(rep); n = next((n for n in range(b - a + 1, 201) if a // n == b // n), None)
++            if not n: raise ValueError(f'a página {pg} repete linhas de outra')
++            z = a // n; zona = out[z * n:(z + 1) * n]
++            if pagina(ep, flt, z + 1, n, total)[0][:len(zona)] != zona: raise ValueError(f'a página {pg} sobrepõe-se a outra')
++            time.sleep(1)
++        if len(out) == total: return out
          pg += 1; time.sleep(1)
++def read_all(ep, flt=''):
++    """Só vale uma consulta que dê o mesmo em duas leituras seguidas: se a DGAV mudar a lista a meio, há linhas que saltam de
++    página e se perdem sem que nenhuma se repita."""
++    antes = None
++    for i in range(4):
++        try: L = ler_paginas(ep, flt)
++        except ValueError as e: print(f'SIFITO: {ep}: {e}', file=sys.stderr); antes = None; time.sleep(20); continue
++        if L == antes: return L
++        if antes is not None: print(f'SIFITO: {ep}: duas leituras diferentes', file=sys.stderr)
++        antes = L; time.sleep(1)
++    raise SystemExit(f'SIFITO: {ep}: respostas incoerentes; fica o catálogo anterior')
  usos, vistos = [], set()
  for f in FILTROS:
-@@ -63,10 +64,6 @@ idxl = sorted(({'id': f"{p['TipoAutProd']}-{p['NumAutProd']}", 'nome': cl(p['Des
+     for u in read_all('divulgacaousos_read', f):
+         k = (u['TipoAutProd'], u['NumAutProd'], u.get('NomeCultura'), u.get('NomeInimigo'), u.get('Dose'), u.get('IsIr'), u.get('ÉpocaAplic'))
+         if k in vistos: continue
+         vistos.add(k); usos.append(u)
+-prods = {(p['TipoAutProd'], p['NumAutProd']): p for p in read_all('divulgacaoprodutos_read')}
++lista = read_all('divulgacaoprodutos_read')
++prods = {(p['TipoAutProd'], p['NumAutProd']): p for p in lista}
++# a DGAV tem números de autorização dados a dois produtos (em dezembro de 2026, o AV 2354): fica no registo, não é erro de leitura
++if len(prods) != len(lista): print(f'SIFITO: {len(lista) - len(prods)} números de autorização repetidos na lista nacional', file=sys.stderr)
++# todos os produtos com uso em pereira têm de estar na lista nacional
++orfaos = {(u['TipoAutProd'], u['NumAutProd']) for u in usos} - set(prods)
++if orfaos: raise SystemExit(f'SIFITO: {len(orfaos)} produtos com uso em pereira não estão na lista nacional; fica o catálogo anterior')
+ cl = lambda s, n=None: (re.sub(r'\s+', ' ', str(s or '')).strip()[:n] if n else re.sub(r'\s+', ' ', str(s or '')).strip())
+ d10 = lambda s: (s or '')[:10]
+ cat = {}
+@@ -63,10 +101,6 @@ idxl = sorted(({'id': f"{p['TipoAutProd']}-{p['NumAutProd']}", 'nome': cl(p['Des
                 for p in prods.values() if f"{p['TipoAutProd']}-{p['NumAutProd']}" not in cat), key=lambda o: o['nome'].lower())
  os.makedirs(OUT, exist_ok=True)
  for f in glob.glob(os.path.join(OUT, '*.json')): os.remove(f)
@@ -573,7 +673,7 @@ index 82496df..4b33f43 100644
  docs, cur, size = [], [], 0
  for o in lst:
      n = len(json.dumps(o, ensure_ascii=False, separators=(',', ':')))
-@@ -86,19 +83,8 @@ if cur: idocs.append(cur)
+@@ -86,19 +120,8 @@ if cur: idocs.append(cur)
  for i, ps in enumerate(idocs):
      did = f'i{i:02d}'; ids.append(did)
      json.dump({'id': did, 'x': ps}, open(os.path.join(OUT, did + '.json'), 'w'), ensure_ascii=False, separators=(',', ':'))
@@ -743,6 +843,81 @@ index 0000000..e86842d
 + await abrir(p,'t0');await gravar(p);assert.equal((await doc(p,'t0')).produtos[0].sid,undefined);
 + await p.evaluate(()=>{location.hash='catalogo'});await p.waitForSelector('details.catp');if(await p.locator('#cLig').count()){await p.click('#cLig');await p.waitForTimeout(300)}
 + assert.equal((await doc(p,'t0')).produtos[0].sid,undefined);assert.equal((await doc(p,'t1')).produtos[0].sid,'APV-1');assert.deepEqual(p.erros,[]);await p.context().close();
++});
+diff --git a/testes/dados.mjs b/testes/dados.mjs
+new file mode 100644
+index 0000000..6cbb00d
+--- /dev/null
++++ b/testes/dados.mjs
+@@ -0,0 +1,4 @@
++// node testes/dados.mjs PASTA [AAAA-MM-DD] — dados inventados no formato de sync/db, para o testes/rapido.js. Sem rede nem segredos.
++import {mkdirSync,writeFileSync} from 'node:fs';import {join} from 'node:path';import {demo} from './demo.mjs';
++const [pasta,dia=new Date().toLocaleDateString('sv-SE',{timeZone:'Europe/Lisbon'})]=process.argv.slice(2);if(!pasta)throw Error('falta a pasta');
++mkdirSync(pasta,{recursive:true});for(const [c,l] of Object.entries(demo(dia)))writeFileSync(join(pasta,c+'.jsonl'),l.map(o=>JSON.stringify({id:o.id,data:o,version:1})).join('\n')+'\n');
+diff --git a/testes/demo.mjs b/testes/demo.mjs
+new file mode 100644
+index 0000000..b19a9fe
+--- /dev/null
++++ b/testes/demo.mjs
+@@ -0,0 +1,42 @@
++// Dados de demonstração inventados, para ver todos os ecrãs sem tocar na produção.
++const iso=t=>new Date(t).toISOString().slice(0,10),D=864e5;
++const addAno=d=>new Date(Date.parse(d)+90*864e5).toISOString().slice(0,10);
++export function demo(hoje='2026-12-22'){
++ let s=7;const R=()=>(s=s*16807%2147483647)/2147483647,T=Date.parse(hoje),y=+hoje.slice(0,4),n1=x=>+x.toFixed(1),d=n=>iso(T-n*D);
++ const ha=[.92,.61,.78,.45,.83,.52,.37,.58,.4],nomes=['Encosta','Poço Novo','Vale de Cima','Laje','Pinheiro Manso','Ribeira','Casal','Portela','Cerca'];
++ const parcelas=nomes.map((nome,i)=>({id:'p'+i,nome,variedade:'Rocha',portaEnxerto:['BA29','Marmeleiro MA','Sydo'][i%3],area:ha[i],arvores:Math.round(ha[i]*1250),anoPlantacao:2004+i*2,compasso:'4 × 2',rega:'Gota-a-gota',estacao:i<5?'e1':'e2',
++  geo:JSON.stringify({type:'Polygon',coordinates:[(([x,z,w,h])=>[[x,z],[x+w,z+h*.1],[x+w*.95,z+h],[x+w*.05,z+h*.9],[x,z]])([-9.0585+(i%3)*.0022,39.2282+Math.floor(i/3)*.0013,.0018,.001])]})}));
++ const P=(id,nome,subst,tipo,grupo,dose,un,is,maxap,preco)=>({id,nome,subst,tipo,grupo,dose,un,is,maxap,preco});
++ const produtos=[P('f1','Fungal A','captana','Fungicida','M04',300,'g/hL',21,8,14),P('f2','Fungal B','difenoconazol','Fungicida','3',20,'mL/hL',14,4,62),P('f3','Fungal C','fludioxonil','Fungicida','12',60,'g/hL',14,2,95),P('f4','Cobre D','hidróxido de cobre','Fungicida','M01',250,'g/hL',15,3,11),
++  P('i1','Insecta A','clorantraniliprol','Inseticida','28',18,'mL/hL',14,2,210),P('i2','Insecta B','spinetorame','Inseticida','5',30,'g/hL',7,1,180),P('o1','Óleo de verão','óleo parafínico','Inseticida','UN',1,'L/hL',0,3,5),P('r1','Regulador A','ácido giberélico','Regulador de crescimento','',12,'mL/hL',0,2,48)];
++ const insumos=[['a1','Cálcio foliar','Adubo foliar','Cálcio 15 % CaO',0,0,0,15,300,'mL/hL',4],['a2','Boro foliar','Adubo foliar','Boro 11 %',0,0,0,0,100,'mL/hL',6],['a3','Zinco e manganês','Adubo foliar','Zn 5 % Mn 5 %',0,0,0,0,150,'mL/hL',7],['a4','Aminoácidos','Bioestimulante','Aminoácidos 24 %',3,0,0,0,200,'mL/hL',9],['a5','Molhante','Adjuvante','Molhante',0,0,0,0,50,'mL/hL',8],['a6','Nitrato de potássio','Adubo hidrossolúvel','13-0-46',13,0,46,0,25,'kg/ha',1.6],['a7','Magnésio foliar','Adubo foliar','MgO 16 %',0,0,0,0,400,'g/hL',2]]
++  .map(([id,nome,cat,comp,n,p,k,ca,dose,un,preco])=>({id,nome,cat,comp,n,p,k,ca,dose,un,preco,teor:'m/m'}));
++ const L=(id,ini)=>{const f=produtos.find(p=>p.id===id);if(f)return{nome:f.nome,pid:id,subst:f.subst,dose:f.dose,un:f.un,is:f.is,ini};const a=insumos.find(p=>p.id===id);return{nome:a.nome,pid:id,tp:/Adjuv/.test(a.cat)?'adj':'adubo',dose:a.dose,un:a.un}};
++ const tudo=parcelas.map(p=>p.id),A=n1(ha.reduce((a,b)=>a+b,0)),pe='Pedrado (Venturia pyrina)',st='Estenfiliose (Stemphylium vesicarium)',ps='Psila (Cacopsylla pyri)',bi='Bichado-da-fruta (Cydia pomonella)';
++ const tr=(id,data,alvo,l,x={})=>{const ps=x.parcelas||tudo,area=+parcelas.filter(p=>ps.includes(p.id)).reduce((a,p)=>a+p.area,0).toFixed(2);return{id,data,hora:'08:30',alvo,parcelas:ps,parcela:ps[0],area,calda:800,caldaTotal:Math.round(area*800),estado:'Realizado',operador:'Operador',produtos:l,...x}};
++ const treze=[L('f1',st),L('f2',pe),L('f3',st),L('i1',bi),L('i2',ps),L('o1',ps),L('r1','Outro'),...insumos.map(a=>L(a.id))].filter(p=>p.pid!=='a6');
++ const tratamentos=[tr('t1',`${y}-03-14`,pe,[L('f4',pe),L('o1',ps)]),tr('t2',`${y}-04-06`,pe,[L('f1',pe),L('a2'),L('a5')]),tr('t3',`${y}-04-24`,pe,[L('f1',pe),L('f2',pe),L('a1'),L('a4'),L('a5')]),tr('t4',`${y}-05-19`,ps,[L('i2',ps),L('a5')],{parcelas:tudo.slice(0,5)}),
++  tr('t5',`${y}-07-02`,st,treze,{notas:'Aplicação de madrugada, sem vento.',avisos:['O intervalo desde a última aplicação de captana é inferior ao recomendado no rótulo.']}),tr('t6',d(12),pe,[L('f4',pe),L('a5')]),tr('t9',d(3),st,treze,{estadoFen:'00 — Repouso vegetativo (A)'}),tr('t7',d(-4),pe,[L('f4',pe),L('o1',ps),L('a5')],{estado:'Planeado'})];
++ const trabalhos=[['Poda',2],['Poda',5],['Triturar lenha',9],['Corte de erva',26],['Poda',-3],['Monda de frutos',200],['Manutenção da rega',150]].map(([tipo,n],i)=>({id:'w'+i,data:d(n),parcela:'p'+i,tipo,estado:n<0?'Planeado':'Feito',pessoas:3,horas:21,custo:168,notas:i?'':'Falta a linha junto ao caminho.'}));
++ const registos=[[4,'p1','—','00 — Repouso vegetativo (A)'],[230,'p2',ps,''],[190,'p0',bi,''],[176,'p4',st,'']].map(([n,parcela,alvo,estado],i)=>({id:'o'+i,data:d(n),parcela,alvo,estado,sintomas:i===3?'Vi sintomas':'Não vi sintomas',nivel:i===3?2:0,armadilha:i===2?6:'',notas:''}));
++ const regas=[0,1,2,3,4,5].flatMap(i=>['p0','p4'].map((parcela,j)=>({id:'r'+i+j,data:d(150+i*4),parcela,horas:3,mm:4.5,m3:41})));
++ const adubacoes=[['p0',260],['p3',262],['p6',262]].map(([parcela,n],i)=>({id:'ad'+i,data:d(n),parcela,adubo:'Nitrato de potássio',tipo:'Fertirrega',qtd:25,un:'kg/ha',n:3.3,k:11.5}));
++ const fertirrega=[170,184].map((n,i)=>({id:'ft'+i,data:d(n),parcelas:tudo.slice(0,4),area:2.76,estado:'Realizado',adubos:[{nome:'Nitrato de potássio',pid:'a6',dose:25,un:'kg/ha'}],notas:''}));
++ const calibres=[[205,32],[191,39],[177,45],[163,51],[149,57],[135,62]].flatMap(([n,m],i)=>['p0','p4'].map((parcela,j)=>({id:'c'+i+j,data:d(n),parcela,diam:Array.from({length:20},()=>Math.round(m+j*2+(R()-.5)*8)).join(' ')})));
++ const producoes=[y-3,y-2,y-1,y].flatMap((a,i)=>parcelas.map((p,j)=>({id:`k${i}${j}`,data:`${a}-08-${18+j%6}`,parcela:p.id,kg:Math.round(p.area*(24000+R()*14000)*(i===1?.7:1)),calibre:'65-70',categoria:'I',destino:'Cooperativa',preco:i===3&&j>5?null:n1(.6+i*.05+R()*.1),palotes:Math.round(p.area*90)})));
++ const equipamentos=[{id:'q1',nome:'Trator',tipo:'Trator',marca:'Exemplo 80F',ano:2018,potencia:80,horas:3120,seguro:d(-20),revisao:d(-90)},{id:'q2',nome:'Pulverizador',tipo:'Pulverizador',marca:'Turbina 1000',cap:1000,ipp:d(-40)}];
++ const ref=k=>(produtos.some(p=>p.id===k)?'produtos:':'insumos:')+k;
++ const entradas=[{id:'en1',tipo:'entrada',data:`${y}-02-20`,fornecedor:'Agro Exemplo',fatura:'FT 1/204',linhas:[['f1',60,'kg',14],['f2',6,'L',62],['f3',9,'kg',95],['f4',20,'kg',11],['i1',3,'L',210],['o1',200,'L',5],['a1',40,'L',4],['a5',12,'L',8]].map(([k,q,u,preco])=>({ref:ref(k),q,u,preco}))}];
++ const orcamentos=[['Agro Exemplo',13.2,60],['Cooperativa Exemplo',12.4,64.5],['Campo Verde',14.1,58]].map(([fornecedor,a,b],i)=>({id:'z'+i,data:d(6+i),fornecedor,itens:[{nome:'Fungal A',ref:'produtos:f1',q:10,u:'kg',preco:a*10,pu:a,iva:'sem'},{nome:'Fungal B',ref:'produtos:f2',q:1,u:'L',preco:b,pu:b,iva:'sem'}]}));
++ // meteorologia: três campanhas, com ciclo diário e anual
++ const meteo=[],N=1150;for(const est of['e1','e2'])for(let i=N;i>=0;i--){const t=T-i*D,data=iso(t),doy=(t-Date.parse(data.slice(0,4)+'-01-01'))/D,base=15.5-6.5*Math.cos((doy-20)/365*6.283)+(R()-.5)*5,chove=R()<(doy>270||doy<110?.38:.06);
++  const h=Array.from({length:i?24:11},(_,k)=>{const c=Math.cos((k-15)/24*6.283),p=chove&&R()<.3?n1(R()*2.4):0,hr=Math.round(Math.min(99,Math.max(35,78-c*18+(chove?12:0)+(R()-.5)*8)));return{h:k,t:n1(base+c*5+(est==='e2'?.4:0)),hr,p,v:n1(6+R()*10),g:n1(14+R()*20),rad:k>7&&k<18?Math.round(420*Math.sin((k-7)/11*3.14)*(chove?.4:1)):0,...(est==='e2'&&i<60?{w:p||hr>92?70:5,wCh:1}:{}),...(est==='e1'&&i===2&&k<9?{viz:'e2'}:{})}});
++  const ts=h.map(x=>x.t);meteo.push({id:est+'_'+data,est,data,fonte:i===2&&est==='e1'?'Ecowitt + Vale (estação vizinha)':'Ecowitt',tmin:Math.min(...ts),tmax:Math.max(...ts),tmed:n1(ts.reduce((a,b)=>a+b)/ts.length),hr:Math.round(h.reduce((a,x)=>a+x.hr,0)/h.length),chuva:n1(h.reduce((a,x)=>a+x.p,0)),molh:h.filter(x=>x.p>=.2||x.hr>=90).length,h})}
++ const dias=Array.from({length:7},(_,i)=>d(-i)),hs=dias.flatMap(x=>Array.from({length:24},(_,k)=>x+'T'+String(k).padStart(2,'0')+':00')),chuva=[1.2,0,0,6.4,2.1,0,0];
++ const previsao={id:'previsao',local:'Demonstração',lat:39.2,lon:-9,fonte:'Dados de demonstração',atualizado:hoje+'T10:00:00Z',d:{time:dias,wc:[61,2,1,63,61,3,0],tmax:[15,16,17,14,13,14,15],tmin:[8,6,5,9,8,6,4],p:chuva,pp:[70,10,5,90,75,20,5],w:[18,10,9,26,21,12,8],g:[34,20,18,52,41,24,16],et0:[.8,1,1.1,.6,.7,.9,1],sr:dias.map(()=>'07:51'),ss:dias.map(()=>'17:20')},
++  h:{time:hs,t:hs.map((_,i)=>n1(10.5-4.5*Math.cos((i%24-3)/24*6.283))),hr:hs.map((_,i)=>Math.round(80+14*Math.cos((i%24-3)/24*6.283))),p:hs.map((_,i)=>i%24>4&&i%24<11?n1(chuva[i/24|0]/6):0),pp:hs.map((_,i)=>chuva[i/24|0]?60:5),wc:hs.map((_,i)=>chuva[i/24|0]?61:2),w:hs.map((_,i)=>8+i%24%9),g:hs.map((_,i)=>16+i%24%14),lw:hs.map((_,i)=>i%24<9?70:10),rad:hs.map((_,i)=>i%24>7&&i%24<18?220:0)},
++  mod:Object.fromEntries(['ECMWF','DWD ICON'].map(m=>[m,{p:chuva,tmax:[15,16,17,14,13,14,15],tmin:[8,6,5,9,8,6,4]}]))};
++ const ts=T/1000+11*3600-600,ag=x=>({dia:hoje,ts,t:13.4,hr:88,v:7.2,raj:14,rajMax:31,dir:220,chuvaDia:1.8,tmin:8.6,tmax:14.1,rad:210,uv:1,pres:1019,...x});
++ return{parcelas,estacoes:[{id:'e1',nome:'Encosta',local:'Demonstração',lat:39.23,lon:-9.05,alt:128,ecowitt:'demo'},{id:'e2',nome:'Vale',local:'Demonstração',lat:39.23,lon:-9.05,alt:96,ecowitt:'demo'}],equipamentos,tratamentos,produtos,insumos,entradas,regas,fertirrega,adubacoes,trabalhos,registos,calibres,producoes,orcamentos,meteo,
++  config:[{id:'geral',estacao:'e1',nome:'Quinta de demonstração'},previsao,{id:'agora',lido:new Date(ts*1000+3e5).toISOString(),e1:ag({}),e2:ag({t:13.9,v:12,folha:{canal:1,canais:[1],valor:7,ts}})},{id:'vigia',visto:hoje+'T10:50:00Z',prob:{}},{id:'copia',feita:hoje+'T03:20:00Z',ensaiada:hoje+'T03:22:00Z',documentos:2946,bytes:1.9e6,conteudo:13.3e6,ate:addAno(hoje)},{id:'estado',mes:hoje.slice(0,7),desde:hoje.slice(0,8)+'01T00:05:00Z',rede:7.1e8,dia:hoje,wu:55,ec:140,completas:9,passagens:[...Array(31)].map((_,i)=>Math.floor(ts/60)-i*46)},{id:'sync',e1:{last:hoje+'T10:45:00Z',fonte:'Ecowitt'},e2:{last:hoje+'T10:45:00Z',fonte:'Ecowitt'}}]};
++}
+diff --git a/testes/privacidade.mjs b/testes/privacidade.mjs
+index f294c95..651c796 100644
+--- a/testes/privacidade.mjs
++++ b/testes/privacidade.mjs
+@@ -24,3 +24,12 @@ test('O .gitignore recusa os ficheiros privados',()=>{
+  for(const f of ['dados/historico.json','historico (1).json','pomar-backup-2026-12-22.json','Tratamentos2026.xlsx','parcelas.geojson','sync/db/meteo.jsonl','fatura.pdf'])
+   assert.doesNotThrow(()=>execFileSync('git',['check-ignore','-q','--no-index',f]),f);
+ });
++test('O que corre sozinho a cada envio de código não tem segredos nem consulta a base real',()=>{
++ let automaticos=0;
++ for(const f of ficheiros.filter(f=>/^\.github\/workflows\/.*\.ya?ml$/.test(f)&&existsSync(f))){
++  const t=readFileSync(f,'utf8').split('\n').map(l=>l.replace(/(^|\s)#.*$/,'')).join('\n'),on=/^on:(.*(?:\n(?:[ \t].*)?)*)/m.exec(t)?.[1]||'';
++  if(!/\b(push|pull_request|pull_request_target|workflow_run)\b/.test(on))continue;automaticos++;
++  assert.doesNotMatch(t,/\bsecrets\b/,f+' usa segredos');assert.doesNotMatch(t.slice(t.search(/^jobs:/m)),/supabase\.(co|py)|mista_leitura|sensores\.py|ensaios\/contar/,f+' consulta serviços reais');
++ }
++ assert.ok(automaticos>=1);
 +});
 diff --git a/testes/revisao-apv.mjs b/testes/revisao-apv.mjs
 new file mode 100644
@@ -959,6 +1134,144 @@ index 0000000..2698177
 +        self.assertEqual(self.ativos(), ['APV-1', 'APV-2', 'APV-3']); self.assertEqual(sum(len(d.get('x', [])) for d in Base.docs.values()), 697); self.assertEqual(len(Base.posts), 1)
 +
 +if __name__ == '__main__': unittest.main()
+diff --git a/testes/test_dgav_leitura.py b/testes/test_dgav_leitura.py
+new file mode 100644
+index 0000000..e0f3b5b
+--- /dev/null
++++ b/testes/test_dgav_leitura.py
+@@ -0,0 +1,70 @@
++"""Mais casos de paginação da DGAV (tudo inventado, sem rede): python3 testes/test_dgav_leitura.py
++Resposta incoerente → nada é escrito nem gravado; incoerente só à primeira → recomeça a consulta e grava."""
++import contextlib, io, json, shutil, unittest
++from unittest import mock
++from urllib.parse import parse_qs
++from test_catalogo import T as _Base, Base, SYNC, supabase
++linha = lambda n: {'TipoAutProd': 'APV', 'NumAutProd': n, 'DesignCom': f'Produto {n}', 'SaSin': 'x', 'NomeCultura': 'Pereira', 'NomeInimigo': 'Pedrado', 'Funcao': 'Fungicida',
++    'TipoUtilDivulg1': 'Uso profissional', 'NºMaxAplic': '2', 'Concentracao': '', 'VolumeCalda': '', 'Dose': '1 kg/ha', 'IsIr': '7', 'ÉpocaAplic': '', 'Condições': '', 'ArLivreProtInt': 'A'}
++
++class Leitura(_Base):
++    def corre(self, estraga, vezes=99, usos=1200, prods=1300, iguais=()):
++        """estraga(lista, pg, linhas, total) → (linhas, total) a devolver; só nas primeiras `vezes` em que mexe em alguma coisa."""
++        self.antiga('2026-01-01', list(range(1, usos + 1)), por=200, indice=range(usos + 1, prods + 1)); antes = json.dumps(Base.docs); mexeu = [0]
++        def abre(rq, timeout=0):
++            q = parse_qs(rq.data.decode()); pg, tam = int(q['page'][0]), int(q['pageSize'][0]); u = 'usos_read' in rq.full_url
++            total = (usos if 'ereira' in q['filter'][0] else 0) if u else prods; L = [linha(n) for n in range(1, total + 1)]
++            if u and total:
++                for n in iguais: L.insert(n + 1, linha(n))   # como na DGAV: o mesmo uso escrito duas vezes, perto
++                total = len(L)
++            L = L[(pg - 1) * tam:pg * tam]
++            if total and tam == 500 and mexeu[0] < vezes:
++                r = estraga('usos' if u else 'prods', pg, L, total)
++                if r: mexeu[0] += 1; L, total = r
++            return io.BytesIO(json.dumps({'Data': L, 'Total': total}).encode())
++        s = self.p / 'sync'; shutil.rmtree(s, ignore_errors=True); s.mkdir(); shutil.copy(SYNC / 'sifito.py', s); f = s / 'sifito.py'; erro = None
++        with mock.patch('urllib.request.urlopen', abre), contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
++            try: exec(compile(f.read_text(), str(f), 'exec'), {'__file__': str(f), '__name__': '__main__'})
++            except SystemExit as e: erro = str(e)
++        if not erro:
++            with contextlib.redirect_stdout(io.StringIO()): supabase.gravar(str(s / 'batches_sifito.json'))
++        return erro, json.dumps(Base.docs) == antes and not Base.posts, (s / 'batches_sifito.json').exists()
++    CASOS = {
++        'uma linha da página anterior na seguinte': lambda q, pg, L, t: ([linha(500)] + L[1:], t) if pg == 2 else None,
++        'a página seguinte começa dez linhas antes': lambda q, pg, L, t: ([linha(n) for n in range(491, 501)] + L[:-10], t) if pg == 2 else None,
++        'a primeira página outra vez': lambda q, pg, L, t: ([linha(n) for n in range(1, 501)], t) if pg == 2 else None,
++        'última página igual ao fim da primeira': lambda q, pg, L, t: ([linha(n) for n in range(1, len(L) + 1)], t) if pg == 3 else None,
++        'página curta a meio': lambda q, pg, L, t: (L[:-1], t) if pg == 2 else None,
++        'página vazia': lambda q, pg, L, t: ([], t) if pg == 3 else None,
++        'página com linhas a mais': lambda q, pg, L, t: (L + [linha(9999)], t) if pg == 1 else None,
++        'total desce': lambda q, pg, L, t: (L, 1000) if pg == 2 else None,
++        'total sobe': lambda q, pg, L, t: (L, t + 1) if pg == 3 else None,
++        'total em texto': lambda q, pg, L, t: (L, str(t)),
++        'sem linhas': lambda q, pg, L, t: (None, t) if pg == 1 else None}
++    def test_incoerente_mantem_o_anterior(self):
++        for nome, f in self.CASOS.items():
++            for alvo in ('usos', 'prods'):
++                with self.subTest(nome, lista=alvo):
++                    Base.posts = []; erro, igual, escreveu = self.corre(lambda q, *a: f(q, *a) if q == alvo else None)
++                    self.assertIn('fica o catálogo anterior', erro or ''); self.assertTrue(igual); self.assertFalse(escreveu)
++    def test_incoerente_so_uma_vez_recomeca(self):
++        for nome, f in self.CASOS.items():
++            with self.subTest(nome):
++                Base.posts = []; erro, _, _ = self.corre(f, vezes=1); self.assertIsNone(erro); self.assertEqual(len(Base.posts), 1)
++                self.assertEqual(len(self.ativos()), 1200); self.assertEqual(Base.docs['_retirados']['r'], [])
++    def test_linhas_iguais_da_dgav_sao_aceites(self):
++        # dentro da página, na fronteira (posições 500 e 502) e duas ao mesmo tempo
++        for iguais in ((60,), (499,), (500,), (75, 499, 1000)):
++            with self.subTest(iguais): Base.posts = []; erro, _, _ = self.corre(lambda *a: None, iguais=iguais); self.assertIsNone(erro); self.assertEqual(len(self.ativos()), 1200); self.assertEqual(Base.docs['_retirados']['r'], [])
++    def test_linha_que_salta_de_pagina_sem_repeticao(self):
++        # a lista perde a linha 1 entre a página 1 e a 2 e ganha outra no fim: o total não muda, nada se repete e a 501 perde-se
++        f = lambda q, pg, L, t: ([linha(n) for n in range((pg - 1) * 500 + 2, min(pg * 500, t) + 2)], t) if pg > 1 and q == 'usos' else None
++        Base.posts = []; erro, _, _ = self.corre(f, vezes=2); self.assertIsNone(erro); self.assertIn('APV-501', self.ativos()); self.assertEqual(Base.docs['_retirados']['r'], [])
++    def test_listas_que_nao_concordam(self):
++        falta = lambda q, pg, L, t: (L[:-1] + [linha(5000)], t) if q == 'prods' and pg == 1 else None
++        Base.posts = []; erro, igual, _ = self.corre(falta); self.assertIn('fica o catálogo anterior', erro or ''); self.assertTrue(igual)
++    def test_o_mesmo_numero_em_dois_produtos_nao_impede_a_atualizacao(self):
++        dois = lambda q, pg, L, t: (L[:-1] + [{**linha(1300), 'DesignCom': 'Outro'}, L[-1]], t + 1) if q == 'prods' and pg == 3 else (L, t + 1) if q == 'prods' else None
++        Base.posts = []; erro, _, _ = self.corre(dois); self.assertIsNone(erro); self.assertEqual(len(self.ativos()), 1200); self.assertEqual(Base.docs['_retirados']['r'], [])
++
++if __name__ == '__main__': raise SystemExit(not unittest.TextTestRunner().run(unittest.TestSuite(map(Leitura, ('test_incoerente_mantem_o_anterior', 'test_incoerente_so_uma_vez_recomeca', 'test_linhas_iguais_da_dgav_sao_aceites', 'test_linha_que_salta_de_pagina_sem_repeticao', 'test_listas_que_nao_concordam', 'test_o_mesmo_numero_em_dois_produtos_nao_impede_a_atualizacao')))).wasSuccessful())
+diff --git a/testes/teste_paginas.py b/testes/teste_paginas.py
+new file mode 100644
+index 0000000..1bbc529
+--- /dev/null
++++ b/testes/teste_paginas.py
+@@ -0,0 +1,56 @@
++"""Guardar em testes/teste_paginas.py e executar com python3 testes/teste_paginas.py.
++Apenas dados inventados. Não faz pedidos à DGAV nem à base real."""
++import contextlib, io, json, shutil, unittest
++from unittest import mock
++from urllib.parse import parse_qs
++from test_catalogo import T as _Base, Base, SYNC, supabase
++
++class PaginasDGAV(_Base):
++    def simular(self, caso):
++        self.antiga('2026-01-01', list(range(1,601)), por=200, indice=(601,))
++        def abrir(req, timeout=0):
++            q = parse_qs(req.data.decode())
++            pg = int(q['page'][0])
++            usos = 'usos_read' in req.full_url
++            total = (600 if 'ereira' in q['filter'][0] else 0) if usos else 601
++            ids = list(range(1,total+1))[(pg-1)*500:pg*500]
++            if usos and total and pg==2:
++                if caso == 'repetida': ids = list(range(1,501))
++                if caso == 'sobreposta': ids = list(range(1,101))
++                if caso == 'total_variavel': total, ids = 500, []
++            dados = [dict(TipoAutProd='APV',NumAutProd=n,DesignCom=f'Produto {n}',SaSin='x',
++                          NomeCultura='Pereira',NomeInimigo='Pedrado',Funcao='Fungicida',
++                          TipoUtilDivulg1='Uso profissional',Concentracao='',VolumeCalda='',Dose='1 kg/ha',
++                          IsIr='7',ÉpocaAplic='',Condições='',ArLivreProtInt='A',**{'NºMaxAplic':'2'}) for n in ids]
++            return io.BytesIO(json.dumps({'Data': dados, 'Total': total}).encode())
++        s = self.p / 'sync'
++        s.mkdir()
++        f = s / 'sifito.py'
++        shutil.copy(SYNC / 'sifito.py',f)
++        with mock.patch('urllib.request.urlopen', abrir), contextlib.redirect_stdout(io.StringIO()):
++            exec(compile(f.read_text(),str(f),'exec'),{'__file__':str(f),'__name__':'__main__'})
++        with contextlib.redirect_stdout(io.StringIO()):
++            supabase.gravar(str(s/'batches_sifito.json'))
++    def verificar(self, caso):
++        rejeitada = False
++        try:
++            self.simular(caso)
++        except SystemExit as exc:
++            rejeitada = True
++            print('recusa', caso, str(exc)[:160])
++        print(caso, 'ativos',len(self.ativos()),'retirados',len(Base.docs.get('_retirados',{}).get('r',[])),'escritas',len(Base.posts))
++        if caso == 'normal':
++            self.assertFalse(rejeitada)
++            self.assertEqual(len(Base.posts),1)
++        else:
++            self.assertEqual(len(Base.posts),0,'não gravar uma resposta inconsistente')
++            self.assertTrue(rejeitada)
++        self.assertEqual(len(self.ativos()),600)
++    def test_normal(self): self.verificar('normal')
++    def test_repetida(self): self.verificar('repetida')
++    def test_sobreposta(self): self.verificar('sobreposta')
++    def test_total_variavel(self): self.verificar('total_variavel')
++
++if __name__ == '__main__':
++    suite = unittest.TestSuite(PaginasDGAV('test_'+caso) for caso in ('normal','repetida','sobreposta','total_variavel'))
++    raise SystemExit(not unittest.TextTestRunner().run(suite).wasSuccessful())
 -- 
 2.43.0
 
