@@ -23,6 +23,8 @@ jobs:
 
 Segredos do `approcha-copias`: `SUPABASE_URL`, `SUPABASE_SERVICE_KEY` e `COPIA_CHAVE` (palavra-passe com 16 ou mais caracteres, criada pelo dono e guardada também fora do GitHub). **Sem ela a cópia não se abre.** Uma vez por mês convém descarregar uma para o computador.
 
+**Primeira cópia: 30-12-2026, 23h41** — 1621 documentos, reposta e comparada; depois descarregada do armazenamento e reposta outra vez pelo «Ensaio de recuperação» (`recuperar.yml` do `approcha-copias`, à mão, sem acesso ao Supabase). Guardada até 30-03-2027.
+
 ## Cópia manual na app (`js/copia.js`)
 Definições › Exportar cópia de segurança: todos os documentos da base tal como lá estão, incluindo o catálogo DGAV, com contagens e soma de controlo (`_formato: approcha-docs`, v2). Sem rede, exporta o que está no aparelho e diz isso no ficheiro.
 Restaurar lê esse formato e o antigo (`{coleção:[registos]}`), mostra primeiro o que falta, **nunca apaga** e só troca o que mudou depois da cópia se o dono o pedir. Na meteorologia só acrescenta dias em falta; `config/*` automático e catálogo existente ficam. Um registo igual com outro id não se repete. No fim relê a base e compara.

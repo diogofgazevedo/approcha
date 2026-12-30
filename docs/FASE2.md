@@ -38,3 +38,9 @@ depois da passagem definitiva **com a escrita no Supabase** (pedidos, tráfego, 
 4. Uma semana estável → decidir o repositório privado.
 
 Parar ou reverter: em Cloudflare › `approcha-tempo` › Settings, apagar o Cron Trigger (ou o Worker inteiro). Em sombra, nada na app depende dele.
+
+## Credenciais e validade dos tokens (`credenciais.mjs`)
+Workflow `credenciais.yml` (à mão) → `/credenciais`, com a assinatura do relatório. Diz, sem valores, que segredos existem e se funcionam:
+Supabase com um só `GET` do id de `config/agora` (chave secreta e dono certos); GitHub com um pedido de lançamento num ramo que não existe (422 = tem permissão, 403 = não tem; nada corre); `NTFY_TOPICO` só pelo formato, sem enviar. Não prova a escrita no Supabase, que só se vê na passagem definitiva.
+Aviso de validade dos dois tokens do GitHub aos 30, 14, 7, 3 e 1 dias, e se forem recusados: verificado uma vez por dia, das 9h às 22h. Segue pelo ntfy; sem ele, fica em fila.
+Publica-se só com aprovação (a `main` publica o Worker): os dois commits «Worker: …» de 30-12-2026 deste ramo aplicam-se sozinhos sobre a `main`.
