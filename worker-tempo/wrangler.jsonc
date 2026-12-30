@@ -12,5 +12,5 @@
   "observability": { "enabled": true },
   "durable_objects": { "bindings": [{ "name": "DIARIO", "class_name": "Diario" }] },
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Diario"] }],
-  "vars": { "REPO": "diogofgazevedo/approcha", "TAREFA": "hora.yml" }
+  "vars": { "SUPABASE_URL": "https://tyhbdpkaxyixbafcgwbn.supabase.co", "REPO": "diogofgazevedo/approcha", "TAREFA": "hora.yml" }
 }
