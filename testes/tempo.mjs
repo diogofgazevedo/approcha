@@ -54,7 +54,7 @@ const falso=()=>{const d={linhas:new Map(),estado:{},ops:0};return{d,idFromName:
 test('passagem: poucos pedidos, só para os três destinos previstos, e o aviso repete-se até ser entregue',async()=>{
  const D=caso('2026-12-22T09:00:00Z'),DIARIO=falso(),env={EC_APP:'a',EC_KEY:'b',NTFY_TOPICO:' topico ',GITHUB_TOKEN_VIGIA:'g',RELATORIO_SECRET:'r',REPO:'a/b',TAREFA:'hora.yml',DIARIO},vistos=[];let ntfyOk=false;
  const f=async(u,i)=>{const h=new URL(u).host;vistos.push([i?.method||'GET',h]);if(h==='ntfy.sh')return new Response('',{status:ntfyOk?200:429});if(h==='api.github.com')return Response.json({workflow_runs:[{id:1,event:'schedule',status:'completed',conclusion:'success',created_at:'2026-12-22T08:00:00Z',updated_at:'2026-12-22T08:01:00Z'}]});return busca(D)(u)};
- let r=await passagem(env,D.agora*1e3,f,()=>D.agora*1e3);assert.equal(r.pedidos,6);assert.equal(vistos.length,6);assert.match(r.erroNtfy,/429/);assert.equal(DIARIO.d.estado.fila.length,1);
+ let r=await passagem(env,D.agora*1e3,f,()=>D.agora*1e3);assert.equal(r.pedidos,7);assert.equal(vistos.length,7,'uma vez por dia, mais um: a validade do token');assert.match(r.erroNtfy,/429/);assert.equal(DIARIO.d.estado.fila.length,1);
  assert.deepEqual([...new Set(vistos.map(v=>v.join(' ')))].sort(),['GET api.ecowitt.net','GET api.github.com','POST ntfy.sh']);
  ntfyOk=true;r=await passagem(env,D.agora*1e3+9e5,f,()=>D.agora*1e3+9e5);assert.match(r.avisos,/ligada/);assert.equal(r.erroNtfy,null);assert.deepEqual(DIARIO.d.estado.fila,[]);
  r=await passagem(env,D.agora*1e3+18e5,f,()=>D.agora*1e3+18e5);assert.equal(r.avisos,null);assert.equal(r.pedidos,5);assert.equal(DIARIO.d.linhas.size,3);

@@ -8,6 +8,7 @@ on:
     inputs:
       ref: { type: string, default: main }
       guardar: { type: boolean, default: false }
+      anotar: { type: boolean, default: false }   # escreve config/copia na base, para o painel Estado do sistema; sem isto a cópia só lê
     secrets:
       SUPABASE_URL: { required: true }
       SUPABASE_SERVICE_KEY: { required: true }
@@ -59,7 +60,7 @@ jobs:
       - if: env.GUARDAR
         uses: actions/upload-artifact@v4
         with: { name: copia-approcha, path: '${{ runner.temp }}/pronta', retention-days: 90, compression-level: 0, if-no-files-found: error }
-      - if: env.GUARDAR
+      - if: env.GUARDAR && inputs.anotar
         name: Anotar no painel Estado do sistema
         env: { SUPABASE_URL: '${{ secrets.SUPABASE_URL }}', SUPABASE_SERVICE_KEY: '${{ secrets.SUPABASE_SERVICE_KEY }}' }
         run: python3 sync/copia.py registar "$RUNNER_TEMP/d.gz" "$DIAS"
