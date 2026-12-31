@@ -12,7 +12,7 @@ concurrency: { group: 'testes-${{ github.ref }}', cancel-in-progress: true }
 jobs:
   grupo:
     name: ${{ matrix.nome }}
-    runs-on: ubuntu-slim
+    runs-on: ubuntu-latest
     timeout-minutes: 10
     strategy:
       fail-fast: false
