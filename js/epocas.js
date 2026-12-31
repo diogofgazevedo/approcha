@@ -81,6 +81,10 @@ export const PRIORIDADES=[
  {ordem:['epoca','agenda','previsao','riscos'],novos:['adubacoes','trabalhos','producoes']}     // Pós-colheita: balanço e adubação
 ];
 
+// À vista: alertas, tempo e o que há para fazer. A época e os últimos registos ficam em «Ver mais».
+// Os riscos só vão para lá quando estão todos baixos ou fora de época: um risco em atenção ou alto nunca fica escondido.
+export const aVista=(k,aviso)=>k==='previsao'||k==='agenda'||(k==='riscos'&&aviso);
+
 // Os valores em falta ficam por preencher. Um total só se apresenta com o âmbito indicado.
 export function destaques(ctx,e=fasePainel(ctx.hoje,ctx.marcos,ctx.producoes)){
  const {hoje,trabalhos=[],regas=[],calibres=[],registos=[],meteo=[],frio,necessidade,media}=ctx;

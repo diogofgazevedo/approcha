@@ -6,7 +6,7 @@ const FOTOS=['inverno','gomos','fim','frutinho','jovem','tres','pera','carga','l
 // O jsdelivr é imitado por outro servidor local, para se provar também a parte do service worker que guarda as bibliotecas.
 const CHART=process.env.CHART_JS;
 const ROTAS=['painel','caderno','parcelas','mapa','estacoes','equipamentos','meteo','previsao','frio','frio-detalhe','comparar','modelos','tratamentos','produtos','insumos','catalogo','stock','orcamentos','trabalhos','registos','calibres','regas','fertirrega','adubacoes','producoes','definicoes','estado'];
-(async()=>{const {demo}=await import('./demo.mjs'),{PRIORIDADES}=await import('../js/epocas.js'),visto={};
+(async()=>{const {demo}=await import('./demo.mjs'),{PRIORIDADES,aVista}=await import('../js/epocas.js'),visto={};
  const cdn=http.createServer((q,r)=>{const h={'content-type':TIPO['.js'],'access-control-allow-origin':'*'};if(/supabase-js/.test(q.url)){r.writeHead(200,h);return r.end(fs.readFileSync(path.join(__dirname,'supabase_falso.js')))}
   if(/chart\.umd/.test(q.url)){r.writeHead(200,h);return r.end(CHART?fs.readFileSync(CHART):'/* sem gráficos */')}r.writeHead(404,h);r.end()}).listen(0,'127.0.0.1');
  await new Promise(r=>cdn.once('listening',r));const C='http://127.0.0.1:'+cdn.address().port;
@@ -53,10 +53,11 @@ const ROTAS=['painel','caderno','parcelas','mapa','estacoes','equipamentos','met
    await p.goto('http://approcha.local/index.html#painel');await p.waitForSelector('#phero');assert.equal(await p.getAttribute('#phero','data-foto'),foto,dia);
    assert.match(await p.evaluate(()=>getComputedStyle(document.querySelector('#phero')).backgroundImage),new RegExp('ciclo/'+foto+'\\.webp'));
    // ordem dos blocos e atalhos de registo próprios da época; os alertas ativos ficam sempre antes de tudo
-   const v=await p.evaluate(()=>{const y=e=>e?Math.round(e.getBoundingClientRect().top+scrollY):null,h=t=>[...document.querySelectorAll('#main h2')].find(x=>x.textContent.trim()===t);
-    return{n:+document.querySelector('.ep-faixa').className.match(/ep-(\d)/)[1],pos:{epoca:y(document.querySelector('.ep-faixa')),riscos:y(h('Riscos')),agenda:y(h('Próximos dias no pomar'))},alerta:y(document.querySelector('.alc')),novos:[...document.querySelectorAll('#main .steps~.row [data-new],#main .note~.row [data-new]')].map(b=>b.dataset.new),cartoes:[...document.querySelectorAll('.ep-pista')].map(x=>x.textContent.trim())}});
-   const P=PRIORIDADES[v.n];assert.deepEqual(Object.keys(v.pos).sort((a,b)=>v.pos[a]-v.pos[b]),P.ordem.filter(k=>k!=='previsao'),dia+' ordem');assert.deepEqual(v.novos,P.novos,dia+' atalhos');
-   if(dia>'2026-03-01'&&dia<'2026-08-31')assert.ok(v.alerta<Math.min(...Object.values(v.pos)),dia+' alertas primeiro');
+   const v=await p.evaluate(()=>{const y=e=>e?.checkVisibility()?Math.round(e.getBoundingClientRect().top+scrollY):null,h=t=>[...document.querySelectorAll('#main h2')].find(x=>x.textContent.trim()===t);
+    return{n:+document.querySelector('.ep-faixa').className.match(/ep-(\d)/)[1],pos:{epoca:y(document.querySelector('.ep-faixa')),riscos:y(h('Riscos')),agenda:y(h('Próximos dias no pomar'))},alerta:y(document.querySelector('.alc')),mais:y(document.querySelector('[data-det=painelMais]')),aviso:[...document.querySelectorAll('a.kpi[href="#modelos"] .v')].some(x=>/Atenção|Risco alto/.test(x.textContent)),guardados:document.querySelectorAll('[data-det=painelMais] .ep-faixa,[data-det=painelMais] #pRec .diLinha').length,novos:[...document.querySelectorAll('#main .steps~.row [data-new],#main .note~.row [data-new]')].map(b=>b.dataset.new),cartoes:[...document.querySelectorAll('.ep-pista')].map(x=>x.textContent.trim())}});
+   const P=PRIORIDADES[v.n];const vis=Object.keys(v.pos).filter(k=>v.pos[k]!==null);
+   assert.deepEqual(vis.sort((a,b)=>v.pos[a]-v.pos[b]),P.ordem.filter(k=>k!=='previsao'&&aVista(k,v.aviso)),dia+' ordem');assert.equal(v.pos.riscos!==null,v.aviso,dia+' um risco em atenção ou alto fica sempre à vista');assert.ok(v.guardados>1&&v.mais>Math.max(...vis.map(k=>v.pos[k])),dia+' o resto em «Ver mais»');assert.deepEqual(v.novos,P.novos,dia+' atalhos');
+   if(dia>'2026-03-01'&&dia<'2026-08-31')assert.ok(v.alerta<Math.min(...vis.map(k=>v.pos[k])),dia+' alertas primeiro');
    visto[v.n]=v.cartoes.join(' · ');await c.close()}
   assert.equal(new Set(Object.values(visto)).size,5,'indicadores próprios de cada época');console.log('OK · Indicadores, ordem e atalhos próprios das cinco épocas');if(process.env.VER)console.log(visto)
   console.log('OK · A capa acompanha as nove fases');

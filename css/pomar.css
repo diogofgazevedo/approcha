@@ -90,11 +90,9 @@ main{margin-inline:auto;padding-top:18px}
 @media(min-width:1100px){
  #main[data-vista=painel]{display:grid;grid-template-columns:1fr 1fr;column-gap:18px;align-content:start}
  #main[data-vista=painel]>*{grid-column:1/-1}
- #main[data-vista=painel]>.arQuick{grid-column:2;grid-row:4;margin:0 0 16px;align-items:stretch}
+ #main[data-vista=painel]>.arQuick{margin:0 0 16px;align-items:stretch}
  #main[data-vista=painel]>.arQuick button{flex-direction:column;padding:12px 4px;gap:14px}
  #main[data-vista=painel]>.arQuick svg{width:32px;height:32px}
- #main[data-vista=painel]>.arQuick:has(+.diRec)+.diRec{grid-column:1;grid-row:4}
- #main[data-vista=painel]>.arQuick:not(:has(+.diRec)){grid-column:1/-1}
 }
 @media(max-width:900px){
  .diBar{margin-bottom:14px;padding-bottom:0;border-bottom:0}
@@ -128,8 +126,6 @@ main{margin-inline:auto;padding-top:18px}
 .diComo{margin-bottom:14px;font-size:14px}
 .diVoltas[open] summary{margin-bottom:10px}
 .diPomar:before{content:"";display:block;height:82px;border-radius:12px;background:var(--capa,url("../img/ciclo/linhas.webp")) center 48%/cover;margin-bottom:16px}
-@media(min-width:1100px){#main[data-vista=painel]>.arQuick:has(+.diRec){grid-template-columns:1fr;display:grid;gap:10px}
-#main[data-vista=painel]>.arQuick:has(+.diRec) button{flex-direction:row;justify-content:flex-start;padding:12px 24px}}
 
 #phero[data-foto="inverno"]{--capa:url(../img/ciclo/inverno.webp);--foco:50% 56%}
 #phero[data-foto="gomos"]{--capa:url(../img/ciclo/gomos.webp);--foco:50% 49%}
@@ -243,3 +239,10 @@ main{margin-inline:auto;padding-top:18px}
 .esC{display:flex;justify-content:space-between;align-items:center;gap:10px;font-size:14px;color:var(--mute);min-height:24px}.esC .note{margin:0;white-space:nowrap}.esC>:last-child{flex:none}
 .esL b{font-size:17px}.esL small{font-size:14px;font-weight:500;color:var(--mute)}.esL p{margin:3px 0 0}
 .esL .bar{margin:7px 0 2px;height:7px}.esL .esB1 i{background:var(--amber)}.esL .esB2 i{background:#c0392b}
+
+/* filtro por tipo dentro de um separador (Produtos, Rega e adubação, …) */
+#main .tipos{display:inline-flex;gap:2px;max-width:100%;overflow-x:auto;scrollbar-width:none;margin:-6px 0 18px;padding:3px;border:1px solid var(--line);border-radius:12px;background:var(--card)}
+#main .tipos a{flex:none;padding:8px 14px;border-radius:9px;font-size:14px;color:var(--mute);text-decoration:none}
+#main .tipos a.on{color:var(--ink);font-weight:600;background:color-mix(in srgb,var(--arG) 16%,transparent)}
+#main [data-det=painelMais]>summary{font-size:16px;color:var(--ink);min-height:44px}
+@media(max-width:650px){#main .tipos a{padding:9px 9px;font-size:13px}}

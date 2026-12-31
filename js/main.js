@@ -31,18 +31,19 @@ const ROUTES=[['painel','Painel','Exploração','M3 13h8V3H3zM13 21h8V11h-8zM3 2
 let ALN=0;const TABS=['painel','parcelas','caderno'],TABN={painel:'Hoje',parcelas:'Pomares',caderno:'Caderno'};
 const ICD='M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM4 12h2M18 12h2M12 4v2M12 18v2';
 // Menu lateral: poucos temas; cada tema abre a primeira página e mostra as restantes como separadores no topo
+// Cada separador é [rota,nome] ou [rota,nome,[[rota,tipo],…]]: ecrãs parecidos ficam num só separador, com um filtro por tipo.
+// As rotas antigas mantêm-se todas, para as ligações e os favoritos continuarem a abrir.
 const HUBS=[
  ['painel','Hoje',[['painel','Painel']]],
- ['pomar','Pomares',[['parcelas','Parcelas'],['mapa','Mapa'],['estacoes','Estações'],['equipamentos','Equipamentos']]],
- ['tempo','Meteorologia',[['meteo','Meteorologia'],['previsao','Previsão'],['frio','Horas de frio'],['comparar','Comparar anos']]],
+ ['pomar','Pomares',[['parcelas','Pomares',[['parcelas'],['mapa']]]]],
+ ['tempo','Meteorologia',[['meteo','Meteorologia'],['previsao','Previsão'],['frio','Histórico do tempo',[['frio','Horas de frio'],['comparar','Comparar anos']]]]],
  ['riscos','Riscos',[['modelos','Modelos de risco']]],
- ['tratar','Tratamentos',[['tratamentos','Tratamentos'],['produtos','Fitofármacos'],['insumos','Adubos e adjuvantes'],['catalogo','Catálogo DGAV']]],
+ ['tratar','Tratamentos',[['tratamentos','Tratamentos'],['produtos','Produtos',[['produtos','Fitofármacos'],['insumos','Adubos e adjuvantes'],['catalogo','Catálogo DGAV']]]]],
  ['armazem','Stock',[['stock','Stock'],['orcamentos','Orçamentos']]],
- ['caderno','Caderno de campo',[['caderno','Cronologia'],['trabalhos','Trabalhos'],['registos','Observações'],['calibres','Calibres'],['regas','Regas'],['fertirrega','Fertirrega'],['adubacoes','Adubações']]],
- ['colheita','Colheita',[['producoes','Produções']]],
- ['definicoes','Definições',[['definicoes','Definições'],['estado','Estado do sistema']]]
+ ['caderno','Caderno de campo',[['caderno','Cronologia'],['trabalhos','Trabalhos e observações',[['trabalhos','Trabalhos'],['registos','Observações']]],['regas','Rega e adubação',[['regas','Regas'],['fertirrega','Fertirrega'],['adubacoes','Adubações']]]]],
+ ['colheita','Colheita',[['producoes','Produções'],['calibres','Calibres']]],
+ ['definicoes','Definições',[['definicoes','Definições'],['estado','Estado do sistema'],['estacoes','Estações'],['equipamentos','Equipamentos']]]
 ];
-const HIC={pomar:'mapa',tempo:'meteo',riscos:'modelos',tratar:'tratamentos',armazem:'stock',caderno:'trabalhos',colheita:'producoes'};
 // ícones do menu (traço + preenchimento suave .f), um por tema
 const NIC={
  painel:'<path class="f" d="M3.5 15.5a8.5 8.5 0 0 1 17 0z"/><path d="M3.5 15.5a8.5 8.5 0 0 1 17 0"/><path d="M12 15.5l4.2-4.2"/><circle cx="12" cy="15.5" r="1.3"/><path d="M3.5 19.5h17M7 12l-1-1M12 9.5V8M17 12l1-1"/>',
@@ -55,10 +56,14 @@ const NIC={
  colheita:'<path class="f" d="M12 7.2c-2 0-3.1 1.5-3.1 3.3 0 1.5-2.6 2.6-2.6 5.6a5.7 5.7 0 0 0 11.4 0c0-3-2.6-4.1-2.6-5.6 0-1.8-1.1-3.3-3.1-3.3z"/><path d="M12 7.2V4.4"/><path class="f" d="M12 5.2c1-1.9 3.1-2.6 4.8-2.2-.4 1.8-2.6 2.8-4.8 2.2z"/><path d="M10 12.5c-.8.6-1.4 1.6-1.5 2.8"/>',
  definicoes:'<path class="f" d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/>'};
 const NTAB={caderno:'caderno',parcelas:'pomar',trabalhos:'caderno',painel:'painel',previsao:'tempo',modelos:'riscos',tratamentos:'tratar'};
-const hubDe=r=>HUBS.find(h=>h[2].some(x=>x[0]===(r==='frio-detalhe'?'frio':r)))||HUBS[0];
+const semDet=r=>r==='frio-detalhe'?'frio':r,rotasDe=x=>x[2]||[x];
+const hubDe=r=>HUBS.find(h=>h[2].some(x=>rotasDe(x).some(y=>y[0]===semDet(r))))||HUBS[0];
 function icone(id){return (ROUTES.find(x=>x[0]===id)||ROUTES_X.find(x=>x[0]===id))?.[3]||MODS.find(m=>m.id===id)?.ic||(id==='definicoes'?ICD:'')}
-function subNav(r){const h=hubDe(r);if(h[2].length<2)return '';const c=r==='frio-detalhe'?'frio':r;
- return `<div class="subnav" role="tablist">${h[2].map(([id,t])=>`<a role="tab" href="#${id}" class="${id===c?'on':''}" aria-selected="${id===c}">${t}</a>`).join('')}</div>`}
+function subNav(r){
+ const h=hubDe(r),c=semDet(r),sep=h[2].find(x=>rotasDe(x).some(y=>y[0]===c));
+ const lig=(L,cls,nome,at)=>`<div class="${cls}" role="tablist" aria-label="${nome}">${L.map(([id,t])=>`<a role="tab" href="#${id}" class="${id===at?'on':''}" aria-selected="${id===at}">${t}</a>`).join('')}</div>`;
+ return (h[2].length>1?lig(h[2],'subnav',h[1],sep?.[0]):'')+(sep?.[2]?.[0][1]?lig(sep[2],'tipos',sep[1],c):'');
+}
 function navHtml(cur){
  const hub=hubDe(cur);
  let h=`<div class="full" id="navfull"><a href="#painel" class="brand" style="padding:4px 6px 18px;min-height:0"><img src="img/logo.png" alt="AppRocha" width="157"></a>`;
@@ -72,7 +77,7 @@ function killCharts(){charts.forEach(c=>c.destroy());charts=[]}
 const css=v=>{const e=document.createElement('span');e.style.color=`var(${v})`;document.body.appendChild(e);const c=getComputedStyle(e).color;e.remove();return c||'#888'};
 // transições: menu desliza até ao tema novo; páginas do mesmo tema entram de lado, temas novos sobem
 let ULT_R=null;const MOV=()=>!matchMedia('(prefers-reduced-motion: reduce)').matches;
-function direcao(de,para){if(!de)return 'up';const f=x=>x==='frio-detalhe'?'frio':x,h=hubDe(para);if(hubDe(de)!==h)return 'up';const i=h[2].findIndex(x=>x[0]===f(de)),j=h[2].findIndex(x=>x[0]===f(para));return i<0||j<0||i===j?'up':j>i?'r':'l'}
+function direcao(de,para){if(!de)return 'up';const h=hubDe(para),L=h[2].flatMap(rotasDe),f=semDet;if(hubDe(de)!==h)return 'up';const i=L.findIndex(x=>x[0]===f(de)),j=L.findIndex(x=>x[0]===f(para));return i<0||j<0||i===j?'up':j>i?'r':'l'}
 function deslizaMenu(antes){const a=$('#navfull a.on');if(!a||!antes||!MOV()||!a.animate)return;const d=antes.top-a.getBoundingClientRect().top;if(Math.abs(d)<2||antes.width<10)return;
  a.animate([{transform:`translateY(${d}px)`,boxShadow:'0 0 0 rgba(0,0,0,0)'},{transform:'translateY(0)'}],{duration:420,easing:'cubic-bezier(.3,1.35,.5,1)'})}
 addEventListener('click',e=>{const b=e.target.closest?.('[data-abre]');if(!b)return;const a=b.closest('tr').classList.toggle('ab');b.setAttribute('aria-expanded',a);b.setAttribute('aria-label',a?'Ver menos':'Ver todos os campos')});
@@ -141,8 +146,7 @@ function render(){
  m.insertAdjacentHTML('afterbegin',`<header class="diBar"><a href="#painel"><img src="img/logo.png" alt="AppRocha"></a><span>${hubDe(r)[1]}</span>
  <button data-voz aria-label="Virgulino · ditar ou escrever um registo">${voz} Virgulino</button>
  <button class="btn p" id="diNovo">＋ Registar</button></header>${subNav(r)}`);
- const tab=m.querySelector('.subnav .on');
- if(tab)tab.parentElement.scrollLeft=Math.max(0,tab.offsetLeft-tab.parentElement.offsetLeft-16);
+ for(const tab of m.querySelectorAll('.subnav .on,.tipos .on'))tab.parentElement.scrollLeft=Math.max(0,tab.offsetLeft-tab.parentElement.offsetLeft-16);
  $('#diNovo').onclick=()=>openQuick(NIC);
  for(const b of m.querySelectorAll('[data-voz]'))b.onclick=()=>openFrase();
  if(r==='painel'){
@@ -154,10 +158,10 @@ function render(){
    h.insertAdjacentHTML('beforebegin',`<div class="diDiaHoje"><h1>${titulo}${nome?', '+esc(nome):''}</h1><p>${esc(data.textContent)}</p></div>`);
    marca.remove();data.remove();
   }
-  $('.arQuick')?.insertAdjacentHTML('afterend',recentes());
+  $('#pRec').innerHTML=recentes();
  }
  if(r==='parcelas'){
-  m.querySelector('.top')?.insertAdjacentHTML('afterend',pomares());
+  m.querySelector('#pomaresAqui')?.insertAdjacentHTML('afterend',pomares());
   for(const a of m.querySelectorAll('[data-historia]'))a.onclick=()=>selecionarPomar(a.dataset.historia);
  }
  if(r==='stock'){

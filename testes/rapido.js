@@ -46,10 +46,13 @@ for(const f of fs.readdirSync(DB).filter(f=>f.endsWith('.jsonl')))
    const graf=()=>p.evaluate(()=>window.Chart?[...document.querySelectorAll('#main canvas')].filter(c=>Chart.getChart(c)).length:-1);
    // Painel
    await p.waitForFunction(()=>/Dados: (base de dados partilhada|neste navegador)/.test(document.body.innerText),null,{timeout:10000}).catch(()=>erros.push('Dados: não acabaram de carregar'));
-   const painel=await p.evaluate(()=>{const t=document.querySelector('#main')?.innerText||'';return{carregou:!/A carregar o pomar/.test(t)&&t.length>200,alertas:[...document.querySelectorAll('#main .alc h2')].some(h=>/^(Sem alertas de tratamento|Alertas de tratamento|Alertas em pausa)\b/.test(h.innerText.trim())),riscos:/Riscos/.test(t)&&/Pedrado/.test(t)}});
+   const painel=await p.evaluate(()=>{const R=[...document.querySelectorAll('#main a.kpi[href="#modelos"]')],mau=R.some(x=>/Atenção|Risco alto/.test(x.querySelector('.v').textContent)),fora=R.some(x=>x.checkVisibility());
+    document.querySelector('[data-det=painelMais]').open=true;const t=document.querySelector('#main')?.innerText||'';return{carregou:!/A carregar o pomar/.test(t)&&t.length>200,alertas:[...document.querySelectorAll('#main .alc h2')].some(h=>/^(Sem alertas de tratamento|Alertas de tratamento|Alertas em pausa)\b/.test(h.innerText.trim())),riscos:/Riscos/.test(t)&&/Pedrado/.test(t),escondido:mau&&!fora,lista:R.map(x=>x.querySelector('.l').textContent+'='+x.querySelector('.v').textContent).join(', ')}});
+   if(process.env.VER)console.log('riscos:',painel.lista);
    if(!painel.carregou)erros.push('Painel: não carregou');
    if(!painel.alertas)erros.push('Painel: falta o cartão de alertas');
    if(!painel.riscos)erros.push('Painel: falta o resumo dos riscos');
+   if(painel.escondido)erros.push('Painel: um risco em atenção ou alto não pode ficar em «Ver mais»');
    const gp=await graf();if(gp<0)erros.push('Chart.js não carregou (sem rede? use CHART_JS=/caminho/chart.umd.js)');
    // Gráficos noutros ecrãs
    if(gp>=0)for(const r of ['meteo','modelos','previsao']){await p.evaluate(r=>location.hash=r,r);await p.waitForTimeout(800);if(!await graf())erros.push(`${r}: nenhum gráfico desenhado`)}

@@ -1,6 +1,6 @@
 import {$,MOD,PARADO,horaLida,addD,det,esc,fdate,fn,pad,pd,sum,today,year} from './util.js';
 import {S,all,cfg,days,lastDay,stationOf,wet} from './dados.js';
-import {PRIORIDADES,destaques,fotoPainel,fasePainel,tempoCompacto,faixaEpoca} from './epocas.js';
+import {PRIORIDADES,aVista,destaques,fotoPainel,fasePainel,tempoCompacto,faixaEpoca} from './epocas.js';
 import {fen,fenObs,INCUB,LV,P,alertsFor,col,confObs,dhDay,et0,lembretes,models,riskCalCard,stemIdx} from './modelos.js';
 import {alertCard,alertOn} from './alertas.js';
 import {MPP,ORTO,aReal,geoOf,mCol,mParcs,mapBounds,o2px,polys} from './parcelas.js';
@@ -82,6 +82,7 @@ function vPainel(){
  const fase=seguro(faseHoje,'prioridades')?.id??0,pri=PRIORIDADES[fase];
  // na colheita, o que ainda está em intervalo de segurança vem antes do resto
  if(fase===3)prox.sort((a,b)=>(b[2]==='tratamentos')-(a[2]==='tratamentos'));
+ const aviso=rk.some(x=>x[4]===1||x[4]===2);
  const blocos={
  epoca:()=>seguro(destaquePainel,'epoca'),
  previsao:prevCard,
@@ -93,7 +94,9 @@ function vPainel(){
  return `${heroCard()}
  ${ativos?alertCard():''}
  ${lembCard()}
- ${pri.ordem.map((k,i)=>blocos[k]()+(!i&&!ativos?alertCard():'')).join('\n')}`;
+ ${ativos?'':alertCard()}
+ ${pri.ordem.filter(k=>aVista(k,aviso)).map(k=>blocos[k]()).join('\n')}
+ ${det('painelMais','Ver mais',`${pri.ordem.filter(k=>!aVista(k,aviso)).map(k=>blocos[k]()).join('\n')}<div id="pRec"></div>`,(aviso?'época':'época, riscos')+' e últimos registos')}`;
 }
 
 /* ---------- Lembretes de observação ---------- */
