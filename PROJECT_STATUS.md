@@ -1,4 +1,6 @@
-# Estado do projeto — 22-12-2026
+# Estado do projeto — 31-12-2026
+
+**31-12: publicada a renovação visual** com as nove fotografias, o menu em 19 separadores, o Painel reduzido, a cronologia do caderno e o painel `#estado` (cache `approcha-v9`). Versão anterior, para reverter: `7ba4dc5`. Worker `approcha-tempo` em modo sombra, com verificação das credenciais e avisos de validade. Primeira cópia cifrada guardada e recuperada (`docs/COPIAS.md`).
 
 Publicado a 22-12 (cache da PWA `approcha-v8`): nova navegação, ficha de tratamento com volume total e site sem o histórico do pomar.
 
@@ -8,19 +10,18 @@ Publicado a 22-12 (cache da PWA `approcha-v8`): nova navegação, ficha de trata
 - `ubuntu-slim` em hora, testes, sensores e vies; DGAV continua em `ubuntu-latest`. Agendamento de 15 min igual (o GitHub salta a maioria: ~27/dia).
 - Fase 2 (`docs/FASE2.md`): Worker `worker-tempo/` em **modo sombra** até 24-12 10:00 (sem acesso ao Supabase). Comparar com `sombra.yml` (versão do ramo `claude/rotulos-fertilizantes`). A passagem definitiva precisa de aprovação.
 - **Repositório fica público** (decisão do dono, 22-12; plano em `docs/PRIVADO.md` suspenso). `historico.json` já saiu da `main`; continua nas versões antigas do Git (limpar o histórico só com autorização).
-- **Por publicar**, à espera da confirmação final: renovação visual com as nove fotografias (`img/ciclo`, ainda fora do Git), painel `#estado` (`js/estado.js`), contagens em `config/estado` (`passagem.estado`) e aviso de cópia velha.
-- **Cópia manual** (`js/copia.js`, por publicar): leva todos os documentos, com os 14 da DGAV; restaura sem duplicar. **Na versão publicada, «Restaurar cópia» desfaz a meteorologia em dias soltos: não usar.** Testado com os 1621 documentos reais em base simulada.
+- **Cópia manual** (`js/copia.js`): leva todos os documentos, com os 14 da DGAV; restaura sem duplicar. **Na versão publicada, «Restaurar cópia» desfaz a meteorologia em dias soltos: não usar.** Testado com os 1621 documentos reais em base simulada.
 - **Solução mista**: pronta e desligada no ramo `claude/gifted-hawking-cmf58s` (`docs/FASE2.md`, `docs/CONSUMO.md` nesse ramo).
 - **Cópias**: ensaio com os dados reais feito a 22 e 23-12 (1620 documentos repostos e iguais). O repositório privado `approcha-copias` existe e corre às 03:17 UTC, preso à versão testada (046e484); faltam lá os segredos `SUPABASE_URL`, `SUPABASE_SERVICE_KEY`, `COPIA_CHAVE` (e `NTFY_TOPICO`, facultativo). Publicação só depois de o dono confirmar que descarregou e abriu a primeira cópia; a seguir, apontar o `approcha-copias` para `@main`.
 - **Por fazer**: `NTFY_TOPICO` no Worker (dono); fim das 48 h a 24-12 antes de ativar o Worker; consumo da Cloudflare no painel (chave só de leitura). Custo zero; nada pago sem autorização.
 - **Open-Meteo**: o plano gratuito é só para uso não comercial e o autor inclui operações internas de um negócio no uso comercial. Por resolver com o dono (pedir isenção ou mudar de fonte: MET Norway, Copernicus).
 
-## Renovação visual (ramo `claude/renovacao-visual`, por aprovar)
+## Renovação visual (publicada a 31-12)
 - `css/pomar.css` por cima de `estilo.css`; `js/caderno.js` (cronologia, cartões dos pomares, últimos registos); `fotoPainel` (epocas.js) escolhe a capa pela fenologia.
 - Revisão de 22-12 (antes de publicar): alertas de lavagem e calendário de riscos por **alvo e parcela** (`parcelasTratadas` e `lavados` em aplicacoes.js, com `produtos[].ini`); limiares iguais. Regas: dotação média ponderada pela área regada (`resumoRegas` em balancos.js), m³ somados. Importação do histórico: sem o ficheiro no site, aceita o `historico.json` escolhido no aparelho. Testes: `testes/alertas-regas.mjs`, `testes/alertas-app.cjs`.
 - «Proteção por confirmar»: `parcelasTratadas` devolve `{certas,duvida}`; alerta `conf:<id>`, calendário tracejado e `openConfirmar` (tratamentos.js). Testes: `testes/parcelas-pendentes.mjs`.
 - Privacidade: `historico.json` fora do repositório; plano para o tornar privado em `docs/PRIVADO.md`, **por aprovar**.
-- Nove fotografias em `img/ciclo/` (sem metadados, 1,4 MB). Só entram no repositório, que é público, com autorização do dono.
+- Nove fotografias em `img/ciclo/` (sem metadados, 1,4 MB), públicas com autorização do dono (31-12).
 - Listas no telemóvel: duas linhas por registo e seta para o resto (`RES`, `cel` em registos.js); explicações longas em `mais()` (util.js).
 - `inverno.webp` é um recorte da original (só pereiras: sem pessoa, casas nem trator).
 - `PRIORIDADES` (epocas.js): ordem dos blocos do Painel e atalhos de registo em cada época. Alertas ativos e lembretes sempre primeiro; não toca em limiares nem modelos.
