@@ -26,4 +26,4 @@ jobs:
         env: { WU_KEY: '${{ secrets.WU_KEY }}' }
         run: |
           python3 -m venv /tmp/v && /tmp/v/bin/pip install -q numpy
-          /tmp/v/bin/python testes/ensaios/vento_direcao.py
+          /tmp/v/bin/python testes/ensaios/vento_agosto.py
