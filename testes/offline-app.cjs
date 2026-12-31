@@ -51,7 +51,8 @@ const ROTAS=['painel','caderno','parcelas','mapa','estacoes','equipamentos','met
    const db=demo(dia);db.producoes=db.producoes.filter(x=>x.data<=dia);db.meteo=['e1','e2'].flatMap(e=>db.meteo.filter(x=>x.est===e).slice(-40));if(/-04-|-05-/.test(dia))for(const e of['e1','e2'])for(const d of db.meteo.filter(x=>x.est===e).slice(-4))d.h=d.h.map(x=>({...x,t:16,hr:98,p:.4}));   // tempo de infeção
    await p.addInitScript(D=>{window.__FALSO={sessao:true,db:JSON.parse(D)}},JSON.stringify(db));
    await p.route('**/*',q=>{const u=new URL(q.request().url());if(u.hostname!=='approcha.local')return q.fulfill(/supabase-js/.test(u.href)?{path:path.join(__dirname,'supabase_falso.js'),contentType:TIPO['.js']}:{status:200,body:'',contentType:'text/plain'});const f=path.join(RAIZ,u.pathname);return fs.existsSync(f)?q.fulfill({path:f,contentType:TIPO[path.extname(f)]||'x/y'}):q.fulfill({status:404,body:''})});
-   await p.goto('http://approcha.local/index.html#painel');await p.waitForSelector('#phero');assert.equal(await p.getAttribute('#phero','data-foto'),foto,dia);
+   await p.goto('http://approcha.local/index.html#painel');await p.waitForSelector('#phero');await p.waitForFunction(()=>/Dados: base de dados partilhada/.test(document.body.textContent)&&document.querySelector('#pRec .diLinha')&&document.querySelector('a.kpi[href="#modelos"]'),null,{timeout:20000});   // as coleções chegam uma a uma
+   assert.equal(await p.getAttribute('#phero','data-foto'),foto,dia);
    assert.match(await p.evaluate(()=>getComputedStyle(document.querySelector('#phero')).backgroundImage),new RegExp('ciclo/'+foto+'\\.webp'));
    // ordem dos blocos e atalhos de registo próprios da época; os alertas ativos ficam sempre antes de tudo
    const v=await p.evaluate(()=>{const y=e=>e?.checkVisibility()?Math.round(e.getBoundingClientRect().top+scrollY):null,h=t=>[...document.querySelectorAll('#main h2')].find(x=>x.textContent.trim()===t);
