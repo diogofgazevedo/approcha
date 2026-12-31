@@ -120,8 +120,8 @@ function vMod(m){
   :`<div class="empty"><h3>${all(m.id).length?'Nenhum resultado com estes filtros':'Ainda não há registos'}</h3><p>${all(m.id).length?'Altere a pesquisa ou os filtros.':'Clique em «+ '+novo(m)+'» para começar.'}</p></div>`}`;
  return `<div class="top"><div><h1>${m.t}</h1>${Array.isArray(intro)?mais(...intro):`<p>${intro}</p>`}</div><div class="row">${m.id==='parcelas'?'<button class="btn" id="bPU">Importar do P3 / parcelário</button>':''}${m.id==='insumos'?'<button class="btn" id="bRot">Ler rótulo por fotografia</button><a class="btn" href="#fertirrega">Fertirrega</a>':''}<button class="btn" id="bCsv">Exportar CSV</button><button class="btn p" data-new="${m.id}">+ ${novo(m)}</button></div></div>
  ${m.id==='producoes'?filtros:''}
+ ${m.id==='parcelas'?mapCard()+'<i id="pomaresAqui" hidden></i>':''}
  ${sm.length?`<div class="grid k4${['adubacoes','producoes'].includes(m.id)?' resumo-registos':''}" style="margin-bottom:16px">${sm.map(([l,v,nota])=>`<div class="card kpi"><div class="l">${esc(l)}</div><div class="v">${esc(v)}</div>${nota?`<div class="s">${esc(nota)}</div>`:''}</div>`).join('')}</div>`:''}
- ${m.id==='parcelas'?mapCard():''}
  ${m.id==='producoes'?prodCards():''}
  ${m.id==='parcelas'?`<div class="card">${det('tbParc','Ver as parcelas em tabela',corpo,r.length+' parcelas')}</div>`:`<div class="card">${corpo}</div>`}
  ${m.id==='parcelas'&&all('producoes').length?prodParc():''}
