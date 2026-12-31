@@ -22,4 +22,6 @@ jobs:
       - uses: actions/checkout@v4
       - name: Dados da app (para ver se o que o sensor mede já lá chega)
         run: python3 sync/supabase.py baixar meteo config
-      - run: python3 sync/sensores.py ${{ inputs.estacao }}
+      - name: Vento das duas estações (ensaio, só leitura; não integrar na main)
+        env: { WU_KEY: '${{ secrets.WU_KEY }}' }
+        run: python3 testes/ensaios/vento.py
