@@ -54,7 +54,7 @@ const falso=()=>{const d={linhas:new Map(),estado:{},ops:0};return{d,idFromName:
 test('passagem: poucos pedidos, só para os três destinos previstos, e o aviso repete-se até ser entregue',async()=>{
  const D=caso('2026-12-22T09:00:00Z'),DIARIO=falso(),env={EC_APP:'a',EC_KEY:'b',NTFY_TOPICO:' topico ',GITHUB_TOKEN_VIGIA:'g',RELATORIO_SECRET:'r',REPO:'a/b',TAREFA:'hora.yml',DIARIO},vistos=[];let ntfyOk=false;
  const f=async(u,i)=>{const h=new URL(u).host;vistos.push([i?.method||'GET',h]);if(h==='ntfy.sh')return new Response('',{status:ntfyOk?200:429});if(h==='api.github.com')return Response.json({workflow_runs:[{id:1,event:'schedule',status:'completed',conclusion:'success',created_at:'2026-12-22T08:00:00Z',updated_at:'2026-12-22T08:01:00Z'}]});return busca(D)(u)};
- let r=await passagem(env,D.agora*1e3,f,()=>D.agora*1e3);assert.equal(r.pedidos,6);assert.equal(vistos.length,6);assert.match(r.erroNtfy,/429/);assert.equal(DIARIO.d.estado.fila.length,1);
+ let r=await passagem(env,D.agora*1e3,f,()=>D.agora*1e3);assert.equal(r.pedidos,7);assert.equal(vistos.length,7,'uma vez por dia, mais um: a validade do token');assert.match(r.erroNtfy,/429/);assert.equal(DIARIO.d.estado.fila.length,1);
  assert.deepEqual([...new Set(vistos.map(v=>v.join(' ')))].sort(),['GET api.ecowitt.net','GET api.github.com','POST ntfy.sh']);
  ntfyOk=true;r=await passagem(env,D.agora*1e3+9e5,f,()=>D.agora*1e3+9e5);assert.match(r.avisos,/ligada/);assert.equal(r.erroNtfy,null);assert.deepEqual(DIARIO.d.estado.fila,[]);
  r=await passagem(env,D.agora*1e3+18e5,f,()=>D.agora*1e3+18e5);assert.equal(r.avisos,null);assert.equal(r.pedidos,5);assert.equal(DIARIO.d.linhas.size,3);
@@ -73,8 +73,9 @@ test('relatório: só com assinatura válida e recente',async()=>{
  assert.equal((await pede('/relatorio',as(s))).status,200);for(const[p,a,m]of[['/relatorio'],['/',as(s)],['/relatorio',as(s),'POST'],['/relatorio',as(s,'k')],['/relatorio',as(s,'n')]])assert.equal((await pede(p,a,m)).status,404);
  delete env.RELATORIO_SECRET;for(const k of['topico','k','n','','undefined'])assert.equal((await pede('/relatorio',as(s,k))).status,404);
 });
-test('modo sombra: o Worker não tem código para o Supabase nem para disparar tarefas',()=>{
- for(const f of fs.readdirSync('worker-tempo').filter(f=>f.endsWith('.mjs')))assert.doesNotMatch(fs.readFileSync('worker-tempo/'+f,'utf8').replace(/\/\/.*$/gm,''),/supabase|dispatches|service_role/i,f);
+test('modo sombra: só a verificação das credenciais conhece o Supabase, e na recolha nunca é chamada; ninguém lança tarefas',()=>{
+ for(const f of fs.readdirSync('worker-tempo').filter(f=>f.endsWith('.mjs')&&f!=='credenciais.mjs'))assert.doesNotMatch(fs.readFileSync('worker-tempo/'+f,'utf8').replace(/\/\/.*$/gm,''),/supabase|dispatches|service_role/i,f);
+ const p=/export async function passagem[^]*?\n}\n/.exec(fs.readFileSync('worker-tempo/index.mjs','utf8'))[0];assert.doesNotMatch(p,/credenciais/);assert.doesNotMatch(fs.readFileSync('worker-tempo/credenciais.mjs','utf8'),/dispatches/);
 });
 test('comparação: conta faltas, atrasos, pares de valores e folha',()=>{
  const t0=Date.parse('2026-12-22T09:00:00Z'),Q=9e5,o=(ts,t,f)=>({ILAMAS22:{ts,t,hr:90,folha:{canal:1,valor:f}},ILAMAS7:{ts:0,t:null}});

@@ -2,6 +2,8 @@
 // Worker (Durable Object), para comparar com o GitHub. Não escreve no Supabase nem dispara tarefas.
 import{recolher}from'./tempo.mjs';
 import{lerGitHub,avaliar,ntfy}from'./vigia.mjs';
+import{vigiarTokens,credenciais}from'./credenciais.mjs';
+import{lisboa}from'./tempo.mjs';
 export{Diario}from'./diario.mjs';
 
 const pedir=(env,corpo)=>env.DIARIO.get(env.DIARIO.idFromName('global')).fetch('https://diario/',{method:'POST',body:JSON.stringify(corpo)});
@@ -17,11 +19,12 @@ export async function passagem(env,previsto,busca=fetch,relogio=Date.now){
  let{st,msg}=avaliar(estado.vigia||{},g,inicio);
  // avisos por entregar ficam na fila até o ntfy os aceitar
  const fila=[...(estado.fila||[])];if(msg)fila.push(msg);
+ const hora=+lisboa(inicio).hm.slice(0,2),tk=await vigiarTokens(estado.tokens,env,inicio,hora>=9&&hora<22,busca);fila.push(...tk.msgs);
  const pronto=!!(env.EC_APP&&env.EC_KEY&&env.NTFY_TOPICO);
  if(pronto&&!estado.apresentado)fila.push('🍐 Vigia independente ligada (ensaio de 48 horas). Avisa se o GitHub deixar de atualizar os dados.'+(g.erro?` Atenção: ainda não o consigo ver (${g.erro}).`:''));
- let erroNtfy=null,pedidos=tempo.pedidos+1;const envia=fila.join('\n');
+ let erroNtfy=null,pedidos=tempo.pedidos+1+tk.pedidos;const envia=fila.join('\n');
  if(envia){pedidos++;erroNtfy=await ntfy(env,envia,busca)}
- const novo={vigia:st,fila:erroNtfy?fila.slice(-5):[],apresentado:estado.apresentado||pronto};
+ const novo={vigia:st,fila:erroNtfy?fila.slice(-5):[],apresentado:estado.apresentado||pronto,tokens:tk.st};
  const reg={...tempo,pedidos,github:{erro:g.erro||null,ultima:g.runs?.[0]||null,prob:st.prob},avisos:envia||null,erroNtfy,faltam};
  await diario(env,{op:'fechar',previsto,fim:relogio(),reg,estado:novo});
  return reg;
@@ -37,8 +40,9 @@ export async function assinado(cab,segredo,agora=Date.now()){
 export default{
  async scheduled(ev,env){await passagem(env,ev.scheduledTime)},
  async fetch(req,env){
-  if(req.method==='GET'&&new URL(req.url).pathname==='/relatorio'&&await assinado(req.headers.get('Authorization'),env.RELATORIO_SECRET))
-   return new Response((await pedir(env,{op:'ler'})).body,{headers:{'Content-Type':'application/json','Cache-Control':'no-store'}});
+  const cam=new URL(req.url).pathname,sem={'Content-Type':'application/json','Cache-Control':'no-store'};
+  if(req.method==='GET'&&(cam==='/relatorio'||cam==='/credenciais')&&await assinado(req.headers.get('Authorization'),env.RELATORIO_SECRET))
+   return cam==='/relatorio'?new Response((await pedir(env,{op:'ler'})).body,{headers:sem}):Response.json(await credenciais(env),{headers:sem});
   return new Response('Não existe',{status:404});
  }
 };

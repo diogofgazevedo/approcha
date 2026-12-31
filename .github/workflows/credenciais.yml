@@ -1,0 +1,19 @@
+# Pergunta ao Worker approcha-tempo se as credenciais dele funcionam e quando caducam os tokens do GitHub. Só à mão.
+# Não escreve na base, não lança tarefas nem envia avisos. O registo é público: só saem nomes, estados e datas de validade.
+name: Credenciais do Worker
+on: workflow_dispatch
+permissions: { contents: read }
+jobs:
+  verificar:
+    runs-on: ubuntu-slim
+    timeout-minutes: 5
+    steps:
+      - env: { RELATORIO_SECRET: '${{ secrets.RELATORIO_SECRET }}', URL: 'https://approcha-tempo.approcha.workers.dev/credenciais' }
+        run: |
+          python3 - > "$RUNNER_TEMP/cab" <<'P'
+          import hashlib, hmac, os, time
+          t = str(int(time.time())); print(f"Authorization: Sombra {t}." + hmac.new(os.environ['RELATORIO_SECRET'].strip().encode(), ('approcha-tempo:' + t).encode(), hashlib.sha256).hexdigest())
+          P
+          c=$(curl -sS -m 90 -H @"$RUNNER_TEMP/cab" -o "$RUNNER_TEMP/r.json" -w '%{http_code}' "$URL" || true); rm "$RUNNER_TEMP/cab"
+          if [ "$c" != 200 ]; then echo "::error::O Worker respondeu $c"; exit 1; fi
+          jq -r 'to_entries[]|"\(.key): \(.value|tojson)"' "$RUNNER_TEMP/r.json"
