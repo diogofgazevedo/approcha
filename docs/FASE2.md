@@ -61,6 +61,7 @@ Parar ou reverter: em Cloudflare › `approcha-tempo` › Settings, apagar o Cro
 
 ## Credenciais e validade dos tokens (`credenciais.mjs`)
 Workflow `credenciais.yml` (à mão) → `/credenciais`, com a assinatura do relatório. Diz, sem valores, que segredos existem e se funcionam:
-Supabase com um só `GET` do id de `config/agora` (chave secreta e dono certos); GitHub com um pedido de lançamento num ramo que não existe (422 = tem permissão, 403 = não tem; nada corre); `NTFY_TOPICO` só pelo formato, sem enviar. Não prova a escrita no Supabase, que só se vê na passagem definitiva.
+só pedidos `GET`. Supabase: o id de `config/agora` (chave secreta e dono certos). GitHub: a ficha do `hora.yml` (token válido e validade). `NTFY_TOPICO`: só o formato, sem enviar.
+Não prova a escrita no Supabase nem a permissão do `GITHUB_TOKEN_RELOGIO` para lançar tarefas («Actions: Read and write»): confirma-se no GitHub, na página do token, ou na passagem definitiva.
 Aviso de validade dos dois tokens do GitHub aos 30, 14, 7, 3 e 1 dias, e se forem recusados: verificado uma vez por dia, das 9h às 22h. Segue pelo ntfy; sem ele, fica em fila.
 Publica-se só com aprovação (a `main` publica o Worker): os dois commits «Worker: …» de 30-12-2026 deste ramo aplicam-se sozinhos sobre a `main`.
