@@ -73,9 +73,9 @@ test('relatório: só com assinatura válida e recente',async()=>{
  assert.equal((await pede('/relatorio',as(s))).status,200);for(const[p,a,m]of[['/relatorio'],['/',as(s)],['/relatorio',as(s),'POST'],['/relatorio',as(s,'k')],['/relatorio',as(s,'n')]])assert.equal((await pede(p,a,m)).status,404);
  delete env.RELATORIO_SECRET;for(const k of['topico','k','n','','undefined'])assert.equal((await pede('/relatorio',as(s,k))).status,404);
 });
-test('modo sombra: só a verificação das credenciais conhece o Supabase e o lançamento de tarefas, e na recolha nunca é chamada',()=>{
+test('modo sombra: só a verificação das credenciais conhece o Supabase, e na recolha nunca é chamada; ninguém lança tarefas',()=>{
  for(const f of fs.readdirSync('worker-tempo').filter(f=>f.endsWith('.mjs')&&f!=='credenciais.mjs'))assert.doesNotMatch(fs.readFileSync('worker-tempo/'+f,'utf8').replace(/\/\/.*$/gm,''),/supabase|dispatches|service_role/i,f);
- const p=/export async function passagem[^]*?\n}\n/.exec(fs.readFileSync('worker-tempo/index.mjs','utf8'))[0];assert.doesNotMatch(p,/credenciais/);
+ const p=/export async function passagem[^]*?\n}\n/.exec(fs.readFileSync('worker-tempo/index.mjs','utf8'))[0];assert.doesNotMatch(p,/credenciais/);assert.doesNotMatch(fs.readFileSync('worker-tempo/credenciais.mjs','utf8'),/dispatches/);
 });
 test('comparação: conta faltas, atrasos, pares de valores e folha',()=>{
  const t0=Date.parse('2026-12-22T09:00:00Z'),Q=9e5,o=(ts,t,f)=>({ILAMAS22:{ts,t,hr:90,folha:{canal:1,valor:f}},ILAMAS7:{ts:0,t:null}});

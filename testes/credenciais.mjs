@@ -4,19 +4,20 @@ import{validade,vigiarTokens,credenciais}from'../worker-tempo/credenciais.mjs';i
 const DIA=864e5,T0=Date.parse('2026-12-31T10:00:00Z'),DONO='11111111-2222-4333-8444-555555555555';
 const ENV={MODO:'sombra',REPO:'a/b',TAREFA:'hora.yml',SUPABASE_URL:'https://b.test',EC_APP:'segApp',EC_KEY:'segEc',RELATORIO_SECRET:'segRel',GITHUB_TOKEN_VIGIA:'segVigia',GITHUB_TOKEN_RELOGIO:'segRelogio',SUPABASE_SERVICE_KEY:'sb_secret_seg',SUPABASE_DONO:DONO};
 const mundo=(o={})=>{const m={pedidos:[],expira:'2027-03-31 10:00:00 UTC',...o};
- m.busca=async(u,i={})=>{const U=new URL(u),met=i.method||'GET';m.pedidos.push(met+' '+U.host+U.pathname);if(m.cai)throw Error('rede segRelogio');
+ m.busca=async(u,i={})=>{const U=new URL(u),met=i.method;assert.equal(met,'GET','só GET, em qualquer serviço');assert.equal(i.body,undefined);m.pedidos.push(met+' '+U.host+U.pathname);if(m.cai)throw Error('rede segRelogio');
   if(U.host==='api.github.com'){const t=i.headers.Authorization;if(t==='Bearer '+m.mau)return new Response('segredo no corpo',{status:401});const h=m.expira?{'github-authentication-token-expiration':m.expira}:{};
-   if(met==='POST'){assert.equal(i.body,'{"ref":"verificacao-ramo-que-nao-existe"}');return new Response('',{status:t==='Bearer segRelogio'?422:403})}return new Response('{}',{headers:h})}
-  assert.equal(U.host,'b.test');assert.equal(met,'GET','nunca escreve na base');assert.equal(U.searchParams.get('select'),'id');const k=i.headers.apikey;
+   return new Response('{}',{headers:h})}
+  assert.equal(U.host,'b.test');assert.equal(U.searchParams.get('select'),'id');const k=i.headers.apikey;
   if(k==='sb_secret_mau')return new Response('',{status:401});return Response.json(k.startsWith('sb_publishable_')||(U.searchParams.get('dono')||'eq.'+DONO)!=='eq.'+DONO?[]:[{id:'agora'}])};return m};
 const limpo=x=>{assert.doesNotMatch(JSON.stringify(x),/seg(App|Ec|Rel|Vigia|Relogio)|sb_secret|1111/)};
 
 test('todas certas: diz o que cada uma pode fazer, sem escrever nem mostrar valores',async()=>{
- const m=mundo(),r=await credenciais(ENV,m.busca,T0);limpo(r);assert.equal(r.NTFY_TOPICO.existe,false);for(const[k,f]of[['meu-topico_1',true],['https://ntfy.sh/x',false]])assert.equal((await credenciais({...ENV,NTFY_TOPICO:k},m.busca,T0)).NTFY_TOPICO.formato,f);assert.deepEqual(r.GITHUB_TOKEN_RELOGIO,{existe:true,ok:true,expira:'2027-03-31',dias:90,lanca:true});assert.equal(r.GITHUB_TOKEN_VIGIA.lanca,false);
- assert.deepEqual(r.SUPABASE_SERVICE_KEY,{existe:true,tipo:'secreta',ok:true});assert.deepEqual(r.SUPABASE_DONO,{existe:true,formato:true,ok:true});assert.ok(m.pedidos.filter(p=>p.startsWith('POST')).every(p=>/api\.github\.com.*dispatches/.test(p)));
+ const m=mundo(),r=await credenciais(ENV,m.busca,T0);limpo(r);assert.equal(r.NTFY_TOPICO.existe,false);for(const[k,f]of[['meu-topico_1',true],['https://ntfy.sh/x',false]])assert.equal((await credenciais({...ENV,NTFY_TOPICO:k},m.busca,T0)).NTFY_TOPICO.formato,f);assert.deepEqual(r.GITHUB_TOKEN_RELOGIO,{existe:true,ok:true,expira:'2027-03-31',dias:90});
+ assert.deepEqual(r.SUPABASE_SERVICE_KEY,{existe:true,tipo:'secreta',ok:true});assert.deepEqual(r.SUPABASE_DONO,{existe:true,formato:true,ok:true});assert.equal(m.pedidos.filter(p=>p.startsWith('GET ')).length,m.pedidos.length);assert.ok(!m.pedidos.some(p=>/dispatches|ntfy/.test(p)));
+ const c=(await import('node:fs')).readFileSync('worker-tempo/credenciais.mjs','utf8').replace(/\/\/.*$/gm,'');assert.doesNotMatch(c,/POST|PATCH|PUT|DELETE|dispatches|body/);assert.equal(c.match(/busca\(/g).length,1,'um só sítio faz pedidos');
 });
 test('erradas, em falta ou sem resposta: diz qual e porquê',async()=>{
- let r=await credenciais({...ENV,GITHUB_TOKEN_RELOGIO:'segVigia',SUPABASE_DONO:DONO.replace('1','2')},mundo().busca,T0);assert.equal(r.GITHUB_TOKEN_RELOGIO.lanca,false);assert.equal(r.SUPABASE_DONO.ok,false);limpo(r);
+ let r=await credenciais({...ENV,SUPABASE_DONO:DONO.replace('1','2')},mundo().busca,T0);assert.equal(r.SUPABASE_DONO.ok,false);limpo(r);
  r=await credenciais({...ENV,SUPABASE_SERVICE_KEY:'sb_publishable_x',SUPABASE_DONO:'nome'},mundo({mau:'segRelogio'}).busca,T0);assert.match(r.SUPABASE_SERVICE_KEY.erro,/não é a secreta/);assert.equal(r.SUPABASE_DONO.formato,false);assert.match(r.GITHUB_TOKEN_RELOGIO.erro,/caducou/);limpo(r);
  r=await credenciais({...ENV,SUPABASE_SERVICE_KEY:'sb_secret_mau'},mundo().busca,T0);assert.match(r.SUPABASE_SERVICE_KEY.erro,/401/);
  r=await credenciais(ENV,mundo({cai:1}).busca,T0);assert.match(r.SUPABASE_SERVICE_KEY.erro,/não respondeu/);limpo(r);
