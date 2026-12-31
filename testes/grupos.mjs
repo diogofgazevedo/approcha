@@ -13,7 +13,7 @@ test('Cada ficheiro de teste está num só grupo',()=>{
  for(const f of['rapido.js {db}','rapido.js --supabase {db}','rapido.js {maio} 2026-05-15'])assert.ok(L.includes(f),f);
 });
 test('O grupo de serviços não precisa de navegador; os outros não têm segredos nem ensaios à base real',()=>{
- for(const x of GRUPOS.servicos)if(existsSync('testes/'+nome(x))&&nome(x)!=='grupos.mjs')assert.doesNotMatch(readFileSync('testes/'+nome(x),'utf8'),/chromium\.launch/,x);
+ for(const x of GRUPOS.servicos)if(existsSync('testes/'+nome(x))&&nome(x)!=='grupos.mjs')assert.ok(!/chromium\.launch/.test(readFileSync('testes/'+nome(x),'utf8')),x+' abre um navegador: mudar de grupo');
  assert.ok(!L.some(x=>/ensaios|base-real|sensores/.test(x)));
 });
 test('testes.yml corre todos os grupos, sem parar no primeiro erro, e a verificação final exige-os todos',()=>{
