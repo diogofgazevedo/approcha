@@ -181,14 +181,16 @@ const mParcs=()=>all('parcelas').sort((a,b)=>(a.nome||'').localeCompare(b.nome||
 const mCol=p=>MPAL[Math.max(0,mParcs().findIndex(x=>x.id===p.id))%MPAL.length];
 function parcCenter(p){const g=geoOf(p);if(g){const r=polys(g)[0][0].slice(0,-1);return[sum(r.map(v=>v[0]))/r.length,sum(r.map(v=>v[1]))/r.length]}return p.lat!=null&&p.lon!=null?[+p.lon,+p.lat]:null}
 const gmaps=c=>c?`https://www.google.com/maps/@?api=1&map_action=map&center=${c[1]},${c[0]}&zoom=18&basemap=satellite`:'https://www.google.com/maps';
+// No editor os botões ficam sobre o mapa; na pré-visualização, numa linha por cima, para não taparem as parcelas.
+const mapCtl=c=>`<div class="omz${c}" role="group" aria-label="Controlos do mapa"><button type="button" data-mz="in" aria-label="Aproximar">+</button><button type="button" data-mz="out" aria-label="Afastar">−</button><button type="button" data-mz="all" aria-label="Ver o concelho todo" title="Concelho do Cadaval"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M5 6l5-2 4 3 5-1-1 6 2 5-6 2-4-2-5 1 1-6z"/></svg></button><button type="button" data-mz="fit" aria-label="Ver todas as parcelas"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button></div>`;
 function mapBox(edit){
  return `<div class="omap${edit?' big':''}" id="om"><div class="omtl" id="omtb"></div><div class="omtl" id="omt"></div><svg id="omsv" preserveAspectRatio="none"></svg>
- <div class="omz"><button type="button" data-mz="in" aria-label="Aproximar">+</button><button type="button" data-mz="out" aria-label="Afastar">−</button><button type="button" data-mz="all" aria-label="Ver o concelho todo" title="Concelho do Cadaval"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M5 6l5-2 4 3 5-1-1 6 2 5-6 2-4-2-5 1 1-6z"/></svg></button><button type="button" data-mz="fit" aria-label="Ver todas as parcelas"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button></div>
+ ${edit?mapCtl(''):''}
  <div class="omh" id="omh" ${MP.draw?'':'hidden'}></div><div class="omb" id="omb" hidden><button type="button" data-mpa="undo">Desfazer</button><button type="button" data-mpa="cancel">Cancelar</button><button type="button" class="p" data-mpa="save">Guardar</button></div><div class="omsrc">Ortofoto OrtoSat 2023 · limites CAOP 2025 © DGT</div></div>`}
 function mapCard(){
  const ps=all('parcelas');if(!ps.length||!ps.some(p=>inOrto(parcCenter(p))))return parcMap();
  const n=ps.filter(p=>geoOf(p)).length;
- return `<div class="card" style="margin-bottom:16px"><div class="row" style="justify-content:space-between"><div><h2>Mapa das parcelas</h2><p class="note" style="margin:4px 0 0">${n} de ${ps.length} com contorno desenhado · toque numa parcela para a abrir no mapa</p></div><a class="btn p" href="#mapa">${n<ps.length?'Desenhar contornos':'Abrir mapa'}</a></div><div style="margin-top:10px">${mapBox(false)}</div></div>`}
+ return `<div class="card" style="margin-bottom:16px"><div class="row" style="justify-content:space-between"><div><h2>Mapa das parcelas</h2><p class="note" style="margin:4px 0 0">${n} de ${ps.length} com contorno desenhado · toque numa parcela para a abrir no mapa</p></div><div class="omctl"><a class="btn p" href="#mapa">${n<ps.length?'Desenhar contornos':'Abrir mapa'}</a>${mapCtl(' fora')}</div></div><div style="margin-top:10px">${mapBox(false)}</div></div>`}
 function vMapa(){
  const ps=mParcs();
  return `<div class="top"><div><h1>Mapa das parcelas</h1>${mais('Ortofoto de satélite da DGT (2023)','Escolha uma parcela e toque nos cantos para desenhar o contorno: a área é calculada automaticamente.')}</div><div class="row"><button class="btn" id="bPU">Importar do P3 / parcelário</button><a class="btn" href="#parcelas">Lista de parcelas</a></div></div>
@@ -213,14 +215,30 @@ function mapSide(){
   ${MP.sel===p.id?`<span class="mlk"><a href="${gmaps(c)}" target="_blank" rel="noopener">Ver no Google Maps ↗</a> <a href="#parcelas" data-mped="${esc(p.id)}">Ficha da parcela</a></span>`:''}</div>
   <button type="button" class="btn sm${g?'':' p'}" data-mpdraw="${esc(p.id)}">${g?'Editar':'Desenhar'}</button></div>`}).join('')}</div>
  <p class="note" style="margin-top:12px">Dica: aproxime bastante antes de marcar os cantos. Para usar outro programa (Google My Maps, Google Earth) desenhe lá, exporte em KML e importe em «Importar do P3 / parcelário».</p>`}
+// Mapas pequenos: um nome composto parte-se em duas linhas, o mais iguais possível.
+export function duasLinhas(nome){
+ const p=nome.trim().split(/\s+/);if(p.length<2)return[p[0]||''];
+ let m=null;for(let i=1;i<p.length;i++){const L=[p.slice(0,i).join(' '),p.slice(i).join(' ')],n=Math.max(L[0].length,L[1].length);if(!m||n<m.n)m={n,L}}
+ return m.L;
+}
+// O maior corpo de letra, entre 14 e 10 px, em que nenhum nome toca noutro.
+export function corpoNomes(N,s){
+ for(let f=14;f>10;f--){
+  const R=N.map(({x,y,L})=>({x:x*s,y:y*s,w:Math.max(...L.map(t=>t.length))*f*.6,h:L.length*f*1.1}));
+  if(!R.some((a,i)=>R.some((b,j)=>j>i&&Math.abs(a.x-b.x)<(a.w+b.w)/2&&Math.abs(a.y-b.y)<(a.h+b.h)/2)))return f;
+ }
+ return 10;
+}
 function mapPaint(){
- const sv=$('#omsv');if(!sv)return;const k=1/MP.s,D=MP.draw,ps=mParcs();let h='',lb='';
+ const sv=$('#omsv');if(!sv)return;const om=$('#om'),duas=!om.classList.contains('big')&&om.clientWidth<600,nomes=[];const k=1/MP.s,D=MP.draw,ps=mParcs();let h='',lb='';
  const pth=r=>'M'+r.map(([a,b])=>o2px(a,b).map(v=>v.toFixed(1)).join(' ')).join('L')+'Z';
  for(const p of ps){if(D&&D.id===p.id)continue;const g=geoOf(p),c=mCol(p),on=MP.sel===p.id,dim=D?.4:1;
   if(g)h+=`<path data-mp="${esc(p.id)}" d="${polys(g).map(pl=>pl.map(pth).join('')).join('')}" fill="${c}" fill-opacity="${(on?.38:.2)*dim}" stroke="${c}" stroke-opacity="${dim}" stroke-width="${on?4:2.5}" vector-effect="non-scaling-stroke" fill-rule="evenodd"/>`;
   else if(p.lat!=null&&p.lon!=null){const[x,y]=o2px(+p.lon,+p.lat),r=Math.sqrt(Math.max(+p.area||+p.areaP3||.1,.02)*1e4/Math.PI)/MPP;
    h+=`<circle data-mp="${esc(p.id)}" cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${r.toFixed(1)}" fill="${c}" fill-opacity="${(on?.3:.14)*dim}" stroke="${c}" stroke-opacity="${dim}" stroke-width="${on?3.5:2.2}" stroke-dasharray="7 5" vector-effect="non-scaling-stroke"/>`}
-  const cc=parcCenter(p);if(cc&&!D){const[x,y]=o2px(cc[0],cc[1]);lb+=`<text x="${x.toFixed(1)}" y="${y.toFixed(1)}" font-size="${(14*k).toFixed(2)}" stroke-width="${(3.5*k).toFixed(2)}" class="oml">${esc(p.nome||'')}</text>`}}
+  const cc=parcCenter(p);if(cc&&!D){const[x,y]=o2px(cc[0],cc[1]);nomes.push({x,y,L:duas?duasLinhas(p.nome||''):[p.nome||'']})}}
+ const F=duas?corpoNomes(nomes,MP.s):14;
+ for(const{x,y,L}of nomes)lb+=`<text x="${x.toFixed(1)}" y="${y.toFixed(1)}" font-size="${(F*k).toFixed(2)}" stroke-width="${(F/4*k).toFixed(2)}" class="oml">${L.length<2?esc(L[0]):L.map((t,i)=>`<tspan x="${x.toFixed(1)}" dy="${((i?1.1:-.55)*F*k).toFixed(2)}">${esc(t)}</tspan>`).join('')}</text>`;
  for(const e of all('estacoes'))if(e.lat!=null&&e.lon!=null){const[x,y]=o2px(+e.lon,+e.lat);h+=`<circle cx="${x}" cy="${y}" r="${6*k}" fill="#e2412a" stroke="#fff" stroke-width="2" vector-effect="non-scaling-stroke"/>`;lb+=`<text x="${x+9*k}" y="${y}" font-size="${12*k}" stroke-width="${3*k}" class="oml" text-anchor="start" style="fill:#ffd9d2">${esc(e.id)}</text>`}
  if(D){const P=D.pts.map(([a,b])=>o2px(a,b)),c=S.parcelas.get(D.id)?mCol(S.parcelas.get(D.id)):MPAL[mParcs().length%MPAL.length];
   if(P.length>1)h+=`<path d="M${P.map(v=>v.join(' ')).join('L')}${P.length>2?'Z':''}" fill="${c}" fill-opacity=".3" stroke="${c}" stroke-width="3" vector-effect="non-scaling-stroke"/>`;
@@ -279,7 +297,7 @@ function afterMapa(edit){
  el.onpointerup=up;el.onpointercancel=up;
  el.addEventListener('wheel',e=>{e.preventDefault();const l=loc(e);mapZoom(Math.exp(-e.deltaY*.0015),l[0],l[1]);mapApply()},{passive:false});
  el.querySelectorAll('.omb [data-mpa]').forEach(b=>b.onclick=()=>mapAct(b.dataset.mpa));
- el.querySelectorAll('[data-mz]').forEach(b=>b.onclick=()=>{const z=b.dataset.mz;if(z==='fit')return mapFit();if(z==='all')return mapFit([0,0,ORTO.w,ORTO.h]);mapZoom(z==='in'?1.6:1/1.6,el.clientWidth/2,el.clientHeight/2);mapApply()});
+ document.querySelectorAll('#main [data-mz]').forEach(b=>b.onclick=()=>{const z=b.dataset.mz;if(z==='fit')return mapFit();if(z==='all')return mapFit([0,0,ORTO.w,ORTO.h]);mapZoom(z==='in'?1.6:1/1.6,el.clientWidth/2,el.clientHeight/2);mapApply()});
  const side=$('#mside');if(side){
   side.onsubmit=e=>{e.preventDefault();const nm=$('#mnN').value.trim();if(!nm)return;MP.novo=false;const id=uid();MP.sel=id;
    MP.draw={id,pts:[],novo:{nome:nm,variedade:'Rocha',notas:'Parcela fora do P3'}};mapApply();side.innerHTML=mapSide();$('#om').scrollIntoView({block:'nearest',behavior:'smooth'})};

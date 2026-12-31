@@ -34,6 +34,7 @@ Só o que o utilizador decidiu ou o que custou a aprender. Detalhe de implementa
 - Microfone (22-12-2026): `microphone=(self)`, só por toque do utilizador e com indicação visível; escrever à mão cala o ditado.
 - **Menu simplificado** (31-12-2026): 26 ecrãs em 19 separadores. Os parecidos partilham um separador com filtro por tipo (`HUBS` e `.tipos`, main.js); as rotas antigas continuam todas a abrir.
 - **Painel** (31-12-2026): à vista só alertas, tempo, próximos dias e previsão; o resto em «Ver mais» (`aVista`, epocas.js). Um risco em atenção ou alto fica sempre à vista.
+- **Mapa das parcelas** (31-12-2026): na pré-visualização, botões por cima do mapa e nomes compostos em duas linhas; no mapa completo e no editor fica tudo como estava. Em Produtos, os três tipos cabem sempre no ecrã.
 - Barra do telemóvel = Hoje, Pomares, Registar, Caderno, Mais (22-12-2026).
 - Limpar informação repetida: gráfico à vista, tabelas atrás de um clique. Comentários automáticos desligados (16-12-2026).
 - Lista de tratamentos = um cartão por tratamento; adubos e adjuvantes com o mesmo peso dos fitofármacos.

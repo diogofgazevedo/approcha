@@ -21,10 +21,18 @@ App de gestão de um pomar de pera Rocha (Póvoa/Lamas, Cadaval, 5,46 ha, nove p
 - `node testes/rapido.js` → imprime `OK`. Variantes: `… sync/db`, `… --supabase sync/db`, `… sync/db 2026-05-15`. Sem rede ao jsdelivr: `CHART_JS=<chart.umd.js local>`.
 - Humectação foliar: `python3 testes/test_folha.py` e `node testes/folha-app.cjs`.
 - Revisão e épocas: `node --test testes/revisao.mjs testes/epocas.mjs` e `node testes/revisao-app.cjs`. Alertas por alvo/parcela, regas e importação: `node --test testes/alertas-regas.mjs testes/parcelas-pendentes.mjs` e `node testes/alertas-app.cjs`.
-- Aspeto: `node testes/ecras.cjs [pasta]` (25 ecrãs, telemóvel e computador, claro e escuro, dados inventados) e `node testes/offline-app.cjs`.
+- Aspeto: `node testes/ecras.cjs [pasta]` (26 ecrãs, telemóvel e computador, claro e escuro, dados inventados; `ecras.cjs - - - regressoes`: só os erros já corrigidos, de 320 a 430 px) e `node testes/offline-app.cjs`.
 - Dados inventados para o `rapido.js`: `node testes/dados.mjs PASTA [dia]`. Catálogo DGAV: `python3 testes/test_catalogo.py` e `node --test testes/catalogo-app.mjs`.
-- CI `testes.yml` corre tudo em cada push a `js/ css/ testes/ sync/*.py`, só com dados inventados e sem segredos. A base real só se consulta à mão (`base-real.yml`, só leitura).
+- **Tudo de uma vez:** `node testes/grupo.mjs` (~1 min; quatro grupos ao mesmo tempo: `servicos`, `painel`, `campo`, `dados`). Só um grupo: `node testes/grupo.mjs campo`; só um teste: `… --so rotulo`. Um teste novo tem de entrar num grupo (`GRUPOS`), senão `testes/grupos.mjs` falha.
+- CI `testes.yml` corre os mesmos quatro grupos em paralelo, só com dados inventados e sem segredos; «Todos os testes» só fica verde com os quatro. A base real só se consulta à mão (`base-real.yml`, só leitura).
 - Para ver uma página: Playwright (já instalado, não reinstalar) com `window.__FALSO={db,sessao:true}` e rotas para `approcha.local`.
+
+## Forma de trabalhar (31-12-2026)
+
+- Primeiro os testes locais ligados à alteração, depois `node testes/grupo.mjs`, e só então o envio. Juntar alterações relacionadas num só envio.
+- Enquanto o GitHub testa, avançar com outro trabalho já autorizado.
+- Um teste que falha: perceber a causa antes de repetir. Se for passageira, repetir só o grupo (*Re-run failed jobs*). Passar à segunda não é resolver: corrigir o teste ou a app.
+- Decidir sozinho o que é técnico e pequeno. Pedir autorização só para publicar, dados reais, custos, infraestrutura e decisões importantes.
 
 ## Poupar tokens
 

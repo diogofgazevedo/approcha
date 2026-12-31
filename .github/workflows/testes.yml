@@ -1,52 +1,47 @@
 # Testes automáticos, sempre que o código muda: só dados inventados, sem segredos nem acesso à base real
 # (testes/privacidade.mjs recusa-o). As consultas à base real estão em base-real.yml e só correm à mão.
+# Quatro grupos ao mesmo tempo (listas em testes/grupo.mjs). Se um falhar: Re-run failed jobs repete só esse.
 name: Testes
 on:
   push:
-    paths: ['index.html', 'sw.js', 'css/**', '_headers', 'js/**', 'dados/**', '.gitignore', 'worker/**', 'worker-tempo/**', 'testes/**', 'sync/alertas.js', 'sync/folha.py', 'sync/sync.py', 'sync/agora.py', 'sync/hora.py', 'sync/passagem.py', 'sync/supabase.py', 'sync/sifito.py', 'sync/copia.py', 'sync/vigia.py', '.github/workflows/**']
+    paths: ['index.html', 'sw.js', 'css/**', '_headers', 'js/**', 'dados/**', '.gitignore', 'worker/**', 'worker-tempo/**', 'testes/**', 'sync/*.js', 'sync/*.py', 'sync/*.sql', '.github/workflows/**']
   workflow_dispatch:
 permissions: { contents: read }
 # um envio novo no mesmo ramo substitui o teste anterior: poupa minutos num repositório privado
 concurrency: { group: 'testes-${{ github.ref }}', cancel-in-progress: true }
 jobs:
-  rapido:
+  grupo:
+    name: ${{ matrix.nome }}
     runs-on: ubuntu-slim
-    timeout-minutes: 14
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { grupo: servicos, nome: 'Serviços', navegador: false }
+          - { grupo: painel, nome: 'Painel', navegador: true }
+          - { grupo: campo, nome: 'Campo', navegador: true }
+          - { grupo: dados, nome: 'Dados', navegador: true }
     steps:
       - uses: actions/checkout@v4
-      - name: Cópia de segurança (sem rede nem segredos)
-        run: python3 testes/test_copia.py
-      - name: Nada de privado no repositório
-        run: node --test testes/privacidade.mjs
-      - name: Humectação foliar (Python, sem rede nem segredos)
-        run: python3 testes/test_folha.py
-      - name: Passagem leve/completa, compressão e vigilância (sem rede nem segredos)
-        run: python3 testes/test_passagem.py
-      - name: Catálogo DGAV, uma edição de cada vez (base e DGAV simuladas)
-        run: python3 testes/test_catalogo.py && python3 testes/teste_paginas.py && python3 testes/test_dgav_leitura.py
-      - name: Horas em falta — própria, vizinha e ERA5 (sem rede nem segredos)
-        run: python3 testes/test_vizinha.py
       - uses: actions/setup-node@v4
-        with: { node-version: 20 }
-      - uses: actions/cache@v4
+        with: { node-version: 20.20.2 }
+      - if: matrix.navegador
+        uses: actions/cache@v4
         with: { path: ~/.cache/ms-playwright, key: pw-1.49-chromium }
-      - run: npm i --no-save --no-audit --no-fund playwright@1.49.1 && (npx playwright install --with-deps chromium || npx playwright install chromium)
-      - name: Dados de teste (inventados)
-        run: node testes/dados.mjs "$RUNNER_TEMP/db" && node testes/dados.mjs "$RUNNER_TEMP/maio" 2026-05-15
-      - run: node testes/rapido.js "$RUNNER_TEMP/db"
-      - run: node testes/rapido.js --supabase "$RUNNER_TEMP/db"
-      - run: node testes/rapido.js "$RUNNER_TEMP/maio" 2026-05-15
-      - name: Humectação foliar na app (estações simuladas)
-        run: node testes/folha-app.cjs
-      - name: Revisão (aplicações, balanços, observações)
-        run: node --test testes/copia.mjs testes/restauro-app.mjs testes/catalogo-app.mjs testes/revisao-apv.mjs testes/estado.mjs testes/alertas-regas.mjs testes/parcelas-pendentes.mjs testes/revisao.mjs testes/epocas.mjs testes/unidades.mjs testes/rotulo.mjs testes/catalogo.mjs testes/ia.mjs testes/cruzar.mjs testes/tempo.mjs testes/credenciais.mjs && node testes/revisao-app.cjs && node testes/rotulo-app.cjs && node testes/ditado-app.cjs && node testes/sincronizar-app.cjs
-      - name: Todos os ecrãs, telemóvel e computador, claro e escuro
-        run: node testes/ecras.cjs
-      - name: Trocar listas e escrever enquanto chegam dados
-        run: node testes/troca-app.cjs
-      - name: Alertas por alvo e parcela, regas e importação do histórico
-        run: node testes/alertas-app.cjs
-      - name: Sem rede, fotografia e prioridades da época
-        run: node testes/offline-app.cjs
-      - name: Exportar e restaurar a cópia manual
-        run: node testes/copia-app.cjs
+      - name: Navegador e gráficos (versões fixas)
+        if: matrix.navegador
+        run: |
+          npm i --no-save --no-audit --no-fund playwright@1.49.1 chart.js@4.4.1
+          npx playwright install --with-deps chromium || npx playwright install chromium
+          echo "CHART_JS=$PWD/node_modules/chart.js/dist/chart.umd.js" >> "$GITHUB_ENV"
+      - run: node testes/grupo.mjs ${{ matrix.grupo }}
+  # Uma só verificação para o conjunto: verde apenas com os quatro grupos verdes.
+  resultado:
+    name: Todos os testes
+    needs: grupo
+    if: always()
+    runs-on: ubuntu-slim
+    timeout-minutes: 2
+    steps:
+      - run: echo "grupos ${{ needs.grupo.result }}"; [ "${{ needs.grupo.result }}" = success ]

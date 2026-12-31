@@ -31,5 +31,6 @@ test('O que corre sozinho a cada envio de código não tem segredos nem consulta
   if(!/\b(push|pull_request|pull_request_target|workflow_run)\b/.test(on))continue;automaticos++;
   assert.doesNotMatch(t,/\bsecrets\b/,f+' usa segredos');assert.doesNotMatch(t.slice(t.search(/^jobs:/m)),/supabase\.(co|py)|mista_leitura|sensores\.py|ensaios\/contar/,f+' consulta serviços reais');
  }
+ assert.doesNotMatch(readFileSync('testes/grupo.mjs','utf8'),/supabase\.(co|py)|mista_leitura|sensores\.py|ensaios\//,'os grupos de testes também não');
  assert.ok(automaticos>=1);
 });
