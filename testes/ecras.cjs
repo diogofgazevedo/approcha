@@ -6,9 +6,10 @@ const RAIZ=path.resolve(__dirname,'..'),[pasta,qual,tema,rs,dia='2026-12-22']=pr
 const TODAS=['painel','parcelas','mapa','estacoes','equipamentos','meteo','previsao','frio','comparar','modelos','tratamentos','produtos','insumos','catalogo','stock','orcamentos','caderno','trabalhos','registos','calibres','regas','fertirrega','adubacoes','producoes','definicoes','estado'];
 const TIPO={'.js':'text/javascript','.css':'text/css','.html':'text/html','.json':'application/json','.png':'image/png','.webp':'image/webp','.jpg':'image/jpeg'};
 (async()=>{const {demo}=await import('./demo.mjs'),db=demo(dia),b=await chromium.launch();let mal=0;if(pasta)fs.mkdirSync(pasta,{recursive:true});
- const abrir=async(ec,cor,larg=390)=>{const tel=ec==='telemovel',c=await b.newContext({locale:'pt-PT',timezoneId:'Europe/Lisbon',serviceWorkers:'block',reducedMotion:'reduce',colorScheme:cor,viewport:tel?{width:larg,height:844}:{width:1366,height:900},hasTouch:tel,isMobile:tel});
-  const p=await c.newPage();p.setDefaultTimeout(90000);const v={c,p,tel,r:'',nota:t=>{mal++;console.log(`${ec} ${larg===390?'':larg+' px '}${cor} ${v.r}: ${t}`)}};p.on('pageerror',e=>v.nota('ERRO '+e.message.slice(0,200)));
-  await p.clock.install({time:new Date(dia+'T11:00:00Z')});await p.addInitScript(D=>{window.__FALSO={sessao:true,db:JSON.parse(D)}},JSON.stringify(db));
+ const leve={...db,meteo:['e1','e2'].flatMap(e=>db.meteo.filter(x=>x.est===e).slice(-60))};
+ const abrir=async(ec,cor,larg=390,dados=db)=>{const tel=ec==='telemovel',c=await b.newContext({locale:'pt-PT',timezoneId:'Europe/Lisbon',serviceWorkers:'block',reducedMotion:'reduce',colorScheme:cor,viewport:tel?{width:larg,height:844}:{width:1366,height:900},hasTouch:tel,isMobile:tel});
+  const p=await c.newPage();p.setDefaultTimeout(90000);const v={c,p,tel,r:'',nota:t=>{mal++;console.log(`${ec} ${v.larg?v.larg+' px ':''}${cor} ${v.r}: ${t}`)}};p.on('pageerror',e=>v.nota('ERRO '+e.message.slice(0,200)));
+  await p.clock.install({time:new Date(dia+'T11:00:00Z')});await p.addInitScript(D=>{window.__FALSO={sessao:true,db:JSON.parse(D)}},JSON.stringify(dados));
   await p.route('**/*',async q=>{const u=new URL(q.request().url());if(u.hostname==='approcha.local'){const f=path.join(RAIZ,decodeURIComponent(u.pathname));return f.startsWith(RAIZ+path.sep)&&fs.existsSync(f)?q.fulfill({path:f,contentType:TIPO[path.extname(f)]||'application/octet-stream'}):q.fulfill({status:404,body:''})}
    if(u.pathname.includes('@supabase/supabase-js'))return q.fulfill({path:path.join(__dirname,'supabase_falso.js'),contentType:TIPO['.js']});
    if(u.pathname.endsWith('/chart.umd.js'))return process.env.CHART_JS?q.fulfill({path:process.env.CHART_JS,contentType:TIPO['.js']}):q.continue();
@@ -30,7 +31,8 @@ const TIPO={'.js':'text/javascript','.css':'text/css','.html':'text/html','.json
   if(!rs){v.r='menu';for(const x of TODAS)if(!menu.has(x))nota('ecrã sem entrada no menu: '+x)}
   await c.close()};
 // Problemas já corrigidos que não podem voltar (revisão do Codex, 31-12-2026)
- const regressoes=async(ec,cor,larg)=>{const v=await abrir(ec,cor,larg),{p,tel,nota}=v,vista=()=>p.evaluate(()=>document.querySelector('#main').dataset.vista);
+ const regressoes=async(ec,cor,largs)=>{const v=await abrir(ec,cor,largs[0],leve);for(const larg of largs){await v.p.setViewportSize({width:larg,height:v.tel?844:900});await verificar(v,cor,larg)}await v.c.close()};
+ const verificar=async(v,cor,larg)=>{v.larg=larg;const{p,tel,nota}=v,vista=()=>p.evaluate(()=>document.querySelector('#main').dataset.vista);
   const foto=async(n,sel)=>{if(pasta&&tel){await p.locator(sel).first().scrollIntoViewIfNeeded();await p.screenshot({path:path.join(pasta,`r-${larg}-${cor}-${n}.png`)})}};
   // 1. Hoje: «Caderno de campo» abre o caderno, e não os tratamentos
   await ir(v,'painel');await foto('hoje','a.btn:text-is("Caderno de campo")');await p.click('#main a.btn:text-is("Caderno de campo")');await p.waitForTimeout(200);if(await vista()!=='caderno')nota('«Caderno de campo» abre '+await vista());
@@ -58,9 +60,8 @@ const TIPO={'.js':'text/javascript','.css':'text/css','.html':'text/html','.json
    await p.click(`.tipos a:text-is("${t}")`);await p.waitForTimeout(200);v.r=x;if(await vista()!==x)nota(`«${t}» abre ${await vista()}`);
    for(const e of await p.evaluate(t=>{const o=[],W=document.documentElement.clientWidth,c=document.querySelector('.tipos'),A=[...c.querySelectorAll('a')];if(A.length!==3)o.push(A.length+' separadores');if(c.scrollWidth>c.clientWidth+1)o.push('separadores com deslize');if(c.querySelector('.on')?.textContent!==t)o.push('separador errado marcado');
      for(const a of A){const r=a.getBoundingClientRect();if(r.left<0||r.right>W)o.push('separador cortado: '+a.textContent);if(r.height<44)o.push('separador baixo: '+Math.round(r.height)+' px');if(a.scrollWidth>a.clientWidth+1)o.push('texto a sair do separador: '+a.textContent);if(getComputedStyle(a).textAlign!=='center')o.push('texto por centrar')}return o},t))nota(e)}
-  await ir(v,'regas');if(await p.evaluate(()=>getComputedStyle(document.querySelector('.tipos')).display)!=='inline-flex')nota('os outros separadores mudaram');
-  await v.c.close()};
+  await ir(v,'regas');if(await p.evaluate(()=>getComputedStyle(document.querySelector('.tipos')).display)!=='inline-flex')nota('os outros separadores mudaram')};
  const temas=tema?[tema]:['light','dark'],so=rs==='regressoes';
  if(!so)await Promise.all((qual?[qual]:['telemovel','computador']).flatMap(e=>temas.map(t=>correr(e,t))));
- if(!rs||so)for(const l of [...(qual==='computador'?[]:[320,360,375,390,430]),...(qual==='telemovel'?[]:[1366])])await Promise.all(temas.map(t=>regressoes(l===1366?'computador':'telemovel',t,l)));
+ if(!rs||so)for(const[ec,l]of[['telemovel',[320,360,375,390,430]],['computador',[1366]]])if(!qual||qual===ec)await Promise.all(temas.map(t=>regressoes(ec,t,l)));
  await b.close();console.log(mal?mal+' problema(s)':'OK · todos os ecrãs, telemóvel e computador, claro e escuro');process.exitCode=mal?1:0})().catch(e=>{console.error(e);process.exit(1)});
