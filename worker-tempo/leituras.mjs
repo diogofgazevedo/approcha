@@ -3,7 +3,7 @@
 export const CAMPOS={t:['outdoor','temperature'],hr:['outdoor','humidity'],orv:['outdoor','dew_point'],sens:['outdoor','feels_like'],chuvaDia:['rainfall','daily'],chuva1h:['rainfall','1_hour'],chuvaTaxa:['rainfall','rain_rate'],
  v:['wind','wind_speed'],raj:['wind','wind_gust'],dir:['wind','wind_direction'],pres:['pressure','relative'],rad:['solar_and_uvi','solar'],uvi:['solar_and_uvi','uvi']};
 const K=Object.keys(CAMPOS),FUTURO=600,SEMANA=7*864e5,obj=x=>x&&typeof x==='object'&&!Array.isArray(x);
-const boa=(ts,agora)=>ts>0&&ts<=agora+FUTURO?ts:0;   // uma hora no futuro não é uma medição: tapava todas as seguintes
+export const boa=(ts,agora)=>ts>0&&ts<=agora+FUTURO?ts:0;   // uma hora no futuro não é uma medição: tapava todas as seguintes
 const hora=(o,k,agora)=>o?.[k]==null?0:boa(o.horas?.[k]??o.ts,agora);
 const horaFolha=(f,agora)=>f?.valor==null?0:boa(f.ts,agora);
 const leu=(o,agora)=>K.some(k=>hora(o,k,agora))||horaFolha(o?.folha,agora)>0;
@@ -19,7 +19,10 @@ function juntarFolha(a,n,nMaisNova,agora){
 }
 function juntarEstacao(a,n,nMaisNova,agora){
  a=a||{};n=n||{};
- const ta=hora(a,'t',agora),tn=hora(n,'t',agora),z=tn>ta||tn===ta&&n.dia?n:a,o={ts:Math.max(ta,tn)},horas={};
+ const ta=hora(a,'t',agora),tn=hora(n,'t',agora),o={ts:Math.max(ta,tn)},horas={};
+ // o dia é o da medição mais recente de qualquer sensor: se a temperatura faltar à meia-noite, o vento já é de hoje
+ let ua=0,un=0;for(const k of K){ua=Math.max(ua,hora(a,k,agora));un=Math.max(un,hora(n,k,agora))}
+ const z=un>ua||un===ua&&n.dia?n:a;
  for(const k of K){const ha=hora(a,k,agora),hn=hora(n,k,agora),h=Math.max(ha,hn);o[k]=h?(hn>=ha?n:a)[k]:null;if(h&&h!==o.ts)horas[k]=h}
  const f=juntarFolha(a.folha,n.folha,nMaisNova,agora);if(f)o.folha=f;
  // extremos do dia: uma resposta curta não apaga a máxima nem a mínima que já se conheciam

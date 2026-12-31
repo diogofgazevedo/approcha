@@ -45,6 +45,7 @@ O código está no ramo `claude/gifted-hawking-cmf58s`. Sem `MODO=definitivo` **
 | Tudo parado | nada automático: falta um vigia externo | por implementar |
 
 `config/agora` guarda, por estação e por sensor, a **última medição válida com a hora em que foi medida** (`horas`, quando não é a da temperatura). O Worker (`leituras.mjs`) e o GitHub (`sync/leituras.py`) usam a mesma regra, comparada em 2000 casos ao acaso por `testes/leituras.mjs`: uma estação calada, uma resposta vazia ou uma leitura mais antiga não apagam nada, e a falha fica em `erros`.
+Um sensor sem hora própria válida (em falta, ilegível ou mais de 10 min no futuro) não é uma medição: fica vazio e não substitui a anterior. Máximas e mínimas só contam o que foi medido no dia civil de Lisboa (23, 24 ou 25 horas); o dia é o da medição mais recente de qualquer sensor (31-12-2026, `testes/tempo.mjs`).
 A escrita só é aceite se a base ainda estiver na versão que se juntou (`versao=eq.N`); se o outro gravou entretanto, lê-se e junta-se outra vez. O que ficar por enviar com o Supabase em baixo espera no diário do Worker e segue quando a base voltar, mesmo sem resposta da Ecowitt.
 Na app, um sensor parado há mais de 90 min deixa de aparecer como leitura de agora; o Estado do sistema diz desde quando. Falhas simuladas: `testes/revisao-codex.mjs`, `mista.mjs`, `leituras.mjs` e `test_passagem.py`.
 

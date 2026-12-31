@@ -6,10 +6,10 @@ Escreve agora.json (na pasta deste script) com, por estação: hora da leitura, 
 ponto de orvalho, chuva do dia / última hora / intensidade, vento médio, rajada e direção, pressão,
 radiação, e a máxima e mínima de hoje (desde a meia-noite de Lisboa, a partir dos registos de 5 min).
 """
-import json, os, sys, urllib.request, urllib.parse, datetime as dt
+import json, math, os, sys, urllib.request, urllib.parse, datetime as dt
 from zoneinfo import ZoneInfo
 from folha import instante, leitura, preferencias
-from leituras import CAMPOS, tem_leitura
+from leituras import CAMPOS, boa, tem_leitura
 
 EC_APP, EC_KEY = os.environ.get('EC_APP'), os.environ.get('EC_KEY')
 EC_MAC = {'ILAMAS7': 'BC:FF:4D:0F:BA:92', 'ILAMAS22': '50:02:91:47:92:4F'}
@@ -27,10 +27,20 @@ def call(path, **q):
     return d.get('data') or {}
 
 
-def val(o, *k):
-    for x in k: o = (o or {}).get(x)
-    try: return float(o['value'])
-    except Exception: return None
+def numero(v):   # vazio, texto e nulo não são zero; zero é uma medição
+    try: n = float(v) if isinstance(v, (int, float, str)) and not isinstance(v, bool) else None
+    except ValueError: return None
+    return n if n is not None and math.isfinite(n) else None
+
+
+def campo(o, *k):
+    for x in k: o = o.get(x) if isinstance(o, dict) else None
+    return o
+
+
+def limites(dia):
+    """Início e fim do dia civil em Lisboa, em segundos: tem 23, 24 ou 25 horas."""
+    return tuple(int(dt.datetime.combine(d, dt.time(), LX).timestamp()) for d in (dia, dia + dt.timedelta(days=1)))
 
 
 out, erros = {'id': 'agora'}, []
@@ -39,27 +49,30 @@ for st, mac in EC_MAC.items():
     try:
         # A API devolve os canais instalados. Só se guardam os campos usados na app.
         rt = call('real_time', mac=mac, call_back='all')
-        hora = lambda g, c: instante((((rt.get(g) if isinstance(rt, dict) else None) or {}).get(c) or {}).get('time'))
-        ts = hora('outdoor', 'temperature') or 0
+        now = dt.datetime.now(LX); d0 = now.strftime('%Y-%m-%d'); seg = now.timestamp()
+        hora = lambda g, c: boa(instante(campo(rt, g, c, 'time')), seg)
+        ts = hora('outdoor', 'temperature')
         o, horas = {'ts': ts}, {}
-        for k, (g, c) in CAMPOS.items():   # cada sensor tem a sua hora: guarda-se quando não é a da temperatura
-            o[k] = val(rt, g, c)
-            if o[k] is not None and hora(g, c) not in (None, ts): horas[k] = hora(g, c)
+        for k, (g, c) in CAMPOS.items():   # cada sensor tem a sua hora: sem ela não é uma medição (não herda a da temperatura)
+            q = hora(g, c); o[k] = numero(campo(rt, g, c, 'value')) if q else None
+            if o[k] is not None and q != ts: horas[k] = q
         if horas: o['horas'] = horas
         o['folha'] = leitura(rt, fixos.get(st))
-        # máxima e mínima de hoje (hora de Lisboa) a partir dos registos de 5 minutos
-        now = dt.datetime.now(LX); d0 = now.strftime('%Y-%m-%d')
+        if o['folha'].get('ts') and not boa(o['folha']['ts'], seg): del o['folha']['valor'], o['folha']['ts']
+        # máximas e mínima de hoje: só o que foi medido no dia civil de Lisboa, venha dos registos de 5 min ou da leitura de agora
+        ini, fim = limites(now.date()); hoje = lambda q: bool(boa(q, seg)) and ini <= q < fim
+        serie = lambda *k: {q: v for x, y in (campo(h, *k, 'list') or {}).items() if (q := instante(x)) and hoje(q) and (v := numero(y)) is not None}
         try:
             h = call('history', mac=mac, start_date=f'{d0} 00:00:00', end_date=now.strftime('%Y-%m-%d %H:%M:%S'),
                      cycle_type='5min', call_back='outdoor.temperature,wind.wind_gust')
-            L = {int(k): float(v) for k, v in (((h.get('outdoor') or {}).get('temperature') or {}).get('list') or {}).items() if v not in (None, '', '-')}
-            G = [float(v) for v in (((h.get('wind') or {}).get('wind_gust') or {}).get('list') or {}).values() if v not in (None, '', '-')]
-            if o['t'] is not None and ts: L[ts] = o['t']
+            L, G = serie('outdoor', 'temperature'), list(serie('wind', 'wind_gust').values())
+            if o['t'] is not None and hoje(ts): L[ts] = o['t']
+            if o['raj'] is not None and hoje(horas.get('raj', ts)): G.append(o['raj'])
             if L:
                 kx = max(L, key=L.get); kn = min(L, key=L.get)
                 hm = lambda k: dt.datetime.fromtimestamp(k, LX).strftime('%H:%M')
                 o.update(tmax=L[kx], tmaxH=hm(kx), tmin=L[kn], tminH=hm(kn))
-            if G: o['rajMax'] = max(G + ([o['raj']] if o['raj'] is not None else []))
+            if G: o['rajMax'] = max(G)
         except Exception as e:
             erros.append(f'{st} máx/mín: {str(e)[:60]}')
         o['dia'] = d0

@@ -27,7 +27,9 @@ def juntar_folha(a, n, n_mais_nova, agora):
 
 def juntar_estacao(a, n, n_mais_nova, agora):
     a, n = a or {}, n or {}
-    ta, tn = hora(a, 't', agora), hora(n, 't', agora); z = n if tn > ta or tn == ta and n.get('dia') else a; o, horas = {'ts': max(ta, tn)}, {}
+    ta, tn = hora(a, 't', agora), hora(n, 't', agora); o, horas = {'ts': max(ta, tn)}, {}
+    # o dia é o da medição mais recente de qualquer sensor: se a temperatura faltar à meia-noite, o vento já é de hoje
+    ua, un = (max(hora(x, k, agora) for k in CAMPOS) for x in (a, n)); z = n if un > ua or un == ua and n.get('dia') else a
     for k in CAMPOS:
         ha, hn = hora(a, k, agora), hora(n, k, agora); h = max(ha, hn)
         o[k] = (n if hn >= ha else a)[k] if h else None

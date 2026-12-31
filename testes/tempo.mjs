@@ -1,6 +1,6 @@
 // Worker do tempo atual (worker-tempo/): igual ao sync/agora.py com as mesmas respostas, vigia do GitHub, diário e assinatura. Sem rede.
 import test from 'node:test';import assert from 'node:assert/strict';import{execFileSync}from'node:child_process';import fs from'node:fs';import os from'node:os';import path from'node:path';import{createHmac}from'node:crypto';
-import{recolher,EC_MAC,lisboa}from'../worker-tempo/tempo.mjs';import{avaliar,lerGitHub}from'../worker-tempo/vigia.mjs';import{comparar}from'./ensaios/sombra.mjs';import W,{passagem,assinado}from'../worker-tempo/index.mjs';
+import{recolher,estacao,limites,EC_MAC,lisboa}from'../worker-tempo/tempo.mjs';import{avaliar,lerGitHub}from'../worker-tempo/vigia.mjs';import{juntar}from'../worker-tempo/leituras.mjs';import{comparar}from'./ensaios/sombra.mjs';import W,{passagem,assinado}from'../worker-tempo/index.mjs';
 const dir=fs.mkdtempSync(path.join(os.tmpdir(),'tempo-'));test.after(()=>fs.rmSync(dir,{recursive:true}));
 const H=3600e3,[M7,M22]=Object.values(EC_MAC),x=(value,time='1000',unit='')=>({value,time,unit});
 const python=D=>{const f=path.join(dir,Math.random()+'.json');fs.writeFileSync(f,JSON.stringify(D));return JSON.parse(execFileSync('python3',['testes/ensaios/agora_respostas.py','repetir',f],{encoding:'utf8'}))};
@@ -28,6 +28,37 @@ test('igual ao Python: normal, estação calada, zeros, falhas e valores estranh
 test('igual ao Python: meia-noite e mudança da hora em Lisboa',async()=>{
  for(const d of['2026-12-22T00:00:05Z','2026-06-30T23:00:05Z','2026-06-30T22:59:55Z','2026-03-29T01:10:00Z','2026-10-25T00:40:00Z','2026-10-25T01:20:00Z'])await igual(caso(d));
  assert.equal(lisboa(Date.parse('2026-06-30T23:00:05Z')).dia,'2026-07-01');
+});
+test('sensor sem hora própria válida não é uma medição: não herda a da temperatura nem apaga a anterior; zero conta',async()=>{
+ for(const mau of[undefined,null,'','0','-5','abc','99999999999',String(Date.parse('2026-12-23T09:00:00Z')/1e3)]){
+  const D=caso('2026-12-22T09:00:00Z',rt=>{for(const k of['wind_speed','wind_gust','wind_direction']){rt.wind[k].value='77';if(mau===undefined)delete rt.wind[k].time;else rt.wind[k].time=mau}rt.solar_and_uvi.solar.value='0'}),n=await igual(D),e=n.ILAMAS22;
+  assert.deepEqual([e.v,e.raj,e.dir,e.rad,e.t],[null,null,null,0,12.7],String(mau));assert.equal(e.horas,undefined);assert.ok(e.rajMax<77);
+  const ant={id:'agora',lido:'2026-12-22T08:45:00+00:00',ILAMAS22:{ts:D.agora-900,t:10,v:12,raj:20,dir:180,rad:5,dia:'2026-12-22'}},r=juntar(ant,n,D.agora*1e3).ILAMAS22;
+  assert.deepEqual([r.v,r.raj,r.dir,r.rad,r.t,r.horas.v],[12,20,180,0,12.7,D.agora-900]);
+ }
+ const T=await igual(caso('2026-12-22T09:00:00Z',rt=>{delete rt.outdoor.temperature.time;rt.wind.wind_speed.value='0'}));assert.deepEqual([T.ILAMAS22.ts,T.ILAMAS22.t,T.ILAMAS22.v],[0,null,0]);assert.ok(T.ILAMAS22.horas.v);
+ const f=await igual(caso('2026-12-22T09:00:00Z',rt=>{rt.leaf_ch1.leaf_wetness.time='1900000000'}));assert.equal(f.ILAMAS22.folha.valor,undefined);
+});
+test('máximas e mínimas: só o dia civil de Lisboa, também nas mudanças da hora; a rajada de ontem não fica presa',async()=>{
+ for(const[iso,ini,horas]of[['2026-12-22T00:05:00Z','2026-12-22T00:00:00Z',24],['2026-06-30T23:05:00Z','2026-06-30T23:00:00Z',24],['2026-03-29T12:00:00Z','2026-03-29T00:00:00Z',23],['2026-10-25T12:00:00Z','2026-10-24T23:00:00Z',25],['2026-03-28T23:55:00Z','2026-03-28T00:00:00Z',24],['2026-10-25T23:55:00Z','2026-10-24T23:00:00Z',25]]){
+  const i=Date.parse(ini)/1e3,s=Date.parse(iso)/1e3,[a,b]=limites(lisboa(s*1e3).dia);assert.deepEqual([a,b],[i,i+horas*3600],iso);
+  // um segundo antes da meia-noite: 99 km/h, 40 e -20 °C; à meia-noite em ponto já é hoje
+  const D=caso(iso,(rt,l,g)=>{for(const o of[l,g])for(const k in o)delete o[k];l[i-1]='40';l[i-300]='-20';g[i-1]='99';g[i-3600]='98';l[i]='5';l[i+60]='6';g[i]='0';for(const k of['temperature'])Object.assign(rt.outdoor[k],{value:'5.5',time:String(s-60)});Object.assign(rt.wind.wind_gust,{value:'88',time:String(i-30)})}),e=(await igual(D)).ILAMAS22;
+  assert.deepEqual([e.tmax,e.tmin,e.rajMax,e.raj],[6,5,0,88],iso);assert.equal(e.tminH,'00:00');
+ }
+ // o último instante do dia, com 23 e 25 horas, ainda conta
+ for(const iso of['2026-03-29T22:59:59Z','2026-10-25T23:59:59Z']){const s=Date.parse(iso)/1e3,e=(await igual(caso(iso,(rt,l,g)=>{g[s]='71'}))).ILAMAS22;assert.equal(e.rajMax,71,iso)}
+ // duas passagens seguidas à meia-noite: a rajada de ontem não entra nem fica
+ const j=(iso,raj,hr)=>caso(iso,(rt,l,g)=>{for(const o of[l,g])for(const k in o)delete o[k];Object.assign(rt.wind.wind_gust,{value:raj,time:String(Date.parse(hr)/1e3)})});
+ const A=j('2026-12-22T00:01:00Z','95','2026-12-21T23:58:00Z'),B=j('2026-12-22T00:16:00Z','10','2026-12-22T00:15:00Z'),a=await igual(A),b=await igual(B);
+ assert.equal(a.ILAMAS22.rajMax,undefined);assert.equal(juntar(a,b,B.agora*1e3).ILAMAS22.rajMax,10);
+ // ontem tinha máximas; hoje a temperatura não veio, só o vento: os extremos de ontem saem
+ const C=caso('2026-12-22T00:16:00Z',(rt,l,g)=>{delete rt.outdoor;for(const k in l)delete l[k];for(const k in g)delete g[k];g[Date.parse('2026-12-22T00:10:00Z')/1e3]='12'}),c=await igual(C),o={id:'agora',lido:'2026-12-21T23:46:00+00:00',ILAMAS22:{ts:C.agora-1800,t:9,tmax:15,tmaxH:'14:00',tmin:2,tminH:'06:00',rajMax:95,dia:'2026-12-21'}},r=juntar(o,c,C.agora*1e3).ILAMAS22;
+ assert.deepEqual([r.dia,r.t,r.tmax,r.rajMax],['2026-12-22',9,undefined,28.1]);
+});
+test('custo de CPU: um dia inteiro de registos, longe do limite de 10 ms',()=>{
+ const s=Date.parse('2026-12-22T23:59:00Z')/1e3,D=caso('2026-12-22T23:59:00Z',(rt,l,g)=>{for(let k=s-59-86400;k<s;k+=300){l[k]='8.1';g[k]='12'}}),rt=D.respostas['real_time|'+M22].data,h=D.respostas['history|'+M22].data;
+ for(let i=0;i<20;i++)estacao(rt,h,s*1e3);const t=process.cpuUsage();for(let i=0;i<50;i++)estacao(rt,h,s*1e3);const c=process.cpuUsage(t);assert.ok((c.user+c.system)/5e4<3,'ms por estação: '+(c.user+c.system)/5e4);
 });
 test('inventário: todos os sensores com a hora, sem os de dentro de casa',async()=>{
  const D=caso('2026-12-22T09:00:00Z'),{sens,pedidos}=await recolher({EC_APP:'a',EC_KEY:'b'},D.agora*1e3,busca(D));assert.equal(pedidos,4);
