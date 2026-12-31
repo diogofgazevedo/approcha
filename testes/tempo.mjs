@@ -109,5 +109,7 @@ test('comparação: conta faltas, atrasos, pares de valores e folha',()=>{
  const passagens=[0,1,3].map(i=>({previsto:t0+i*Q,inicio:t0+i*Q+6e4,fim:i===3?null:t0+i*Q+63e3,vezes:1,reg:i===3?null:{agora:o((t0+i*Q)/1e3,10+i,20),sens:{ILAMAS22:{'leaf_ch1.leaf_wetness':(t0+i*Q)/1e3}},pedidos:5,github:{},faltam:[]}}));
  const d=n=>new Date(t0+n*Q).toISOString(),r=comparar({passagens},[{criada:d(1),fim:d(1),ev:'schedule',res:'success',agora:o((t0+Q)/1e3,11.5,20)}],t0+4*Q);
  assert.equal(r.faltas,1);assert.match(r.texto,/3 de 4 passagens; em falta 1 .*interrompidas 1/);assert.match(r.texto,/1 pares, 1 com a mesma hora da estação \(1 valores/);assert.match(r.texto,/  t: diferença mediana 0.5/);assert.match(r.texto,/ILAMAS22: Worker 2\/2; GitHub 1\/1; calada no Worker: nunca/);assert.match(r.texto,/ILAMAS7: Worker 0\/2; GitHub 0\/1; calada no Worker: desde/);assert.match(r.texto,/foliar: 2\/2 leituras, canal 1/);
+ assert.match(r.texto,/sombra em todas as passagens; escritas no Supabase 0; tarefas do GitHub lançadas pelo Worker 0/);
+ const mau=passagens.map(p=>p.reg?{...p,reg:{...p.reg,gravacao:'gravado',lancou:true}}:p);assert.match(comparar({passagens:mau},[],t0+4*Q).texto,/DEFINITIVO em alguma passagem; escritas no Supabase 2; tarefas do GitHub lançadas pelo Worker 2/);
  assert.equal(comparar({passagens:[]},[]).horas,0);
 });

@@ -1,7 +1,10 @@
 # Compara o Worker approcha-tempo (modo sombra) com a tarefa horária. Só leitura: não usa o Supabase nem grava nada.
 # O registo é público: só sai meteorologia, horas e contagens.
 name: Ensaio do Worker (sombra)
-on: workflow_dispatch
+on:
+  workflow_dispatch:
+    inputs:
+      desde: { description: 'Só as passagens a partir desta hora (ISO, UTC); vazio = todas', type: string, default: '' }
 permissions: { contents: read, actions: read }
 jobs:
   comparar:
@@ -28,6 +31,7 @@ jobs:
           if [ "$c" = 200 ]; then echo ha=1 >> "$GITHUB_OUTPUT"; else echo "O Worker respondeu $c (404: ainda não existe, ou o RELATORIO_SECRET falta na Cloudflare ou é diferente nos dois lados)"; fi
       - name: Comparar
         if: steps.rel.outputs.ha
+        env: { DESDE: '${{ inputs.desde }}' }
         run: |
           d=$(jq -r '(.passagens[0].previsto/1000-900)|todate' "$RUNNER_TEMP/rel.json")   # só desde o início do ensaio; : > "$RUNNER_TEMP/runs"
           for p in 1 2 3; do gh api -X GET "repos/$R/actions/workflows/hora.yml/runs" -f created=">=$d" -f branch=main -F per_page=100 -F page=$p --jq '.workflow_runs[]|select(.status=="completed")|{id,criada:.created_at,fim:.updated_at,ev:.event,res:.conclusion}' >> "$RUNNER_TEMP/runs"; done

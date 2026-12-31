@@ -28,6 +28,9 @@ export function comparar(rel,runs,agora=Date.now()){
  diz(`  intervalo entre leituras: ${res(inter(P.map(p=>p.inicio)))}`);
  diz(`GitHub: ${ag.length} execuções agendadas de ${esperadas} previstas, mais ${G.length-ag.length} à mão; falhadas ${G.filter(r=>r.res!=='success').length}`);
  diz(`  intervalo entre leituras: ${res(inter(G.filter(r=>r.res==='success').map(r=>Date.parse(r.fim))))}`);
+ // em sombra o registo nem traz estes campos: qualquer valor aqui é uma escrita ou um lançamento que não devia existir
+ const grav=P.filter(p=>p.reg.gravacao||p.reg.erroBase).length,lanc=P.filter(p=>p.reg.lancou||p.reg.erroRelogio).length;
+ diz(`\n== Modo: ${P.some(p=>'gravacao'in p.reg||'lancou'in p.reg)?'DEFINITIVO em alguma passagem':'sombra em todas as passagens'}; escritas no Supabase ${grav}; tarefas do GitHub lançadas pelo Worker ${lanc}; execuções do hora.yml que não vieram do agendamento ${G.length-ag.length}`);
  diz('\n== Falhas');
  const err={};for(const p of P)for(const e of p.reg.agora.erros||[])err[e]=(err[e]||0)+1;const eg={};for(const r of G)for(const e of r.agora?.erros||[])eg[e]=(eg[e]||0)+1;
  diz('Worker: '+(Object.entries(err).map(([k,n])=>`${n}× ${k}`).join('; ')||'nenhuma'));diz('GitHub: '+(Object.entries(eg).map(([k,n])=>`${n}× ${k}`).join('; ')||'nenhuma'));
@@ -67,5 +70,5 @@ if(import.meta.url===pathToFileURL(process.argv[1]).href){
   const lim=o=>{const{erros,...r}=o;return r};assert.deepEqual(lim(JSON.parse(JSON.stringify(js.agora))),lim(le(b)));
   console.log(`IGUAIS: JS e Python dão o mesmo com as respostas reais; estações com temperatura: ${ESTS.filter(e=>js.agora[e]?.t!=null)}; folha: ${JSON.stringify(js.agora.ILAMAS22?.folha)}`);
   console.log(`CPU aproximada por passagem: a primeira ${cpu[0].toFixed(1)} ms, depois ${pct(cpu,.5).toFixed(1)} ms`);
- }else console.log(comparar(le(a),fs.readFileSync(b,'utf8').split('\n').filter(Boolean).map(x=>JSON.parse(x))).texto);
+ }else{const rel=le(a),d=Date.parse(process.env.DESDE||'')||0;rel.passagens=rel.passagens.filter(p=>p.previsto>=d);console.log(comparar(rel,fs.readFileSync(b,'utf8').split('\n').filter(Boolean).map(x=>JSON.parse(x))).texto)}
 }
