@@ -1,5 +1,6 @@
 # Testes automáticos, sempre que o código muda: só dados inventados, sem segredos nem acesso à base real
 # (testes/privacidade.mjs recusa-o). As consultas à base real estão em base-real.yml e só correm à mão.
+# RAMO DE ENSAIO: cada grupo corre em duas máquinas, para comparar tempos. Não integrar na main.
 # Quatro grupos ao mesmo tempo (listas em testes/grupo.mjs). Se um falhar: Re-run failed jobs repete só esse.
 name: Testes
 on:
@@ -11,12 +12,14 @@ permissions: { contents: read }
 concurrency: { group: 'testes-${{ github.ref }}', cancel-in-progress: true }
 jobs:
   grupo:
-    name: ${{ matrix.nome }}
-    runs-on: ubuntu-slim
+    name: ${{ matrix.nome }} · ${{ matrix.maquina }}
+    runs-on: ${{ matrix.maquina }}
     timeout-minutes: 10
     strategy:
       fail-fast: false
       matrix:
+        maquina: [ubuntu-slim, ubuntu-latest]
+        grupo: [servicos, painel, campo, dados]
         include:
           - { grupo: servicos, nome: 'Serviços', navegador: false }
           - { grupo: painel, nome: 'Painel', navegador: true }
@@ -35,6 +38,7 @@ jobs:
           npm i --no-save --no-audit --no-fund playwright@1.49.1 chart.js@4.4.1
           npx playwright install --with-deps chromium || npx playwright install chromium
           echo "CHART_JS=$PWD/node_modules/chart.js/dist/chart.umd.js" >> "$GITHUB_ENV"
+      - run: nproc; free -m | sed -n 2p
       - run: node testes/grupo.mjs ${{ matrix.grupo }}
   # Uma só verificação para o conjunto: verde apenas com os quatro grupos verdes.
   resultado:
