@@ -12,7 +12,7 @@ permissions: { contents: read }
 jobs:
   sensores:
     runs-on: ubuntu-slim
-    timeout-minutes: 10
+    timeout-minutes: 14
     env:
       EC_APP: ${{ secrets.EC_APP }}
       EC_KEY: ${{ secrets.EC_KEY }}
@@ -25,5 +25,4 @@ jobs:
       - name: Vento das duas estações (ensaio, só leitura; não integrar na main)
         env: { WU_KEY: '${{ secrets.WU_KEY }}' }
         run: |
-          python3 testes/ensaios/vento_ano.py
-          python3 testes/ensaios/vento.py
+          python3 testes/ensaios/vento_abrigo.py
