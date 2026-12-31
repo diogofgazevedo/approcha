@@ -26,25 +26,28 @@ export const GRUPOS={
 export const AUXILIARES=['antigo.mjs','dados.mjs','demo.mjs','grupo.mjs','supabase_falso.js','avaliar-fotos.cjs','avaliar-metricas.cjs','avaliar-texto.cjs','tesseract-real.cjs'];
 
 const ambiente=()=>{const e={...process.env};for(const k of Object.keys(e))if(/^(SUPABASE_|EC_|WU_|NTFY|GITHUB_TOKEN|GH_TOKEN|COPIA_|RELATORIO_)/.test(k))delete e[k];return e};
-const correr=(cmd,args)=>new Promise(r=>{let t='';const p=spawn(cmd,args,{cwd:RAIZ,env:ambiente()});for(const s of[p.stdout,p.stderr])s.on('data',d=>t+=d);p.on('error',e=>r({cod:1,t:String(e)}));p.on('close',cod=>r({cod,t}))});
-async function grupo(nome,so){
+// Só o código 0 é sucesso: um processo interrompido por um sinal fecha com código null, e isso também é falhar.
+const correr=(cmd,args)=>new Promise(r=>{let t='';const p=spawn(cmd,args,{cwd:RAIZ,env:ambiente()});for(const s of[p.stdout,p.stderr])s.on('data',d=>t+=d);p.on('error',e=>r({ok:false,porque:'não arrancou',t:String(e)}));p.on('close',(cod,sinal)=>r({ok:cod===0,porque:sinal?'interrompido por '+sinal:'código '+cod,t}))});
+// `lista` só para o ensaio deste ficheiro (testes/grupos.mjs)
+export async function grupo(nome,so='',lista=GRUPOS[nome]){
  const tmp=mkdtempSync(path.join(tmpdir(),'approcha-')),falhas=[],t0=Date.now();
- const L=GRUPOS[nome].map(x=>x.replace('?','')).filter(x=>existsSync(path.join(RAIZ,'testes',x.split(' ')[0]))&&(!so||x.includes(so)));
- if(L.some(x=>x.includes('{')))for(const[d,...a]of[['db'],['maio','2026-05-15']]){const r=await correr('node',['testes/dados.mjs',path.join(tmp,d),...a]);if(r.cod)throw Error('dados de teste: '+r.t)}
+ const L=lista.map(x=>x.replace('?','')).filter(x=>existsSync(path.resolve(RAIZ,'testes',x.split(' ')[0]))&&(!so||x.includes(so)));
+ if(L.some(x=>x.includes('{')))for(const[d,...a]of[['db'],['maio','2026-05-15']]){const r=await correr('node',['testes/dados.mjs',path.join(tmp,d),...a]);if(!r.ok)throw Error(`dados de teste (${r.porque}): ${r.t}`)}
  for(const x of L){
   const[f,...a]=x.replace('{db}',path.join(tmp,'db')).replace('{maio}',path.join(tmp,'maio')).split(' '),t=Date.now();
-  const r=await(f.endsWith('.py')?correr('python3',['testes/'+f,...a]):correr('node',[...(f.endsWith('.mjs')?['--test']:[]),'testes/'+f,...a]));
-  console.log(`${r.cod?'FALHOU':'ok    '} ${nome} · ${x} (${((Date.now()-t)/1000).toFixed(1)} s)`);
-  if(r.cod){falhas.push(x);console.log(r.t.split('\n').map(l=>'   | '+l).join('\n'))}
+  const r=await(f.endsWith('.py')?correr('python3',[path.resolve(RAIZ,'testes',f),...a]):correr('node',[...(f.endsWith('.mjs')?['--test']:[]),path.resolve(RAIZ,'testes',f),...a]));
+  console.log(`${r.ok?'ok    ':'FALHOU'} ${nome} · ${x} (${((Date.now()-t)/1000).toFixed(1)} s)${r.ok?'':' · '+r.porque}`);
+  if(!r.ok){falhas.push(x);console.log(r.t.split('\n').map(l=>'   | '+l).join('\n'))}
  }
  rmSync(tmp,{recursive:true,force:true});
  console.log(`${nome}: ${L.length-falhas.length} de ${L.length} em ${((Date.now()-t0)/1000).toFixed(0)} s${falhas.length?' · falhou: '+falhas.join(', '):''}`);
  return{n:L.length,falhas};
 }
+export const saida=R=>R.some(r=>r.falhas.length)?1:0;
 if(import.meta.url===pathToFileURL(process.argv[1]||'').href){
  const A=process.argv.slice(2),i=A.indexOf('--so'),so=i<0?'':A.splice(i,2)[1],G=A.length?A:Object.keys(GRUPOS);
  const mau=G.find(g=>!GRUPOS[g]);if(mau){console.error('grupo desconhecido: '+mau);process.exit(2)}
  const R=await Promise.all(G.map(g=>grupo(g,so)));
  if(!R.some(r=>r.n)){console.error('nenhum teste corresponde');process.exit(2)}
- process.exit(R.some(r=>r.falhas.length)?1:0);
+ process.exit(saida(R));
 }
