@@ -246,3 +246,6 @@ main{margin-inline:auto;padding-top:18px}
 #main .tipos a.on{color:var(--ink);font-weight:600;background:color-mix(in srgb,var(--arG) 16%,transparent)}
 #main [data-det=painelMais]>summary{font-size:16px;color:var(--ink);min-height:44px}
 @media(max-width:650px){#main .tipos a{padding:9px 9px;font-size:13px}}
+/* Produtos: os três tipos sempre à vista, em duas linhas se for preciso */
+#main .tipos.produtos a{display:flex;align-items:center;justify-content:center;text-align:center;min-height:44px;line-height:1.2}
+@media(max-width:650px){#main .tipos.produtos{display:grid;grid-template-columns:repeat(3,minmax(min-content,1fr));overflow:visible}#main .tipos.produtos a{padding:6px 4px}}

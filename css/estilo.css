@@ -171,6 +171,7 @@ main{padding-bottom:calc(92px + env(safe-area-inset-bottom))}
 .oml{fill:#fff;stroke:#10170c;paint-order:stroke;font-weight:700;font-family:Outfit,system-ui,sans-serif;text-anchor:middle;dominant-baseline:middle;pointer-events:none}
 .omz{position:absolute;right:10px;top:10px;display:flex;flex-direction:column;gap:6px}
 .omz button{width:44px;height:44px;border-radius:10px;border:0;background:#fffffff0;color:#1b2414;font:600 24px/1 system-ui,sans-serif;display:grid;place-items:center;box-shadow:0 1px 4px #0006;cursor:pointer}
+.omctl{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.omz.fora{position:static;flex-direction:row;flex:none}.omz.fora button{border:1px solid var(--line);box-shadow:none}
 .omh{position:absolute;left:10px;right:64px;top:10px;background:#10170ce6;color:#fff;padding:9px 12px;border-radius:10px;font-size:14px;font-weight:600}
 .omb{position:absolute;left:50%;bottom:26px;transform:translateX(-50%);display:flex;gap:6px;background:#10170ce6;padding:6px;border-radius:12px}.omb[hidden],.omh[hidden]{display:none}.omb button{min-height:44px;padding:0 14px;border-radius:9px;border:0;background:#fff;color:#1b2414;font:600 15px system-ui,sans-serif;cursor:pointer}.omb button.p{background:var(--pear);color:#17231b}.omb button:disabled{opacity:.45}
 .omsrc{position:absolute;left:8px;bottom:6px;font-size:11px;color:#fff;text-shadow:0 0 3px #000,0 0 3px #000;pointer-events:none}

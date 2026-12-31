@@ -62,7 +62,7 @@ function icone(id){return (ROUTES.find(x=>x[0]===id)||ROUTES_X.find(x=>x[0]===id
 function subNav(r){
  const h=hubDe(r),c=semDet(r),sep=h[2].find(x=>rotasDe(x).some(y=>y[0]===c));
  const lig=(L,cls,nome,at)=>`<div class="${cls}" role="tablist" aria-label="${nome}">${L.map(([id,t])=>`<a role="tab" href="#${id}" class="${id===at?'on':''}" aria-selected="${id===at}">${t}</a>`).join('')}</div>`;
- return (h[2].length>1?lig(h[2],'subnav',h[1],sep?.[0]):'')+(sep?.[2]?.[0][1]?lig(sep[2],'tipos',sep[1],c):'');
+ return (h[2].length>1?lig(h[2],'subnav',h[1],sep?.[0]):'')+(sep?.[2]?.[0][1]?lig(sep[2],'tipos '+sep[0],sep[1],c):'');
 }
 function navHtml(cur){
  const hub=hubDe(cur);
