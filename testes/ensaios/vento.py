@@ -7,7 +7,7 @@ from zoneinfo import ZoneInfo
 LX = ZoneInfo('Europe/Lisbon'); N = int(sys.argv[1]) if len(sys.argv) > 1 else 30
 A, B = 'ILAMAS7', 'ILAMAS22'; MAC = {A: 'BC:FF:4D:0F:BA:92', B: '50:02:91:47:92:4F'}
 K = {k: os.environ.get(k, '') for k in ('EC_APP', 'EC_KEY', 'WU_KEY')}
-hoje = dt.datetime.now(LX).date(); DIAS = [hoje - dt.timedelta(days=i) for i in range(N, 0, -1)]
+hoje = dt.datetime.now(LX).date(); DIAS = [hoje - dt.timedelta(days=i) for i in range(N, -1, -1)]
 def get(u, n=3):
     for i in range(n):
         try: return json.loads(urllib.request.urlopen(u, timeout=40).read() or b'{}')
@@ -84,7 +84,10 @@ print('por dia (velocidade média A/B, rajada máxima A/B):')
 G = defaultdict(list); [G[loc(t * 300).date()].append(t) for t in T]
 R = {d: (med([a[t]['v'] for t in q if 'v' in a[t]]), med([b[t]['v'] for t in q if 'v' in b[t]]), max(a[t].get('g', 0) for t in q), max(b[t].get('g', 0) for t in q), len(q)) for d, q in sorted(G.items())}
 for d, r in R.items(): linha('  ', d.strftime('%d-%m'), '%5.1f /%5.1f  %.2f | %5.1f /%5.1f | n %d' % (r[0], r[1], r[1] / r[0] if r[0] else 0, r[2], r[3], r[4]))
-print('hoje 13:28:', 'fora da janela analisada (o dia de hoje não entra)')
+print('hoje, de meia em meia hora (velocidade A/B, rajada máxima A/B, direção A/B):')
+for q in range(48):
+    z = [t for t in T if loc(t * 300).date() == hoje and (loc(t * 300).hour * 60 + loc(t * 300).minute) // 30 == q]
+    if z: linha('  ', '%02d:%02d' % (q // 2, q % 2 * 30), '%.0f/%.0f' % (med([a[t].get('v', 0) for t in z]), med([b[t].get('v', 0) for t in z])), '%.0f/%.0f' % (max(a[t].get('g', 0) for t in z), max(b[t].get('g', 0) for t in z)), '%.0f/%.0f' % (a[z[-1]].get('d', -1), b[z[-1]].get('d', -1)))
 
 # ---- 3. sincronização
 print('\n== 3. Desfasamento: correlação da velocidade e da temperatura com B adiantado k minutos')
@@ -182,12 +185,13 @@ def et0(h, u10, d, alt=128, lat=39.23):
     Rn = .77 * Rs - 4.903e-9 * ((max(T) + 273.16) ** 4 + (min(T) + 273.16) ** 4) / 2 * (.34 - .14 * math.sqrt(ea)) * (1.35 * min(1, max(.3, Rs / Rso)) - .35)
     D = 4098 * es(tm) / (tm + 237.3) ** 2; ga = .665e-3 * 101.3 * ((293 - .0065 * alt) / 293) ** 5.26
     return max(0, (.408 * D * Rn + ga * 900 / (tm + 273) * u10 * (e_s - ea)) / (D + ga * (1 + .34 * u10)))
-S = {x: {d: dia(B, d, x) for d in DIAS} for x in (A, B)}; ok = [d for d in DIAS if S[A][d] and S[B][d]]
-for x in (A, B):
+S = {x: {d: dia(B, d, x) for d in DIAS} for x in (A, B)}; C = B + ' a dividir por 2,2'; S[C] = {d: h and [{**z, 'v': z['v'] / 2.2, 'g': z['g'] / 2.2} for z in h] for d, h in S[B].items()}; ok = [d for d in DIAS if S[A][d] and S[B][d]]
+for x in (A, C, B):
     v = {d: med([z['v'] for z in S[x][d]]) / 3.6 for d in ok}; q4 = [d for d in ok if all(d - dt.timedelta(days=j) in v for j in range(4))]; s4 = [sum(v[d - dt.timedelta(days=j)] for j in range(4)) for d in q4]
     linha('   vento de', x, '| ET0 simulada %.2f mm/dia (soma %.1f em %d dias)' % ((e := med([et0(S[x][d], v[d], d) for d in ok])), e * len(ok), len(ok)), '| Fire4CAST, vento em 4 dias >= 3,2 m/s: %d, >= 4: %d, de %d; soma média %.1f' % (sum(z >= 3.2 for z in s4), sum(z >= 4 for z in s4), len(s4), med(s4)), '| dias com rajada >= 50: %d' % sum(max(z['g'] for z in S[x][d]) >= 50 for d in ok), '| só com médias >= 25: %d' % sum(max(z['v'] for z in S[x][d]) >= 25 for d in ok))
 hh = [(med([x['v'] for x in HE[A][k] if 'v' in x]), med([x['v'] for x in HE[B][k] if 'v' in x]), max(x.get('g', 0) for x in HE[A][k]), max(x.get('g', 0) for x in HE[B][k])) for k in HE[A] if len(HE[A][k]) >= 10 and len(HE[B].get(k, [])) >= 10 and 6 <= loc(k * 3600).hour < 21]
 f = lambda v, g, l=(15, 30): v < l[0] and g < l[1]
+linha('   com', C, '| calmas %.0f %%' % (100 * med([f(x[1] / 2.2, x[3] / 2.2) for x in hh])), '| decisão diferente da', A, '%.0f %%' % (100 * med([f(x[0], x[2]) != f(x[1] / 2.2, x[3] / 2.2) for x in hh])), '| >= 19 km/h %.0f %%' % (100 * med([x[1] / 2.2 >= 19 for x in hh])))
 linha('   horas 6-21 h', len(hh), '| calmas (v<15 e rajada<30):', A, '%.0f %%' % (100 * med([f(x[0], x[2]) for x in hh])), B, '%.0f %%' % (100 * med([f(x[1], x[3]) for x in hh])), '| decisão diferente %.0f %%' % (100 * med([f(x[0], x[2]) != f(x[1], x[3]) for x in hh])), '| >= 19 km/h (aviso da ficha):', A, '%.0f %%' % (100 * med([x[0] >= 19 for x in hh])), B, '%.0f %%' % (100 * med([x[1] >= 19 for x in hh])))
 # leitura instantânea contra a média da hora (o que o «agora» e a ficha mostram)
 for st in (A, B): z = [abs(w['v'] - med([x['v'] for x in l if 'v' in x])) for l in HE[st].values() if len(l) >= 10 for w in l if 'v' in w]; linha('  ', st, 'uma leitura isolada afasta-se da média da sua hora: média %.1f, p95 %.1f, máx %.1f km/h' % (med(z), pc(z, 95), max(z)))

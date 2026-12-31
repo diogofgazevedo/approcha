@@ -24,4 +24,6 @@ jobs:
         run: python3 sync/supabase.py baixar meteo config
       - name: Vento das duas estações (ensaio, só leitura; não integrar na main)
         env: { WU_KEY: '${{ secrets.WU_KEY }}' }
-        run: python3 testes/ensaios/vento.py
+        run: |
+          python3 testes/ensaios/vento_ano.py
+          python3 testes/ensaios/vento.py
