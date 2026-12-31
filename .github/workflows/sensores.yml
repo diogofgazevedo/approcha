@@ -26,5 +26,4 @@ jobs:
         env: { WU_KEY: '${{ secrets.WU_KEY }}' }
         run: |
           python3 -m venv /tmp/v && /tmp/v/bin/pip install -q numpy
-          node testes/ensaios/feridas.mjs sync/db 2026-08-01 2026-12-31
-          /tmp/v/bin/python testes/ensaios/vento_rever.py
+          /tmp/v/bin/python testes/ensaios/vento_direcao.py
