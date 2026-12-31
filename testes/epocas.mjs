@@ -1,7 +1,7 @@
 // Execução local com Node 22.12 ou posterior, sem instalar dependências.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {fotoPainel,fasePainel,destaques,tempoCompacto,faixaEpoca} from '../js/epocas.js';
+import {aVista,fotoPainel,fasePainel,destaques,tempoCompacto,faixaEpoca} from '../js/epocas.js';
 
 const d=m=>'2026-'+m;
 const fase=(dia,marcos,prods)=>fasePainel(d(dia),marcos,prods).nome;
@@ -93,3 +93,5 @@ test('Capas sazonais seguem a fenologia, a produção e o reinício do ciclo',()
  assert.equal(foto('03-19',{fi:d('03-18'),obs:{fi:true}}),'fim');
  assert.equal(foto('08-08',{},[lote('08-07',120,1)]),'carga');
 });
+
+test('Painel: um risco em atenção ou alto fica à vista; sem risco vai para «Ver mais»',()=>{assert.equal(aVista('riscos',true),true);assert.equal(aVista('riscos',false),false);assert.ok(aVista('agenda')&&aVista('previsao'));assert.equal(aVista('epoca',true),false)});
