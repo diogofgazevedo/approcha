@@ -42,12 +42,13 @@ export function comparar(rel,runs,agora=Date.now()){
   diz(`${e}: Worker ${P.filter(p=>viva(p.reg.agora[e],p.inicio)).length}/${P.length}; GitHub ${OK.filter(r=>viva(r.agora[e],Date.parse(r.fim))).length}/${OK.length}; calada no Worker: ${calada.join(', ')||'nunca'}`)}
  diz('\n== Valores (leituras das duas soluções com a hora da estação a menos de 8 min)');
  for(const e of ESTS){
-  const W=P.map(p=>p.reg.agora[e]).filter(o=>o?.ts&&o.t!==null),D={},iguais=[];let n=0,difs=0;
+  const W=P.map(p=>p.reg.agora[e]).filter(o=>o?.ts&&o.t!==null),D={},I={},iguais=[];let n=0,difs=0;
   for(const r of G){const g=r.agora?.[e];if(!g?.ts||g.t===null)continue;let m=null;for(const w of W)if(!m||Math.abs(w.ts-g.ts)<Math.abs(m.ts-g.ts))m=w;if(!m||Math.abs(m.ts-g.ts)>480)continue;n++;
    const linha=[...CAMPOS.map(c=>[c,m[c],g[c]]),['folha',m.folha?.valor??null,g.folha?.valor??null]];
-   if(m.ts===g.ts){iguais.push(1);for(const[c,a,b]of linha)if(a!==b)difs++}
+   if(m.ts===g.ts){iguais.push(1);for(const[c,a,b]of linha){if(a==null&&b==null)continue;const o=I[c]=I[c]||{n:0,dif:0,so:0};o.n++;if((a==null)!==(b==null))o.so++;if((a??null)!==(b??null)){o.dif++;difs++}}}
    for(const[c,a,b]of linha){D[c]=D[c]||{d:[],so:0};if((a==null)!==(b==null))D[c].so++;else if(a!=null){let d=Math.abs(a-b);if(c==='dir')d=Math.min(d,360-d);D[c].d.push(d)}}}
   diz(`${e}: ${W.length} de ${P.length} leituras no Worker; ${n} pares, ${iguais.length} com a mesma hora da estação (${difs} valores diferentes nesses)`);
+  if(iguais.length)diz('  com a mesma hora, por sensor (comparações/diferentes): '+Object.entries(I).map(([c,o])=>`${c} ${o.n}/${o.dif}${o.so?` (só num lado ${o.so})`:''}`).join(', '));
   for(const[c,{d,so}]of Object.entries(D))if(d.length||so)diz(`  ${c}: diferença ${d.length?`mediana ${pct(d,.5).toFixed(1)}, máxima ${Math.max(...d).toFixed(1)}`:'—'}${so?`; só num dos lados ${so}×`:''}`);
  }
  diz('\n== Sensores recolhidos pelo Worker');

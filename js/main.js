@@ -10,7 +10,7 @@ import {curMod,openForm,openQuick,rowsOf,vMod} from './registos.js';
 import {vStock,afterStock} from './stock.js';
 import {vRevisao} from './revisao.js';
 import {vOrc,afterOrc} from './orcamentos.js';
-import {afterCat,afterFert,afterTrat,loadCat,openConfirmar,openTrat,vCat,vFert,vTrat} from './tratamentos.js';
+import {afterCat,afterFert,afterTrat,loadCat,openConfirmar,openTrat,precisaCat,vCat,vFert,vTrat} from './tratamentos.js';
 import {afterMapa,openPU,vMapa} from './parcelas.js';
 import {sensorFolha,CH,chuvaNav,CHILL,CP,demoData,diaNav,ligarSensor,metEst,openDay,openImport,setFrEst,setFrMod,setMetDays,setMetDia,setMetEst,vComp,vFrio,vMeteo} from './meteo.js';
 import {AG,PN,animIn,heroBind,pdayBind,vPainel,vPrev} from './painel.js';
@@ -255,7 +255,7 @@ function after(r){
  if(r==='orcamentos')afterOrc();
  if(r==='mapa'){afterMapa(true);$('#bPU')&&($('#bPU').onclick=openPU)}
  if(r==='parcelas')afterMapa(false);
- if(r==='tratamentos'||r==='produtos')loadCat();
+ if(r==='tratamentos'||r==='produtos'||r==='painel'&&precisaCat()||r==='caderno'&&precisaCat(true))loadCat();
  if(r==='comparar'){drawComp();for(const[id,k]of[['cpEst','est'],['cpVar','v'],['cpPer','per']])$('#'+id)&&($('#'+id).onchange=e=>{CP[k]=e.target.value;if(k!=='v')CP.anos=null;render()});
   document.querySelectorAll('[data-cpano]').forEach(b=>b.onclick=()=>{const a=b.dataset.cpano;CP.anos=CP.anos||[];CP.anos=CP.anos.includes(a)?CP.anos.filter(x=>x!==a):[...CP.anos,a];render()});
   $('#cpAll')&&($('#cpAll').onclick=()=>{CP.anos=null;render()})}

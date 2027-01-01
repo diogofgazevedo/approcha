@@ -108,5 +108,19 @@ class T(unittest.TestCase):
         corre()
         with contextlib.redirect_stdout(io.StringIO()): supabase.gravar(str(s / 'batches_sifito.json'))
         self.assertEqual(self.ativos(), ['APV-1', 'APV-2', 'APV-3']); self.assertEqual(sum(len(d.get('x', [])) for d in Base.docs.values()), 697); self.assertEqual(len(Base.posts), 1)
+    def test_so_usos_que_servem_a_pera_rocha(self):
+        """Nespereira, nespereira-da-europa e nashi são outras culturas; «Pereira» numa lista e os grupos genéricos servem."""
+        U = [(1, 'Nespereira', '3'), (1, 'Pereira', '21'), (2, 'Nespereira', '3'), (3, 'Nespereira-da-europa', '3'), (4, 'Pereira-nashi', '3'), (5, 'Pereira; Pereira-nashi', '28'), (6, 'Pomóideas', '9'), (7, 'Macieira, Pereira', '7'), (8, 'Pomares', '5')]
+        def abre(rq, timeout=0):
+            f = parse_qs(rq.data.decode(), keep_blank_values=True)['filter'][0]
+            if 'usos_read' in rq.full_url:
+                L = [{'TipoAutProd': 'APV', 'NumAutProd': n, 'NomeCultura': c, 'NomeInimigo': 'Mosca' if c == 'Nespereira' else 'Pedrado', 'DesignCom': f'Produto {n}', 'SaSin': 'x', 'Funcao': 'Fungicida', 'TipoUtilDivulg1': 'Uso profissional', **dict.fromkeys(('NºMaxAplic', 'Concentracao', 'VolumeCalda', 'Dose', 'ÉpocaAplic', 'Condições'), ''), 'ArLivreProtInt': 'A', 'IsIr': i} for n, c, i in U if ('ereira' in c if 'ereira' in f else f"'{c}'" in f)]
+            else: L = [{'TipoAutProd': 'APV', 'NumAutProd': n, 'DesignCom': f'Produto {n}', 'SaSin': 'x'} for n in range(1, 701)]
+            pg = int(parse_qs(rq.data.decode())['page'][0]); return io.BytesIO(json.dumps({'Data': L[(pg - 1) * 500:pg * 500], 'Total': len(L)}).encode())
+        s = self.p / 'sync'; s.mkdir(); shutil.copy(SYNC / 'sifito.py', s)
+        with mock.patch('urllib.request.urlopen', abre), contextlib.redirect_stdout(io.StringIO()): exec(compile((s / 'sifito.py').read_text(), 'sifito.py', 'exec'), {'__file__': str(s / 'sifito.py'), '__name__': '__main__'})
+        D = [json.loads(f.read_text()) for f in (s / 'sifito_docs').glob('*.json')]; P = {p['id']: p for d in D for p in d.get('p', [])}; X = {x['id'] for d in D for x in d.get('x', [])}
+        self.assertEqual(sorted(P), ['APV-1', 'APV-5', 'APV-6', 'APV-7', 'APV-8']); self.assertEqual([u['is'] for u in P['APV-1']['usos']], ['21']); self.assertEqual(P['APV-1']['oc'], ['Nespereira'])
+        self.assertTrue({'APV-2', 'APV-3', 'APV-4'} <= X, 'continuam no índice, para se reconhecerem numa fatura')
 
 if __name__ == '__main__': unittest.main()

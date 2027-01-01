@@ -88,7 +88,7 @@ function resumoColheita(r){
 }
 function summaryOf(m,r){
  if(m.id==='parcelas')return [['Área total (P3)',fn(sum(r.map(aOf)),2)+' ha'],['Árvores',fn(sum(r.map(x=>x.arvores)),0)],['Parcelas',r.length]];
- if(m.id==='tratamentos'){const by={};r.forEach(x=>by[x.alvo]=(by[x.alvo]||0)+1);const top=Object.entries(by).sort((a,b)=>b[1]-a[1])[0];return [['Tratamentos',r.length],['Mais frequente',top?top[0].split(' (')[0]+' ('+top[1]+')':'–'],['IS ativos ou por confirmar',r.filter(x=>x.estado!=='Planeado'&&(o=>o.corre.length||o.falta.length)(isDe(x))).length]]}
+ if(m.id==='tratamentos'){const by={};r.forEach(x=>by[x.alvo]=(by[x.alvo]||0)+1);const top=Object.entries(by).sort((a,b)=>b[1]-a[1])[0];return [['Tratamentos',r.length],['Mais frequente',top?top[0].split(' (')[0]+' ('+top[1]+')':'–'],['IS ativos ou por confirmar',r.filter(x=>x.estado!=='Planeado'&&(o=>o.corre.length||o.falta.some(l=>l.sazonal))(isDe(x))).length]]}
  if(m.id==='regas'){const R=resumoRegas(r,id=>aOf(S.parcelas.get(id))),fora=R.semDados+R.semArea;
   return [['Regas',r.length,R.parcelas?R.parcelas+(R.parcelas===1?' parcela':' parcelas')+' · '+fn(R.area,2)+' ha regados':''],
    ['Dotação média',R.mm==null?'—':fn(R.mm,1)+' mm','Acumulada por parcela, ponderada pela área regada'+(fora?` · ${fora} ${fora===1?'rega':'regas'} sem dados para a conta`:'')],

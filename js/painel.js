@@ -8,7 +8,7 @@ import {seasonStart,setMetEst,setMetDia,setFrEst,setFrMod,PV,WTXT,fcTxt,frioData
 import {openFrase,porCompletar} from './frase.js';
 import {emptyBox,pname,render} from './main.js';
 import {stockBaixo} from './stock.js';
-import {isAtivos} from './tratamentos.js';
+import {isAtivos,isFalta} from './tratamentos.js';
 /* ---------- Painel ---------- */
 // equipamentos com inspeção, seguro ou revisão a caducar nos próximos 30 dias (ou já caducados)
 // A estação escolhida nas Definições é a base de tudo o que a app calcula: modelos, horas de frio,
@@ -72,7 +72,7 @@ function vPainel(){
  const curta=t=>{t=String(t||'').split(/\s[·(]|\.\s/)[0];return t.length>70?t.slice(0,68)+'…':t};
  const rk=al.map(a=>['modelos',a.t,a.n===9?'Inativo':a.n>=2?'Risco alto':a.n===1?'Atenção':'Baixo',a.n===9?'Fora de época · '+((String(a.s).match(/\(([^)]*)\)/)||[])[1]||'').replace(/^conta-se /,''):curta(a.s),a.n===9?9:Math.min(a.n,2)]);
  const prox=[...plan.slice(0,3).map(t=>[`<b>${esc(t.tipo)}</b> · ${esc(pname(t.parcela))}`,fdate(t.data),'trabalhos','t1']),
-  ...isPor.slice(0,3).map(l=>[`<b>${esc(l.p.nome)}</b> · intervalo de segurança${ondeIS(l)}`,'IS por confirmar','tratamentos','t2']),
+  ...isPor.slice(0,3).map(l=>[`<b>${esc(l.p.nome)}</b> · intervalo de segurança${ondeIS(l)}`,isFalta([l]),'tratamentos','t2']),
   ...(isPor.length>3?[[`<b>Mais ${isPor.length-3}</b> com o intervalo de segurança por confirmar`,'ver','tratamentos','t2']]:[]),
   ...isCo.slice(0,3).map(l=>[`<b>${esc(l.p.nome)}</b> · intervalo de segurança${ondeIS(l)}`,'até '+fdate(l.fim),'tratamentos','t2']),
   ...estAviso(),

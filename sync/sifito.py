@@ -5,11 +5,15 @@ Blocos i* : índice de todos os produtos autorizados em Portugal (nome, APV, sub
             só para identificar o que chega num orçamento ou numa fatura.
 Uso: python3 sifito.py   (só lê a DGAV; não toca na base)
 Escreve sifito_docs/*.json e batches_sifito.json; `supabase.py gravar` põe a edição na base de uma só vez (gravar_catalogo)."""
-import json, os, re, sys, time, glob, urllib.request, urllib.parse, datetime as dt
+import json, os, re, sys, time, glob, urllib.request, urllib.parse, unicodedata, datetime as dt
 B = os.path.dirname(os.path.abspath(__file__)); OUT = os.path.join(B, 'sifito_docs')
 # qualquer cultura que mencione pereira (o SIFITO escreve "Macieira; Pereira", "Pereira-nashi", ...)
 # mais as culturas genéricas que abrangem o pomar
 CULT = ['Pomóideas', 'Frutos pequenos, frutos secos, pomóideas e prunóideas', 'Árvores de fruto', 'Pomares', 'pomares jovens']
+# A pesquisa por texto também traz a nespereira, a nespereira-da-europa e a pereira-nashi, que são outras espécies: para a
+# pera Rocha só servem «Pereira», sozinha ou numa lista, e os grupos genéricos de CULT. O mesmo critério está em js/culturas.js.
+norma = lambda s: re.sub(r'\s+', ' ', re.sub(r'\s*\([^)]*\)', '', ''.join(c for c in unicodedata.normalize('NFD', str(s or '').lower()) if not unicodedata.combining(c)))).strip()
+def serve(c): return norma(c) in {norma(x) for x in CULT} or 'pereira' in re.split(r'\s*[;,/]\s*|\s+e\s+', norma(c))
 FILTROS = ["NomeCultura~contains~'ereira'"] + ["NomeCultura~eq~'" + c.replace("'", "''") + "'" for c in CULT]
 def post(url, form):
     for i in range(6):
@@ -66,6 +70,10 @@ for f in FILTROS:
         k = (u['TipoAutProd'], u['NumAutProd'], u.get('NomeCultura'), u.get('NomeInimigo'), u.get('Dose'), u.get('IsIr'), u.get('ÉpocaAplic'))
         if k in vistos: continue
         vistos.add(k); usos.append(u)
+outras = {}   # que outras culturas tem cada produto: só o nome, para se perceber porque não contam
+for u in usos:
+    if not serve(u.get('NomeCultura')): outras.setdefault((u['TipoAutProd'], u['NumAutProd']), set()).add(str(u.get('NomeCultura')).strip())
+usos = [u for u in usos if serve(u.get('NomeCultura'))]
 lista = read_all('divulgacaoprodutos_read')
 prods = {(p['TipoAutProd'], p['NumAutProd']): p for p in lista}
 # a DGAV tem números de autorização dados a dois produtos (em dezembro de 2026, o AV 2354): fica no registo, não é erro de leitura
@@ -91,6 +99,8 @@ for u in usos:
     lu = d10(u.get('DataLimUtilF1'))
     if lu and lu < str(dt.date.today() + dt.timedelta(days=3 * 365)): us['lu'] = lu
     o['usos'].append({k2: v for k2, v in us.items() if v not in ('', '-', None)})
+for k, cs in outras.items():
+    if f'{k[0]}-{k[1]}' in cat: cat[f'{k[0]}-{k[1]}']['oc'] = sorted(cs)
 lst = sorted(cat.values(), key=lambda o: o['nome'].lower())
 # Índice de identificação: TODOS os produtos autorizados em Portugal, sem usos. Serve só para
 # saber de que se trata um nome que chega num orçamento ou numa fatura — não entra nas escolhas

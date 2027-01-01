@@ -1,13 +1,13 @@
 // O que, no que é meu (lista habitual, stock e tratamentos planeados), deixou de bater certo com o catálogo da DGAV. Só lê.
 import {det,esc,fdate,fn,num,today} from './util.js';
 import {stockTudo} from './stock.js';
-import {CAT,catByName,catHist,doseOfU,libOf,nOfU,prodLib,tratAll,usosDe} from './tratamentos.js';
+import {CAT,catByName,catHist,doseOfU,foraDe,libOf,nOfU,prodLib,tratAll,usosDe} from './tratamentos.js';
 import {isTexto,lerUsos,mudancas} from './intervalo.js';
 
 // Um produto da lista (sem praga escolhida) compara-se com todos os usos de pereira: só é diferença o que já não cabe em nenhum.
 function daLista(l){
  const c=catByName(l.nome,l.sid),v=c?null:catHist(l.nome,l.sid);
- if(!c)return v?.retirado?[`retirado do catálogo de pereira desde a edição de ${fdate(v.retirado)}`]:l.sid||l.apv?['não consta do catálogo de pereira']:[];
+ if(!c)return v&&!v.usos.length?['sem uso autorizado em pereira (só em '+v.oc.join(', ')+')']:v?.retirado?[`retirado do catálogo de pereira desde a edição de ${fdate(v.retirado)}`]:l.sid||l.apv?['não consta do catálogo de pereira']:[];
  const us=usosDe(c,''),out=[],is=us.map(u=>lerUsos([u])),d=num(l.is),esp=[...new Map(is.filter(o=>o.tipo!=='dias'&&o.txt.split('/')[0].trim()!=='-').map(o=>[o.txt+o.nota,o])).values()];
  if(c.lu&&c.lu<today())out.push('prazo de utilização terminado em '+fdate(c.lu));
  if(d!=null&&!is.some(o=>o.dias===d))out.push(`IS: na lista ${d} dias; agora ${[...new Set(is.map(isTexto))].join(' ou ')}`);
@@ -24,7 +24,7 @@ export function revisaoCatalogo(){
  for(const l of prodLib()){const L=daLista(l),r=st.get('produtos:'+l.id);if(L.length)out.push({nome:l.nome,onde:['lista habitual',r?`em stock (${fn(r.q,1)} ${r.u})`:''].filter(Boolean),L})}
  for(const x of tratAll().filter(x=>x.estado==='Planeado'))for(const p of x.produtos){
   if(p.tp||!p.nome)continue;const sid=p.sid||libOf(p)?.sid||'',c=catByName(p.nome,sid),us=c&&p.ini?usosDe(c,p.ini):[];
-  const L=mudancas(p,{c,us,retirado:c?'':catHist(p.nome,sid)?.retirado||'',dose:us[0]?doseOfU(us[0]):null,hoje:today()});
+  const v=c?null:catHist(p.nome,sid),L=mudancas(p,{c,us,retirado:v?.retirado||'',fora:foraDe(v),dose:us[0]?doseOfU(us[0]):null,hoje:today()});
   if(L.length)out.push({nome:p.nome,onde:['planeado para '+fdate(x.data)],L:L.map(l=>l.t)})}
  return out}
 

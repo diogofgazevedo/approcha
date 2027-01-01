@@ -20,7 +20,7 @@ App de gestão de um pomar de pera Rocha (Póvoa/Lamas, Cadaval, 5,46 ha, nove p
 
 - `node testes/rapido.js` → imprime `OK`. Variantes: `… sync/db`, `… --supabase sync/db`, `… sync/db 2026-05-15`. Sem rede ao jsdelivr: `CHART_JS=<chart.umd.js local>`.
 - Humectação foliar: `python3 testes/test_folha.py` e `node testes/folha-app.cjs`.
-- Revisão e épocas: `node --test testes/revisao.mjs testes/epocas.mjs` e `node testes/revisao-app.cjs`. Alertas por alvo/parcela, regas e importação: `node --test testes/alertas-regas.mjs testes/parcelas-pendentes.mjs testes/intervalo.mjs testes/intervalo-app.mjs` e `node testes/alertas-app.cjs`.
+- Revisão e épocas: `node --test testes/revisao.mjs testes/epocas.mjs testes/feridas.mjs` e `node testes/revisao-app.cjs`. Alertas por alvo/parcela, regas e importação: `node --test testes/alertas-regas.mjs testes/parcelas-pendentes.mjs testes/intervalo.mjs testes/culturas.mjs testes/intervalo-app.mjs` e `node testes/alertas-app.cjs`.
 - Aspeto: `node testes/ecras.cjs [pasta]` (26 ecrãs, telemóvel e computador, claro e escuro, dados inventados; `ecras.cjs - - - regressoes`: só os erros já corrigidos, de 320 a 430 px) e `node testes/offline-app.cjs`.
 - Dados inventados para o `rapido.js`: `node testes/dados.mjs PASTA [dia]`. Catálogo DGAV: `python3 testes/test_catalogo.py` e `node --test testes/catalogo-app.mjs`.
 - **Tudo de uma vez:** `node testes/grupo.mjs` (~1 min; quatro grupos ao mesmo tempo: `servicos`, `painel`, `campo`, `dados`). Só um grupo: `node testes/grupo.mjs campo`; só um teste: `… --so rotulo`. Um teste novo tem de entrar num grupo (`GRUPOS`), senão `testes/grupos.mjs` falha.
