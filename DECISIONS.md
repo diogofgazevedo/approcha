@@ -3,6 +3,7 @@
 Só o que o utilizador decidiu ou o que custou a aprender. Detalhe de implementação: `docs/REFERENCIA.md`.
 
 ## Dados e registos
+- **As verificações agronómicas e legais informam, nunca impedem de registar** (1-1-2027). Regra completa em `CLAUDE.md`, «Conformidade». Substitui a confirmação obrigatória das diferenças do catálogo ao repetir um tratamento. A última apanha pode ser anterior à última entrega.
 - **O que está registado é o que se fez e nunca se altera sozinho** (tratamentos: nome, dose, IS, APV). Catálogo/histórico só preenchem campos vazios; a dose da DGAV entra só por botão.
 - Importações são por diferença, repetíveis, nunca apagam o que o utilizador escreveu à mão (`hist:1` marca o que veio do ficheiro).
 - Produções: só a fruta conta (vasilhame fora). **Montes Claros = Barroncão** (1,15 ha, uma parcela). Onde duas folhas se contradizem fica o **maior**. Total de 2024 = soma das parcelas (83 904 kg).

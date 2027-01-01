@@ -27,6 +27,21 @@ App de gestão de um pomar de pera Rocha (Póvoa/Lamas, Cadaval, 5,46 ha, nove p
 - CI `testes.yml` corre os mesmos quatro grupos em paralelo, só com dados inventados e sem segredos; «Todos os testes» só fica verde com os quatro. A base real só se consulta à mão (`base-real.yml`, só leitura).
 - Para ver uma página: Playwright (já instalado, não reinstalar) com `window.__FALSO={db,sessao:true}` e rotas para `approcha.local`.
 
+## Conformidade: informar, nunca impedir (1-1-2027, regra geral do dono)
+
+Vale para toda a app e para tudo o que se fizer de novo.
+
+1. Regista-se sempre o que aconteceu na exploração, mesmo que não cumpra a lei, o rótulo ou a boa prática.
+2. Um incumprimento dá um alerta claro: o quê, onde, e o que diz a regra.
+3. Distinguir sempre **incumprimento confirmado** de **informação por confirmar** (falta um dado, ou o catálogo não está disponível).
+4. Nunca exigir justificação, confirmação ou caixa marcada para guardar.
+5. Os alertas ficam no registo, com os dados e a data em que foram verificados, e veem-se depois (lista, Caderno, exportações).
+6. Nunca dar sinal de conformidade («Pode colher», verde, «abaixo do limite») havendo um incumprimento ou uma dúvida. Não verificado não é conforme.
+7. A última apanha pode ser anterior à última entrega (a fruta pode ficar guardada).
+8. Só impedem de guardar as validações técnicas: o registo não se consegue gravar, ler ou somar sem isso (data, sessão, versão em conflito, ficheiro inválido). Um dado agronómico em falta guarda-se em falta, com alerta.
+
+Ao criar um `return` antes de um `put`, um `required` ou um `disabled`, perguntar: é técnico ou é conformidade? Se for conformidade, passa a alerta. Cada verificação nova leva um teste a provar que se guarda com ela a falhar.
+
 ## Forma de trabalhar (31-12-2026)
 
 - Primeiro os testes locais ligados à alteração, depois `node testes/grupo.mjs`, e só então o envio. Juntar alterações relacionadas num só envio.
