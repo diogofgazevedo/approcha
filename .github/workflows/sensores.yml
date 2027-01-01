@@ -20,10 +20,5 @@ jobs:
       SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
     steps:
       - uses: actions/checkout@v4
-      - name: Feridas por vento, antes e depois (só leitura; não integrar na main)
-        run: |
-          python3 sync/supabase.py baixar meteo config trabalhos
-          for r in main claude/gifted-hawking-cmf58s; do git fetch -q --depth 1 origin $r; mkdir -p /tmp/j/$(basename $r); git archive FETCH_HEAD js | tar x -C /tmp/j/$(basename $r); done
-          JS=/tmp/j/main/js node testes/ensaios/feridas.mjs sync/db 2026-08-01 2026-12-31 /tmp/a.json
-          JS=/tmp/j/gifted-hawking-cmf58s/js node testes/ensaios/feridas.mjs sync/db 2026-08-01 2026-12-31 /tmp/n.json
-          python3 testes/ensaios/feridas_ver.py /tmp/a.json /tmp/n.json
+      - name: Intervalos especiais na DGAV (só leitura; não integrar na main)
+        run: python3 testes/ensaios/is_especiais.py
