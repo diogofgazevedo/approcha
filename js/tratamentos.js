@@ -587,7 +587,9 @@ function openTrat(rec={},copy=false){
  let P_=(rec.produtos.length?rec.produtos:[{}]).map((p,i)=>({...p,lin:String(i)}));   // `lin`: a linha de origem, que não muda quando se juntam ou tiram outras
  // repetir uma ficha, ou abrir uma planeada: compara com o catálogo de hoje antes de deixar guardar
  const comparar=!!copy||rec.estado==='Planeado'&&!!rec.id,antigos=comparar?P_.map(p=>({...p})):[];let mudou=null,aceite=false;
- if(copy)for(const p of P_){delete p.isOk;delete p.dgav}
+ if(copy)for(const p of P_){delete p.isOk;delete p.dgav;if(p.isTipo==='dispensado'&&!p.isTxt){delete p.isTipo;delete p.isNota}}   // o que se confirmou no rótulo valeu para a outra vez
+ // uma confirmação ou dispensa do IS só vale para o produto, a autorização e o inimigo com que foi dada (`isDe`; não se grava)
+ const chIS=p=>[nk(p.nome),String(p.sid||'').trim(),String(p.ini||'').trim()].join('|');
  const lib=prodLib(),parc=all('parcelas'),c=cfg();
  const sel=(n,o,v,req)=>`<select name="${n}" id="t_${n}" ${req?'required':''}>${req?'':'<option value=""></option>'}${o.map(x=>`<option ${x===v?'selected':''}>${esc(x)}</option>`).join('')}</select>`;
  const iniOpts=(p)=>{const c=catHist(p.nome,p.sid);if(!c)return p.ini?`<option selected>${esc(p.ini)}</option>`:'<option value="">— escolha primeiro o produto —</option>';
@@ -622,7 +624,7 @@ function openTrat(rec={},copy=false){
   <label class="arDose">Dose<span class="du"><input aria-label="Dose" data-k="dose" inputmode="decimal" value="${esc(p.dose??'')}">${unSel(p.un)}</span></label>
   <label>IS<span class="du"><input data-k="is" type="number" min="0" step="1" value="${esc(p.is??'')}" aria-label="Intervalo de segurança em dias"><i>dias</i></span></label>
   ${rmB(i)}
-  <input type="hidden" data-k="pid" value="${esc(p.pid||'')}"><input type="hidden" data-k="sid" value="${esc(p.sid||(rec.id&&!copy?'':c?.id)||'')}"><input type="hidden" data-k="subst" value="${esc(p.subst||'')}">${['lin','isTipo','isTxt','isNota','isOk'].map(k=>`<input type="hidden" data-k="${k}" value="${esc(p[k]??'')}">`).join('')}
+  <input type="hidden" data-k="pid" value="${esc(p.pid||'')}"><input type="hidden" data-k="sid" value="${esc(p.sid||(rec.id&&!copy?'':c?.id)||'')}"><input type="hidden" data-k="subst" value="${esc(p.subst||'')}">${['lin','isTipo','isTxt','isNota','isOk'].map(k=>`<input type="hidden" data-k="${k}" value="${esc(p[k]??'')}">`).join('')}<input type="hidden" data-k="isDe" value="${esc(p.isDe||chIS(p))}">
   ${seletorAmbito(p)}<div class="pinfo" data-info="${i}">${pinfo(p)}</div></div>`};
  const m=rec.meteo||{};
  const plan0=rec.estado==='Planeado';
@@ -685,6 +687,7 @@ function openTrat(rec={},copy=false){
  const estadoFicha=()=>JSON.stringify([[...new FormData(F)],Array.from(F.querySelectorAll('[data-k]'),e=>[e.dataset.k,e.value])]);
  const readP=()=>{
   const base=parcSel();
+  F.querySelectorAll('.prow:not(.ins)').forEach(caducaIS);
   P_=[...F.querySelectorAll('.prow')].map(r=>{
    const o={},box=r.querySelector('.amb-prod'),modo=box.dataset.modo,ids=[];
    r.querySelectorAll('[data-k]').forEach(e=>o[e.dataset.k]=e.value.trim());
@@ -785,7 +788,12 @@ function openTrat(rec={},copy=false){
   if(d&&!soIS&&(forcar||!String(g('dose').value).trim())){g('dose').value=d.dose;g('un').value=d.un}
   // o que veio da DGAV para outro uso troca-se; o que foi escrito à mão fica
   if(forcar||g('isTxt').value||(!String(g('is').value).trim()&&!g('isTipo').value))porIS(row,lerUsos(us))};
- const porIS=(row,o)=>{const g=k=>row.querySelector(`[data-k=${k}]`);g('is').value=o.dias??'';g('isTipo').value=o.tipo==='dias'?'':o.tipo;g('isTxt').value=o.txt||'';g('isNota').value=o.nota||'';g('isOk').value=''};
+ const porIS=(row,o)=>{const g=k=>row.querySelector(`[data-k=${k}]`);g('is').value=o.dias??'';g('isTipo').value=o.tipo==='dias'?'':o.tipo;g('isTxt').value=o.txt||'';g('isNota').value=o.nota||'';g('isOk').value='';carimba(row)};
+ const carimba=row=>{const g=k=>row.querySelector(`[data-k=${k}]`);g('isDe').value=chIS({nome:g('nome').value,sid:g('sid').value,ini:g('ini').value})};
+ // mudou o produto, a autorização ou o inimigo: cai a confirmação; os dias escritos ficam, para rever
+ const caducaIS=row=>{const g=k=>row.querySelector(`[data-k=${k}]`),sim=g('isOk')?.value,disp=g('isTipo')?.value==='dispensado';
+  if(!(sim||disp)||g('isDe').value===chIS({nome:g('nome').value,sid:g('sid').value,ini:g('ini').value}))return;
+  if(disp)porIS(row,SEM_IS);else g('isOk').value=''};
  const SEM_IS={dias:null,tipo:'dias',txt:'',nota:''};
  // o nome da linha veio do catálogo (e portanto pode ser substituído) ou foi escrito à mão?
  const doCat=g=>{const c=g('sid').value&&CAT?.by.get(g('sid').value);return !!c&&fold(c.nome)===fold(g('nome').value||'')};
@@ -861,7 +869,7 @@ function openTrat(rec={},copy=false){
   }
   const ix=e.target.closest('[data-isx]');
   if(ix){const row=ix.closest('.prow'),g=k=>row.querySelector(`[data-k=${k}]`),k=ix.dataset.isx,c=catByName(g('nome').value,g('sid').value);
-   if(k==='epoca'||k==='valor')g('isOk').value='1';
+   if(k==='epoca'||k==='valor'){g('isOk').value='1';carimba(row)}
    else if(k==='rotulo')porIS(row,{dias:null,tipo:'dispensado',txt:'',nota:'confirmado no rótulo'});
    else if(k==='anular'){if(g('isOk').value)g('isOk').value='';else porIS(row,{...SEM_IS,tipo:'desconhecido'})}
    else if(k==='dgav'&&c)porIS(row,lerUsos(usosPorAlvo(c,g('ini').value)));

@@ -126,3 +126,30 @@ test('culturas: o catálogo instalado só serve com usos de pereira e dos grupos
  for(const n of['MISTA','GRUPO','DUPLO'])assert.ok(r.n.includes(n),n);for(const n of['SONESPERA','SOEUROPA','SONASHI'])assert.ok(!r.n.includes(n),n);assert.deepEqual([r.u,r.de,r.h,r.d],[[PED+'21 / -'],[],['Nespereira'],['Nespereira']]);assert.deepEqual(r.fora.sort(),['AV-31','AV-32','AV-33']);
  await p.evaluate(()=>{location.hash='tratamentos'});await p.waitForFunction(()=>/SONESPERA/.test(document.querySelector('.trc')?.textContent));await abrir(p,'hoje');assert.match(await p.textContent('#tmud'),/SONESPERA.*sem uso autorizado em pereira \(só em Nespereira\)/s);
  assert.deepEqual(await guardado(p,'t1'),velho);assert.equal(await p.evaluate(()=>window.__FALSO.db.sifito.find(x=>x.id==='s00').p.length),CATALOGO.length,'o que está gravado não muda');await fim(p)});
+// o que se confirma no rótulo vale para aquele produto, aquela autorização e aquele inimigo
+const FORA=(x={})=>({nome:'FORA A',ini:PED,is:3,isOk:1,dose:1,un:'kg/ha',...x}),DISP={is:undefined,isOk:undefined,isTipo:'dispensado',isNota:'confirmado no rótulo'};
+const campo=(p,k)=>p.inputValue(`#frm .prow:not(.ins) [data-k=${k}]`),escreve=async(p,n)=>{await p.fill('#frm [data-k=nome]',n);await p.dispatchEvent('#frm [data-k=nome]','change')};
+const limpa=o=>JSON.parse(JSON.stringify(o));
+test('mudar o produto anula a confirmação e a dispensa; os dias ficam para rever',async()=>{
+ for(const[x,dias]of[[{},'3'],[DISP,'']]){const p=await app([limpa(tr('t1','2027-08-01',[FORA(x)]))]);await cat(p);for(const l of await parcelas(p))assert.match(l,/Pode colher/);
+  await abrir(p);await escreve(p,'FORA B');assert.deepEqual([await campo(p,'is'),await campo(p,'isOk'),await campo(p,'isTipo')],[dias,'','']);await guardar(p);
+  const d=(await guardado(p,'t1')).produtos[0];assert.deepEqual([d.nome,d.is??null,'isOk' in d,'isTipo' in d,'isDe' in d],['FORA B',dias?3:null,false,false,false]);for(const l of await parcelas(p)){assert.match(l,/IS por (validar|confirmar)/);assert.doesNotMatch(l,/Pode colher/)}await fim(p)}});
+test('a confirmação dada na própria ficha também cai, e voltar ao nome antigo não a traz de volta',async()=>{
+ const p=await app([tr('t1','2027-08-01',[FORA({isOk:undefined})])]);await cat(p);await abrir(p);await p.evaluate(()=>document.querySelector('.arMore').click());await p.click('[data-isx=valor]');assert.equal(await campo(p,'isOk'),'1');
+ await escreve(p,'FORA B');assert.equal(await campo(p,'isOk'),'');await escreve(p,'FORA A');assert.equal(await campo(p,'isOk'),'');assert.match(await p.textContent('.isx'),/IS por validar/);
+ await p.click('[data-isx=valor]');await escreve(p,'CONHECIDO');assert.deepEqual([await campo(p,'sid'),await campo(p,'is'),await campo(p,'isOk')],['AV-11','3','']);assert.match(await p.textContent('#arAvisos'),/CONHECIDO · IS por validar: registado 3 dias, mas são 7 dias/);await fim(p)});
+test('mudar o inimigo ou a autorização anula a confirmação e a dispensa',async()=>{
+ for(const x of[{},DISP]){const p=await app([limpa(tr('t1','2027-08-01',[FORA(x)]))]);await cat(p);await abrir(p);await p.evaluate(()=>document.querySelector('.arMore').click());
+  await p.evaluate(()=>{const s=document.querySelector('#frm [data-k=ini]');s.add(new Option('Psila','Psila'));s.value='Psila';for(const t of['input','change'])s.dispatchEvent(new Event(t,{bubbles:true}))});
+  assert.deepEqual([await campo(p,'is'),await campo(p,'isOk'),await campo(p,'isTipo')],[x===DISP?'':'3','','']);await guardar(p);for(const l of await parcelas(p))assert.doesNotMatch(l,/Pode colher/);await fim(p)}
+ const g=(x={})=>L('GEMEO',{sid:'AV-21',is:undefined,isTipo:'dispensado',isNota:'confirmado no rótulo',...x}),p=await app([limpa(tr('t1','2027-08-01',[g()]))]);await cat(p);await abrir(p);
+ await p.evaluate(()=>{const s=document.querySelector('#frm [data-k=prod]');if(![...s.options].some(o=>o.value==='AV-22'))s.add(new Option('GEMEO','AV-22'));s.value='AV-22';s.dispatchEvent(new Event('change',{bubbles:true}))});
+ assert.deepEqual([await campo(p,'sid'),await campo(p,'isTipo'),await campo(p,'is')],['AV-22','','21'],'fica o IS da nova autorização');await fim(p)});
+test('a época confirmada cai ao mudar o produto',async()=>{const p=await app([tr('t1','2027-03-01',[L('COBREX',{isTipo:'condicionado',isTxt:'* / -',isOk:1})])]);await cat(p);await abrir(p);await escreve(p,'COBREX X');assert.equal(await campo(p,'isOk'),'');await guardar(p);for(const l of await parcelas(p))assert.doesNotMatch(l,/Pode colher/);await fim(p)});
+test('repetir não herda a confirmação nem a dispensa, guarda os dias e não mexe na ficha antiga',async()=>{
+ for(const[x,dias]of[[{},'3'],[DISP,'']])for(const sifito_ of[sifito,[]]){const v=limpa(tr('t1','2027-08-01',[FORA(x)])),p=await app([v],'tratamentos',{sifito:sifito_});if(sifito_.length)await cat(p);await abrir(p,'hoje');
+  assert.deepEqual([await campo(p,'is'),await campo(p,'isOk'),await campo(p,'isTipo')],[dias,'','']);if(await p.locator('#tmudOk').count())await p.check('#tmudOk',{force:true});assert.deepEqual([await campo(p,'is'),await campo(p,'isOk'),await campo(p,'isTipo')],[dias,'','']);
+  await guardar(p);const d=(await guardado(p,'novo')).produtos[0];assert.ok(!d.isOk&&!d.isTipo);assert.deepEqual(await guardado(p,'t1'),v);for(const l of await parcelas(p))assert.doesNotMatch(l,/Pode colher/);await fim(p)}});
+test('mudar só as notas, a dose ou juntar uma linha mantém a confirmação e a dispensa',async()=>{
+ for(const x of[{},DISP]){const v=limpa(tr('t1','2027-08-01',[FORA(x)])),p=await app([v]);await cat(p);await abrir(p);await p.evaluate(()=>{const n=document.querySelector('#frm [name=notas]');n.value='revisto';n.dispatchEvent(new Event('input',{bubbles:true}));window._tcat()});await guardar(p);
+  const d=await guardado(p,'t1');assert.equal(d.notas,'revisto');assert.deepEqual([d.produtos[0].is,d.produtos[0].isOk,d.produtos[0].isTipo],[v.produtos[0].is,v.produtos[0].isOk,v.produtos[0].isTipo]);for(const l of await parcelas(p))assert.match(l,/Pode colher/);await fim(p)}});
