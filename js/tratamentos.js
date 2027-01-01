@@ -752,10 +752,10 @@ function openTrat(rec={},copy=false){
   E.alvo.value=ini?(ALVOS.includes(ini)?ini:ALVOS.find(a=>a!=='Outro'&&alvoMatch(a,ini,c?.func))||ini):(E.alvo.value||'')};
  // A dose e o IS que estão na linha são o que foi aplicado: o catálogo só os preenche quando estão
  // vazios. Para trocar pela dose de referência da DGAV há o botão «usar esta dose» (forcar).
- const applyUse=(row,forcar)=>{const g=k=>row.querySelector(`[data-k=${k}]`);const c=catByName('',g('sid').value);if(!c)return;
+ const applyUse=(row,forcar,soIS)=>{const g=k=>row.querySelector(`[data-k=${k}]`);const c=catByName('',g('sid').value);if(!c)return;
   const us=usosDe(c,g('ini').value),u=g('ini').value&&us[0];if(!u)return;
   const d=doseOfU(u);
-  if(d&&(forcar||!String(g('dose').value).trim())){g('dose').value=d.dose;g('un').value=d.un}
+  if(d&&!soIS&&(forcar||!String(g('dose').value).trim())){g('dose').value=d.dose;g('un').value=d.un}
   // o que veio da DGAV para outro uso troca-se; o que foi escrito à mão fica
   if(forcar||g('isTxt').value||(!String(g('is').value).trim()&&!g('isTipo').value))porIS(row,lerUsos(us))};
  const porIS=(row,o)=>{const g=k=>row.querySelector(`[data-k=${k}]`);g('is').value=o.dias??'';g('isTipo').value=o.tipo==='dias'?'':o.tipo;g('isTxt').value=o.txt||'';g('isNota').value=o.nota||'';g('isOk').value=''};
@@ -798,12 +798,12 @@ function openTrat(rec={},copy=false){
    const ini0=g('ini').value;const U=[...new Set(cc.usos.map(u=>u.i))];g('ini').innerHTML=iniOpts({nome:cc.nome,sid:cc.id,ini:U.includes(ini0)?ini0:''});
    if(U.includes(ini0))g('ini').value=ini0;else if(U.length===1)g('ini').value=U[0]}
   const h=histDe(nm,g('sid').value);
-  if(!h){if(!row.classList.contains('ins')&&g('ini')?.value)applyUse(row);const info=row.querySelector('.pinfo');if(info)info.innerHTML=pinfo(readRow(row));calc();return}
+  if(!h){if(!row.classList.contains('ins')&&g('ini')?.value)applyUse(row,false,true);const info=row.querySelector('.pinfo');if(info)info.innerHTML=pinfo(readRow(row));calc();return}
   if(!String(g('dose').value).trim()&&h.dose!==''){g('dose').value=h.dose;if(h.un)g('un').value=h.un}
   const is=g('is');if(is&&!String(is.value).trim()&&!g('isTipo')?.value&&h.is!==''&&!(CAT&&catByName(nm,g('sid')?.value)))is.value=h.is;   // com a ficha da DGAV, o IS vem dela
   const sid=g('sid');if(sid&&!sid.value&&h.sid)sid.value=h.sid;
   const ini=g('ini');if(ini&&!ini.value&&h.ini&&[...ini.options].some(o=>o.value===h.ini))ini.value=h.ini;
-  if(!row.classList.contains('ins')&&ini?.value)applyUse(row);
+  if(!row.classList.contains('ins')&&ini?.value)applyUse(row,false,true);   // a dose é a que se aplicou: só o IS vem sozinho
   const info=row.querySelector('.pinfo');if(info)info.innerHTML=pinfo(readRow(row));
   setAlvo();calc()};
  const onLib=row=>{const g=k=>row.querySelector(`[data-k=${k}]`);const v=g('lib').value,l=S.insumos.get(v);

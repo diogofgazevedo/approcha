@@ -79,7 +79,7 @@ test('mesmo nome, três autorizações: cada tratamento conta com a sua, e sem i
 test('nome igual ao de um retirado: o que se regista de novo leva a autorização ativa, sem herdar a dose nem o IS da antiga',async()=>{
  const db={config:[{id:'geral',nome:'E'}],parcelas:[{id:'p1',nome:'Encosta',area:1}],produtos:[{id:'l1',nome:'Marca',sid:'APV-1',maxap:1}],tratamentos:[trat('t1','2026-05-01',linha('APV-1')),trat('t0','2026-05-20',linha(''))],sifito:ed('2026-12-01',[[N(3,4,28),P(5)]],[N(1,2,14,{retirado:'2026-12-01'})])};
  const p=await app(db,'tratamentos','2026-12-22T10:00:00Z');await pronta(p);await p.evaluate(async()=>{(await import('./js/tratamentos.js')).openTrat()});await p.waitForSelector('#prows .prow');
- const n=p.locator('[data-k=nome]').first(),v=k=>p.locator(`[data-k=${k}]`).first().inputValue();await n.fill('Marca');await n.dispatchEvent('change');assert.deepEqual([await v('sid'),await v('pid'),await v('is'),await v('dose')],['APV-3','','','']);
+ const n=p.locator('[data-k=nome]').first(),v=k=>p.locator(`[data-k=${k}]`).first().inputValue();await n.fill('Marca');await n.dispatchEvent('change');assert.deepEqual([await v('sid'),await v('pid'),await v('is'),await v('dose')],['APV-3','','28',''],'o IS é o da autorização ativa (28), nunca o da retirada (14)');
  await n.fill('Produto 5');await n.dispatchEvent('change');assert.equal(await v('sid'),'APV-5','trocar o nome troca a autorização');await p.locator('#fx, dialog[open] [data-close]').first().click().catch(()=>{});await p.evaluate(()=>document.querySelector('dialog[open]')?.close());
  // antigo sem identificador: abrir e guardar não lhe cola o da nova; «Identificar» também não
  await abrir(p,'t0');await gravar(p);assert.equal((await doc(p,'t0')).produtos[0].sid,undefined);
