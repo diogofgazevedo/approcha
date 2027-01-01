@@ -756,3 +756,4 @@ body,#main{background:var(--bg)}
 .isx.ok{border-left-color:var(--line)}
 .isMud{margin:12px 0 14px;border-color:var(--amber)}.isMud h3{margin:0 0 8px}.isMud ul{margin:4px 0 10px;padding-left:20px}
 .steps .step.isP{display:flex;flex-wrap:wrap;gap:6px 10px;align-items:flex-start;justify-content:space-between}.isP details{flex:1 1 100%}#main .step.isP details .note{display:block;white-space:normal;overflow:visible;-webkit-line-clamp:none;line-clamp:none;max-height:none}.isP>span{min-width:0}
+.ccl{display:inline-flex;flex-wrap:wrap;gap:6px 10px;align-items:center;min-width:0}.ccl input{width:auto}

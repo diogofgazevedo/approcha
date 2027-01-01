@@ -5,7 +5,8 @@ import {eqList,setCurMod,uniAdu} from './registos.js';
 import {aOfT,aReal} from './parcelas.js';
 import {catalogoInteiro} from './copia.js';
 import {serve,soPereira} from './culturas.js';
-import {copiaUsos,isLinha,lerIS,isParcela,isProdutos,isResumo,isTexto,lerUsos,mudancas} from './intervalo.js';
+import {colheitaLinha,concluidas} from './colheita.js';
+import {copiaUsos,isColhida,isLinha,isParcela,isProdutos,isResumo,isTexto,lerUsos,mudancas} from './intervalo.js';
 import {baseTeor,nutriente,porHectare} from './unidades.js';
 import {PV,prevAnalysis} from './meteo.js';
 import {emptyBox,pname,render,renderCalmo,route,saveFile,toast} from './main.js';
@@ -37,9 +38,11 @@ function dgavDe(p){
  if(DGm.has(p))return DGm.get(p);
  const r=(()=>{const v=(p.dgav?.usos||[]).filter(serve);if(v.length)return lerUsos(v);
   if(!CAT)return DB?'sem':null;
-  const c=catHist(p.nome,sidDe(p)),us=c?usosDe(c,p.ini):[];if(!us.length)return null;
-  if(p.ini)return lerUsos(us);
-  const L=us.map(lerIS);return L.every(o=>o.dias!=null)?L.reduce((a,b)=>b.dias<a.dias?b:a):null})();   // sem a praga, só conta o que falha em todos os usos
+  // não se saber qual é o produto, ou o uso, nunca deixa passar: contam todos os que podem ser, e vale o mais exigente
+  const sid=sidDe(p),c=catHist(p.nome,sid),C=c?[c]:sid?[]:mesmoNome(p.nome),certos=p.ini?C.map(c=>usosPorAlvo(c,p.ini)):[],alvo=certos.length&&certos.every(L=>L.length);
+  const us=alvo?certos.flat():C.flatMap(c=>usosDe(c,''));if(!us.length)return 'nada';
+  const incerto=[c?'':'há várias autorizações com este nome',alvo?'':p.ini?`a DGAV não tem «${p.ini}» neste produto`:'falta o inimigo neste registo'].filter(Boolean).join(' e ');
+  return {...lerUsos(us),incerto}})();
  DGm.set(p,r);return r}
 // há tratamentos da época que só se validam com o catálogo? Serve ao Painel e ao Caderno, para dizerem o mesmo que Tratamentos
 const precisaCat=(tudo=false)=>!CAT&&tratAll().some(x=>x.estado==='Realizado'&&isProdutos(x,today()).some(l=>(tudo||l.sazonal)&&!l.p.dgav&&l.e.dias!=null));
@@ -53,11 +56,11 @@ const isTags=(x,parcela='')=>{const r=isDe(x,parcela),real=TN(x).estado==='Reali
 // para o Caderno e para a exportação: IS e fim do IS só deste produto
 const isCelula=(x,p)=>{const l=isProdutos(TN(x),today(),'',dgavDe).find(l=>l.p===p);return l?{t:(l.e.dias!=null?String(l.e.dias):isTexto(l.e))+(l.motivo?' (por validar)':''),fim:l.fim,nota:[l.motivo,l.e.nota||l.e.txt].filter(Boolean).join('. ')}:{t:'',fim:'',nota:''}};
 // o que impede ou pode impedir a colheita hoje, para o Painel: um por produto e passagem
-const isAtivos=()=>tratAll().filter(x=>x.estado==='Realizado'&&(!x.data||x.data<=today())).flatMap(x=>isProdutos(x,today(),'',dgavDe)).filter(l=>l.corre||l.falta&&l.sazonal).sort((a,b)=>(b.falta-a.falta)||(a.fim<b.fim?1:-1));
+const isAtivos=()=>tratAll().filter(x=>x.estado==='Realizado'&&(!x.data||x.data<=today())).flatMap(x=>isProdutos(x,today(),'',dgavDe)).filter(l=>l.corre||l.falta&&l.sazonal&&!(l.ids.length&&l.ids.every(id=>isColhida(l.x.data,today(),concluidas(id))))).sort((a,b)=>(b.falta-a.falta)||(a.fim<b.fim?1:-1));
 // condições do IS de um produto registado: as da altura, se ficaram guardadas; senão as do catálogo de hoje, dito como tal
 function isCondicoes({p,motivo}){
  if(motivo)return esc(p.nome)+': '+esc(motivo)+'.';
- const L=isLinha(p),v=p.dgav?.usos,c=CAT&&catHist(p.nome,sidDe(p)),us=v||(c?usosDe(c,p.ini):[]),u=lerUsos(us),c0=[...new Set(us.flatMap(x=>[x.cond,x.ep]).filter(Boolean))].join(' · ');
+ const L=isLinha(p),v=p.dgav?.usos,c=CAT&&catHist(p.nome,sidDe(p)),us=v||(c?usosPorAlvo(c,p.ini):[]),u=lerUsos(us),c0=[...new Set(us.flatMap(x=>[x.cond,x.ep]).filter(Boolean))].join(' · ');
  return `${esc(p.nome)}: IS ${esc(isTexto(L))}. ${us.length?`${v?'A DGAV dizia':'O catálogo atual da DGAV diz'} «${esc(u.txt||'sem valor')}»${u.nota?': '+esc(u.nota):''}.${c0?' <span>'+esc(c0)+'</span>':''}`:'Sem condições no catálogo; veja o rótulo.'}`}
 const substs=s=>String(s||'').split(/[+;,/]| e /).map(v=>v.trim().toLowerCase()).filter(Boolean);
 function qtyOf(p,area,calda){
@@ -133,10 +136,10 @@ function tratStats(camp,parcela='',ignorar=''){
  return{R,prod,sub,res};
 }
 function parcIS(){
- const out=[],T=tratAll(),E=new Map();for(const y of all('producoes'))if(y.parcela&&y.data)E.set(y.parcela,[...(E.get(y.parcela)||[]),y.data]);
+ const out=[],T=tratAll();
  for(const p of all('parcelas').sort((a,b)=>String(a.nome).localeCompare(String(b.nome),'pt'))){
   const xs=T.filter(x=>x.estado==='Realizado'&&x.parcelas.includes(p.id)&&x.data<=today()).sort((a,b)=>a.data<b.data?1:-1);
-  out.push({p,ult:xs[0]||null,...isParcela(T,p.id,today(),{dgav:dgavDe,entregas:E.get(p.id)||[]})})}
+  out.push({p,ult:xs[0]||null,...isParcela(T,p.id,today(),{dgav:dgavDe,concluidas:concluidas(p.id)})})}
  return out;
 }
 function tratRows(){
@@ -214,7 +217,7 @@ function vTrat(){
  <div class="grid c2e" style="margin-bottom:16px">
   <div class="card"><h2>Intervalo de segurança por parcela</h2><p class="note">Conta cada produto nas parcelas que o levaram. Com um IS por confirmar, a parcela não aparece como pronta a colher.</p>
    ${pis.length?`<div class="steps" style="margin-top:10px">${pis.map(x=>`<div class="step isP"><span><b>${esc(x.p.nome)}</b><br><span class="note" style="margin:0">${x.ult?fdate(x.ult.data)+' · '+esc(x.ult.produtos.filter(p=>abrange(x.ult,p,x.p.id)).map(p=>p.nome).join(' + ')):'Sem tratamentos'}</span></span>
-    <span>${x.falta.length?`<span class="tag ${x.falta.some(l=>l.sazonal)?'t2':'t1'}">${isFalta(x.falta)}</span> `:''}${x.fim&&x.fim>=today()?`<span class="tag t2">IS até ${fdate(x.fim)}</span>`:x.falta.length?'':`<span class="tag t0">Pode colher</span>${x.antigas.length?`<br><span class="note" style="margin:0">${x.antigas.length===1?'1 produto':x.antigas.length+' produtos'} de épocas já colhidas sem IS confirmado</span>`:''}`}</span>${x.falta.length?`<details><summary>${esc(isNomes(x.falta.slice(0,4)))}${x.falta.length>4?' e outros':''}: ver condições</summary>${x.falta.slice(0,8).map(l=>`<p class="note" style="margin:6px 0">${l.x.data?fdate(l.x.data)+' · ':''}${isCondicoes(l)}<br><button type="button" class="btn sm" data-edit="${esc(l.x.id)}">Abrir e confirmar</button></p>`).join('')}${x.falta.length>8?`<p class="note">Mais ${x.falta.length-8} tratamentos na mesma situação, na lista de cima.</p>`:''}</details>`:''}</div>`).join('')}</div>`:'<p class="note">Registe as parcelas para ver o IS de cada uma.</p>'}</div>
+    <span>${x.falta.length?`<span class="tag ${x.falta.some(l=>l.sazonal)?'t2':'t1'}">${isFalta(x.falta)}</span> `:''}${x.fim&&x.fim>=today()?`<span class="tag t2">IS até ${fdate(x.fim)}</span>`:x.falta.length?'':`<span class="tag t0">Pode colher</span>${x.antigas.length?`<br><span class="note" style="margin:0">${x.antigas.length===1?'1 produto':x.antigas.length+' produtos'} de épocas já colhidas sem IS confirmado</span>`:''}`}</span>${x.falta.length?`<details><summary>${esc(isNomes(x.falta.slice(0,4)))}${x.falta.length>4?' e outros':''}: ver condições</summary>${x.falta.slice(0,8).map(l=>`<p class="note" style="margin:6px 0">${l.x.data?fdate(l.x.data)+' · ':''}${isCondicoes(l)}<br><button type="button" class="btn sm" data-edit="${esc(l.x.id)}">Abrir e confirmar</button></p>`).join('')}${x.falta.length>8?`<p class="note">Mais ${x.falta.length-8} tratamentos na mesma situação, na lista de cima.</p>`:''}${colheitaLinha(x.p.id)}</details>`:''}</div>`).join('')}</div>`:'<p class="note">Registe as parcelas para ver o IS de cada uma.</p>'}</div>
   <div class="card"><h2>Próximos tratamentos</h2>
    ${plan.length?`<div class="steps" style="margin-top:10px">${plan.slice(0,6).map(x=>`<div class="step" data-edit="${esc(x.id)}" style="cursor:pointer"><span><b>${fdate(x.data)}${x.hora?' · '+esc(x.hora):''}</b> · ${esc((x.alvo||'').split(' (')[0])}<br><span class="note" style="margin:0">${esc(x.produtos.map(p=>p.nome).join(' + ')||'—')} · ${esc(x.parcelas.map(pname).join(', ')||'—')}</span></span>${janTag(x.data)}</div>`).join('')}</div>`:'<p class="note">Sem tratamentos planeados. Ao criar um tratamento escolha «Planeado» para o ver aqui com a janela meteorológica prevista.</p>'}</div>
  </div>
@@ -529,11 +532,12 @@ function pinfo(p){if(!p.nome)return '';
   ${us.some(u=>u.ep||u.cond)?`<details><summary>Época e condições de utilização</summary>${[...new Set(us.map(u=>`<p class="note" style="margin:4px 0 0">${esc(u.ep||'')}${u.cond?'<br>'+esc(u.cond):''}</p>`))].join('')}</details>`:''}</div>`}
 // o que falta decidir sobre o IS de uma linha da ficha, com os botões que o resolvem
 function isPedido(p){
- if(p.tp||!p.nome)return '';const L=isLinha(p),c=CAT&&catByName(p.nome,p.sid),us=c?usosDe(c,p.ini):[],d=us.length?lerUsos(us):null,b=(k,t)=>`<button type="button" class="btn sm" data-isx="${k}">${t}</button>`;
+ if(p.tp||!p.nome)return '';const L=isLinha(p),c=CAT&&catByName(p.nome,p.sid),us=c?usosPorAlvo(c,p.ini):[],d=us.length?lerUsos(us):null,b=(k,t)=>`<button type="button" class="btn sm" data-isx="${k}">${t}</button>`;
  if(L.epoca)return L.certo?`<p class="isx ok">IS: confirmou que foi aplicado na época autorizada. ${b('anular','Anular')}</p>`
   :`<p class="isx"><b>IS por confirmar.</b> Só está dispensado se for aplicado na época autorizada${L.nota?': «'+esc(L.nota)+'»':''}. ${b('epoca','Foi aplicado nessa época')}</p>`;
  if(L.tipo==='dispensado')return `<p class="isx ok">IS não exigido${L.nota?': «'+esc(L.nota)+'»':''}. ${b('anular','Anular')}</p>`;
  const usar=d&&d.tipo!=='desconhecido'&&!(L.dias!=null&&L.dias===d.dias)?b('dgav','Usar o IS da DGAV: '+esc(isTexto(d))):'';
+ if(L.dias!=null&&dgavDe(p)==='nada')return p.isOk?`<p class="isx ok">IS: confirmou ${esc(isTexto(L))} no rótulo. ${b('anular','Anular')}</p>`:`<p class="isx"><b>IS por validar.</b> Este produto não se encontra no catálogo da DGAV. ${b('valor','O rótulo diz '+esc(isTexto(L)))}</p>`;
  if(L.dias!=null)return usar?`<p class="isx">O IS desta linha é ${esc(isTexto(L))}; o catálogo atual tem outro. ${usar}</p>`:'';
  return `<p class="isx"><b>IS por confirmar.</b> ${usar?'':'Escreva os dias que estão no rótulo. '}${usar} ${b('rotulo','O rótulo não exige IS')}</p>`}
 // O mesmo formulário serve várias fichas. Não voltar a calcular um
@@ -758,8 +762,8 @@ function openTrat(rec={},copy=false){
  const verMudancas=()=>{
   if(!comparar||!CAT||mudou)return;
   mudou=antigos.map(p=>{if(p.tp||!p.nome)return null;
-   const sid=sidDe(p),c=catByName(p.nome,sid),us=c&&p.ini?usosDe(c,p.ini):[],v=c?null:catHist(p.nome,sid);
-   const L=mudancas(p,{c,us,retirado:v?.retirado||'',fora:foraDe(v),dose:us[0]?doseOfU(us[0]):null,hoje:today()});return L.length?{p,L,us,sid}:null}).filter(Boolean);
+   const sid=sidDe(p),c=catByName(p.nome,sid),us=c&&p.ini?usosPorAlvo(c,p.ini):[],v=c?null:catHist(p.nome,sid);
+   const L=mudancas(p,{c,us,retirado:v?.retirado||'',fora:foraDe(v),dose:doseDe(us,p.ini),hoje:today()});return L.length?{p,L,us,sid}:null}).filter(Boolean);
   if(!mudou.length)return;
   $('#tmud').innerHTML=`<div class="card isMud"><h3>O catálogo da DGAV não diz o mesmo que esta ficha</h3>${mudou.map(m=>`<p><b>${esc(m.p.nome)}</b>${m.sid?' <span class="note">'+esc(m.sid.replace('-',' '))+'</span>':''}</p><ul>${m.L.map(l=>`<li>${esc(l.t)}</li>`).join('')}</ul>`).join('')}
    <p class="note">A ficha ${copy?'antiga fica como está. Nesta, ':''}${copy?'o':'O'} IS passa ao do catálogo atual quando confirmar; a dose fica a que escrever.</p>
@@ -857,10 +861,10 @@ function openTrat(rec={},copy=false){
   }
   const ix=e.target.closest('[data-isx]');
   if(ix){const row=ix.closest('.prow'),g=k=>row.querySelector(`[data-k=${k}]`),k=ix.dataset.isx,c=catByName(g('nome').value,g('sid').value);
-   if(k==='epoca')g('isOk').value='1';
+   if(k==='epoca'||k==='valor')g('isOk').value='1';
    else if(k==='rotulo')porIS(row,{dias:null,tipo:'dispensado',txt:'',nota:'confirmado no rótulo'});
    else if(k==='anular'){if(g('isOk').value)g('isOk').value='';else porIS(row,{...SEM_IS,tipo:'desconhecido'})}
-   else if(k==='dgav'&&c)porIS(row,lerUsos(usosDe(c,g('ini').value)));
+   else if(k==='dgav'&&c)porIS(row,lerUsos(usosPorAlvo(c,g('ini').value)));
    calc();return}
   const ud=e.target.closest('[data-usedose]');
   if(ud){const row=ud.closest('.prow'),d=(c=>c&&doseOfU(usosDe(c,row.querySelector('[data-k=ini]').value)[0]||{}))(catByName('',row.querySelector('[data-k=sid]').value));if(d){row.querySelector('[data-k=dose]').value=d.dose;row.querySelector('[data-k=un]').value=d.un}calc();toast('Ficou a dose de referência da DGAV');return}
@@ -905,7 +909,7 @@ const rt=e.target.closest('[data-rt]');if(rt){const x=tratAll().find(t=>t.id===r
    if(p.nota!=null)o.nota=p.nota;
    if(p.parcelas)o.parcelas=p.parcelas;
    else if(p.porConfirmar)o.porConfirmar=true;
-   if(p.tp){o.tp=p.tp;if(p.comp)o.comp=p.comp}if(p.pid)o.pid=p.pid;if(p.sid)o.sid=p.sid;if(p.ini)o.ini=p.ini;if(p.subst)o.subst=p.subst;if(p.dose!=='')o.dose=num(p.dose)??p.dose;if(p.un)o.un=p.un;if(p.is!=='')o.is=num(p.is);if(!p.tp){for(const k of ['isTipo','isTxt','isNota'])if(p[k])o[k]=p[k];if(p.isOk&&p.isTipo==='condicionado')o.isOk=1;const k=CAT&&catByName(p.nome,p.sid),us=k&&p.ini?usosDe(k,p.ini):[],feito=original?.estado!=='Planeado'&&rec.id&&rec.produtos.some(q=>q.nome===p.nome&&(q.ini||'')===(p.ini||''));/* num tratamento já feito, o catálogo de hoje não passa por ser o da altura */if(feito||!us.length){if(p.dgav)o.dgav=p.dgav}else o.dgav={ed:CAT.meta?.ed||CAT.meta?.atualizado||'',usos:copiaUsos(us)}}const lg=p.tp?null:libOf(p),g=p.tp?'':p.grupo||(mesmaAut(lg,p)&&lg.grupo);if(g)o.grupo=g;return o});
+   if(p.tp){o.tp=p.tp;if(p.comp)o.comp=p.comp}if(p.pid)o.pid=p.pid;if(p.sid)o.sid=p.sid;if(p.ini)o.ini=p.ini;if(p.subst)o.subst=p.subst;if(p.dose!=='')o.dose=num(p.dose)??p.dose;if(p.un)o.un=p.un;if(p.is!=='')o.is=num(p.is);if(!p.tp){for(const k of ['isTipo','isTxt','isNota'])if(p[k])o[k]=p[k];if(p.isOk&&(p.isTipo==='condicionado'||num(p.is)!=null))o.isOk=1;const k=CAT&&catByName(p.nome,p.sid),us=k&&p.ini?usosDe(k,p.ini):[],mesma=rec.id&&rec.produtos.some(q=>q.nome===p.nome&&(q.ini||'')===(p.ini||'')&&(!q.sid||!p.sid||q.sid===p.sid)),feito=original?.estado!=='Planeado'&&mesma;/* num tratamento já feito, o catálogo de hoje não passa por ser o da altura */if(feito||!us.length){if(p.dgav&&mesma)o.dgav=p.dgav}else o.dgav={ed:CAT.meta?.ed||CAT.meta?.atualizado||'',usos:copiaUsos(us)}}const lg=p.tp?null:libOf(p),g=p.tp?'':p.grupo||(mesmaAut(lg,p)&&lg.grupo);if(g)o.grupo=g;return o});
   if(!ps.length){toast('Indique pelo menos um produto');return}
   if(!E.alvo.value){const p0=ps.find(isFito);if(p0){const c=catHist(p0.nome,p0.sid);E.alvo.value=p0.ini?ALVOS.find(a=>a!=='Outro'&&alvoMatch(a,p0.ini,c?.func))||'Outro':'Outro'}else E.alvo.value=ps[0].ini||(ps[0].tp==='adj'?'Adjuvante':'Nutrição foliar')}
   const parcs=parcSel();try{const a=JSON.parse(localStorage.getItem('ar_ult')||'{}');a.tratamentos={_parcs:parcs};localStorage.setItem('ar_ult',JSON.stringify(a))}catch(e){}
@@ -1134,6 +1138,13 @@ function alvoMatch(alvo,ini,func){
 const catOf=p=>CAT?catByName(p.nome||libOf(p)?.nome,sidDe(p)):null;
 // usos autorizados em pereira para um inimigo; se só os houver noutra cultura, não há nenhum
 const usosDe=(c,ini)=>c.usos.filter(u=>serve(u)&&(!ini||u.i===ini));
+// o mesmo, mas reconhecendo os nomes que a app usa («Bichado (Cydia pomonella)» é «Bichado-da-fruta» na DGAV). Serve para o IS
+// e para avisar, nunca para preencher doses. Um nome que não seja da app nem da DGAV não se adivinha: não devolve nada.
+const usosPorAlvo=(c,ini)=>{const L=usosDe(c,ini);if(L.length||!ini)return L;
+ const k=s=>nrm(s).join(' '),T=usosDe(c,''),E=T.filter(u=>k(u.i)===k(ini));if(E.length)return E;
+ const a=ALVOS.find(a=>a!=='Outro'&&k(a)===k(ini));return a?T.filter(u=>alvoMatch(a,u.i,c.func)):[]};
+// dose de referência só quando se sabe qual é o uso
+const doseDe=(us,ini)=>us.length&&(us[0].i===ini||us.length===1)?doseOfU(us[0]):null;
 const nums=s=>(String(s||'').match(/\d+(?:[.,]\d+)?/g)||[]).map(v=>+v.replace(',','.'));
 const isOfU=u=>lerUsos([u]).dias;   // só os dias; o resto do que a DGAV diz está em lerUsos()
 const nOfU=u=>{const v=String(u.n||'').split('/')[0];const n=nums(v);return n.length?n[0]:null};
@@ -1213,7 +1224,7 @@ function catCheck(p,alvo){
  const v=!c&&catHist(p.nome,sidDe(p));if(foraDe(v))return{n:2,t:`${p.nome}: sem uso autorizado em pereira (na DGAV só em ${foraDe(v)})`};if(v?.retirado)return{n:1,t:`${p.nome}: retirado do catálogo DGAV para pereira (desde a edição de ${fdate(v.retirado)}) — confirme se ainda o pode usar`};
  if(!c&&!p.sid&&mesmoNome(p.nome).length>1)return{n:1,t:`${p.nome}: ${variasTxt(p.nome)}`};
  if(!c)return{n:1,t:`${p.nome}: não consta do catálogo DGAV para pereira — confirme se está autorizado`};
- const us=p.ini?c.usos.filter(u=>u.i===p.ini):c.usos.filter(u=>alvoMatch(alvo,u.i,c.func));
+ const us=p.ini?usosPorAlvo(c,p.ini):c.usos.filter(u=>alvoMatch(alvo,u.i,c.func));
  if(!us.length&&!p.ini&&!alvo)return null;
  if(!us.length)return{n:2,t:`${c.nome}: sem uso autorizado em pereira para ${String(alvo).split(' (')[0]} (autorizado para: ${[...new Set(c.usos.map(u=>u.i))].slice(0,6).join(', ')})`};
  const u=us[0],d=doseOfU(u),dv=num(p.dose);
@@ -1222,4 +1233,4 @@ function catCheck(p,alvo){
  if(c.lu&&c.lu<today()){t+=' — prazo de utilização terminado em '+fdate(c.lu);n=2}
  return{n,t};
 }
-export {alvoDe,openConfirmar,areaProduto,UNID,JUST,TEST,tf,TN,tratAll,prodLib,insLib,libOf,TPN,tpTag,isFito,isEnd,substs,qtyOf,fdz,fq_,custoOf,campStart,campOf,campLbl,campNow,tratNums,tfCamp,tratStats,parcIS,tratRows,vTrat,janTag,meteoAt,catByName,catHist,libFito,prodKey,maxOf,splitSA,subsList,prodsOfSA,fold,prodSearch,prodOpts,cbSync,combo,cbAll,pinfo,openTrat,csvTrat,cadernoHtml,FUN,NUT,aduLib,insOf,kgHa,nutAdd,FN,fertNut,fertTot,fertCost,parseNPK,nutTxt,nutParc,fertRows,vFert,csvFert,afterFert,openFert,afterTrat,CAT,catSub,CF,loadCat,nrm,alvoMatch,catOf,isAtivos,isDe,isFalta,isTags,foraDe,dgavDe,precisaCat,isNomes,usosDe,nums,isOfU,nOfU,intOfU,nTxt,maxIni,prodOrd,doseOfU,usoTxt,libFromCat,vCat,afterCat,catCheck};
+export {alvoDe,openConfirmar,areaProduto,UNID,JUST,TEST,tf,TN,tratAll,prodLib,insLib,libOf,TPN,tpTag,isFito,isEnd,substs,qtyOf,fdz,fq_,custoOf,campStart,campOf,campLbl,campNow,tratNums,tfCamp,tratStats,parcIS,tratRows,vTrat,janTag,meteoAt,catByName,catHist,libFito,prodKey,maxOf,splitSA,subsList,prodsOfSA,fold,prodSearch,prodOpts,cbSync,combo,cbAll,pinfo,openTrat,csvTrat,cadernoHtml,FUN,NUT,aduLib,insOf,kgHa,nutAdd,FN,fertNut,fertTot,fertCost,parseNPK,nutTxt,nutParc,fertRows,vFert,csvFert,afterFert,openFert,afterTrat,CAT,catSub,CF,loadCat,nrm,alvoMatch,catOf,isAtivos,isDe,isFalta,isTags,foraDe,dgavDe,doseDe,usosPorAlvo,precisaCat,isNomes,usosDe,nums,isOfU,nOfU,intOfU,nTxt,maxIni,prodOrd,doseOfU,usoTxt,libFromCat,vCat,afterCat,catCheck};

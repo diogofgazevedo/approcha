@@ -1,6 +1,6 @@
 // node --test testes/intervalo.mjs — intervalo de segurança: o que a DGAV escreve, o que fica no registo e a colheita. Textos reais da DGAV (1-1-2027), registos inventados.
 import test from 'node:test';import assert from 'node:assert/strict';
-import {lerIS,lerUsos,isLinha,isParcela,isProdutos,isResumo,isRelevante,isColhida,contraria,isTexto,mudancas,copiaUsos} from '../js/intervalo.js';
+import {lerIS,lerUsos,isLinha,isParcela,isProdutos,isResumo,isRelevante,isColhida,conclusoes,contra,contraria,isTexto,mudancas,copiaUsos} from '../js/intervalo.js';
 const SEQ={is:'(*) / -',dose:'- 1500 g/ha',cond:'(*) Deve ser respeitado um período mínimo de 2 dias entre a última aplicação e a colheita da cultura, destinada ao consumo em fresco. Aplicações 2-4 por geração e máximo 8 para o conjunto dos inimigos, por ciclo cultural.'};
 const le=(is,cond='',ep='')=>{const o=lerIS({is,cond,ep});return [o.tipo,o.dias,o.epoca]};
 test('SEQURA: (*) são 2 dias condicionados ao consumo em fresco, com o texto original',()=>{const o=lerIS(SEQ);assert.deepEqual([o.tipo,o.dias,o.txt],['condicionado',2,'(*) / -']);assert.match(o.nota,/consumo em fresco/)});
@@ -36,10 +36,18 @@ test('registo antigo com o IS só no tratamento',()=>{const r=isResumo(isProduto
 test('a mudança de data não resolve a incerteza: 31 de outubro, 1 de novembro e anos depois',()=>{const x=[T('2027-10-31',[{nome:'D'}])];
  for(const h of ['2027-10-31','2027-11-01','2028-08-20','2031-01-01']){const r=isParcela(x,'A',h);assert.equal(r.falta.length,1,h);assert.equal(r.falta[0].sazonal,h<'2027-11-01'?true:h<'2028-11-01'&&isRelevante('2027-10-31',h),h)}
  assert.equal(isParcela([T('2027-10-31',[{nome:'C',isTipo:'condicionado'}])],'A','2027-11-01').falta.length,1)});
-test('só uma colheita registada depois do tratamento, com a época acabada, deixa a incerteza para trás',()=>{const c=(d,h,e)=>isColhida(d,h,e);
- assert.ok(!c('2027-08-01','2027-12-01',[]),'sem colheita registada');assert.ok(!c('2027-10-31','2027-11-01',['2027-08-20']),'a colheita foi antes do tratamento');assert.ok(!c('2027-08-01','2027-09-10',['2027-08-20']),'ainda a meio da época');
- assert.ok(!c('2027-08-01','2027-12-01',['2028-08-20']),'colheita no futuro');assert.ok(!c('2027-11-10','2028-02-01',['2027-11-20']),'é da campanha anterior');assert.ok(!c('','2027-12-01',['2027-08-20']),'sem data');assert.ok(c('2027-08-01','2027-12-01',['2027-08-20']));
- const x=[T('2027-08-01',[{nome:'D'}])],r=isParcela(x,'A','2027-12-01',{entregas:['2027-08-20']});assert.deepEqual([r.falta.length,r.antigas.length],[0,1]);assert.equal(isParcela(x,'B','2027-12-01').falta.length,1,'a outra parcela não foi colhida')});
+test('só a colheita dada por concluída, num dia depois do tratamento, deixa a incerteza para trás',()=>{const c=(d,h,L)=>isColhida(d,h,L),F=(ano,data)=>[{ano,data}];
+ assert.ok(!c('2027-08-01','2027-12-01',[]),'sem conclusão');assert.ok(!c('2027-09-10','2027-12-01',F(2027,'2027-09-10')),'no mesmo dia do tratamento');assert.ok(!c('2027-10-31','2027-11-01',F(2027,'2027-09-10')),'antes do tratamento');
+ assert.ok(!c('2027-08-01','2027-09-01',F(2027,'2027-09-10')),'dia futuro');assert.ok(!c('2027-11-10','2028-02-01',F(2027,'2027-12-01')),'é da campanha seguinte');assert.ok(!c('','2027-12-01',F(2027,'2027-09-10')),'sem data');
+ assert.ok(c('2027-08-01','2027-09-11',F(2027,'2027-09-10')));assert.ok(c('2026-08-01','2027-12-01',F(2027,'2027-09-10')),'e as épocas anteriores');
+ const x=[T('2027-08-01',[{nome:'D'}])],r=isParcela(x,'A','2027-12-01',{concluidas:F(2027,'2027-09-10')});assert.deepEqual([r.falta.length,r.antigas.length],[0,1]);assert.equal(isParcela(x,'B','2027-12-01').falta.length,1,'a outra parcela não foi concluída');
+ assert.equal(isParcela(x,'A','2027-12-01',{entregas:['2027-08-20','2027-09-10']}).falta.length,1,'as entregas não contam')});
+test('uma conclusão não vale com entregas depois, num dia futuro ou de outro ano',()=>{const v=(c,e,h='2027-12-01')=>conclusoes(c,e,h).map(x=>x.vale);
+ assert.deepEqual(v({2027:'2027-09-10'},['2027-09-10']),[true]);assert.deepEqual(v({2027:'2027-09-10'},['2027-09-12']),[false]);assert.deepEqual(v({2027:'2027-09-10'},[],'2027-09-09'),[false]);assert.deepEqual(v({2026:'2027-09-10',2025:'lixo'},[]),[false,false]);assert.deepEqual(v({2026:'2026-09-10'},['2027-08-20']),[true]);assert.deepEqual(v(undefined,[]),[])});
+test('vários usos possíveis: basta um contrariar, e um por saber não esconde os dias do outro',()=>{const d=lerUsos([{is:'14'},{is:'- / -'}]);assert.equal(contra({is:3},d).dias,14);assert.equal(contra({is:14},d),null);
+ const q=lerUsos([{is:'14'},{is:'* / -'}]);assert.deepEqual([contra({is:0},q).dias,contra({is:0},q).min],[null,14]);assert.equal(contra({is:3},{...d,incerto:'x'}).t.endsWith('x: vale o uso mais exigente'),true);
+ assert.ok(contra({is:7},'nada'));assert.equal(contra({is:7,isOk:1},'nada'),null,'confirmado no rótulo');assert.ok(contra({is:7,isOk:1},'sem'));assert.ok(contra({is:0,isOk:1},lerIS(SEQ)),'a confirmação não passa por cima da DGAV');
+ const r=isResumo(isProdutos(T(H,[{nome:'V'}],{is:1}),H,'',()=>lerIS(SEQ)));assert.deepEqual([r.falta.length,r.fim],[1,'2027-08-12'],'também com o IS só no tratamento')});
 test('o que se escreveu fica, mas não vale contra a DGAV',()=>{const d=lerIS(SEQ),ep=lerIS({is:'* / -',cond:'*IS coberto pela época de aplicação'}),as=lerIS({is:'* / -'}),n14=lerIS({is:'14 / -'}),tr=lerIS({is:'- / -'}),na=lerIS({is:'n.a. / -'});
  for(const [p,o,mal] of [[{is:0},d,1],[{is:1},d,1],[{is:2},d,0],[{is:3},d,0],[{isTipo:'dispensado'},d,1],[{is:0},ep,1],[{is:0},as,1],[{is:5},as,0],[{is:0},n14,1],[{is:14},n14,0],[{is:0},tr,0],[{is:0},na,0],[{is:0},null,0],[{is:0},'sem',1],[{},d,0],[{isTipo:'condicionado',isOk:1},ep,0]])assert.equal(!!contraria(p,o),!!mal,JSON.stringify([p,o?.txt]));
  const x=[T(H,[{nome:'SEQURA',is:0}])],r=(h,g)=>isParcela(x,'A',h,{dgav:()=>g});

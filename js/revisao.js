@@ -1,7 +1,7 @@
 // O que, no que é meu (lista habitual, stock e tratamentos planeados), deixou de bater certo com o catálogo da DGAV. Só lê.
 import {det,esc,fdate,fn,num,today} from './util.js';
 import {stockTudo} from './stock.js';
-import {CAT,catByName,catHist,doseOfU,foraDe,libOf,nOfU,prodLib,tratAll,usosDe} from './tratamentos.js';
+import {CAT,catByName,catHist,doseDe,doseOfU,foraDe,libOf,nOfU,prodLib,tratAll,usosDe,usosPorAlvo} from './tratamentos.js';
 import {isTexto,lerUsos,mudancas} from './intervalo.js';
 
 // Um produto da lista (sem praga escolhida) compara-se com todos os usos de pereira: só é diferença o que já não cabe em nenhum.
@@ -23,8 +23,8 @@ export function revisaoCatalogo(){
  const out=[],st=new Map(stockTudo().filter(r=>r.q>0).map(r=>[r.k,r]));
  for(const l of prodLib()){const L=daLista(l),r=st.get('produtos:'+l.id);if(L.length)out.push({nome:l.nome,onde:['lista habitual',r?`em stock (${fn(r.q,1)} ${r.u})`:''].filter(Boolean),L})}
  for(const x of tratAll().filter(x=>x.estado==='Planeado'))for(const p of x.produtos){
-  if(p.tp||!p.nome)continue;const sid=p.sid||libOf(p)?.sid||'',c=catByName(p.nome,sid),us=c&&p.ini?usosDe(c,p.ini):[];
-  const v=c?null:catHist(p.nome,sid),L=mudancas(p,{c,us,retirado:v?.retirado||'',fora:foraDe(v),dose:us[0]?doseOfU(us[0]):null,hoje:today()});
+  if(p.tp||!p.nome)continue;const sid=p.sid||libOf(p)?.sid||'',c=catByName(p.nome,sid),us=c&&p.ini?usosPorAlvo(c,p.ini):[];
+  const v=c?null:catHist(p.nome,sid),L=mudancas(p,{c,us,retirado:v?.retirado||'',fora:foraDe(v),dose:doseDe(us,p.ini),hoje:today()});
   if(L.length)out.push({nome:p.nome,onde:['planeado para '+fdate(x.data)],L:L.map(l=>l.t)})}
  return out}
 

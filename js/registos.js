@@ -5,6 +5,7 @@ import {balancoAdubacao,frioHistorico,origemTempo,porAno,receita,receitaLote,res
 import {calcular} from './unidades.js';
 import {P,col,fen} from './modelos.js';
 import {isDe,isTags,openFert,openTrat} from './tratamentos.js';
+import {vColheita} from './colheita.js';
 import {openFrase} from './frase.js';
 import {aOf,aReal,mapCard} from './parcelas.js';
 import {ename,pname,render,toast} from './main.js';
@@ -123,7 +124,7 @@ function vMod(m){
  ${m.id==='producoes'?filtros:''}
  ${m.id==='parcelas'?mapCard()+'<i id="pomaresAqui" hidden></i>':''}
  ${sm.length?`<div class="grid k4${['adubacoes','producoes'].includes(m.id)?' resumo-registos':''}" style="margin-bottom:16px">${sm.map(([l,v,nota])=>`<div class="card kpi"><div class="l">${esc(l)}</div><div class="v">${esc(v)}</div>${nota?`<div class="s">${esc(nota)}</div>`:''}</div>`).join('')}</div>`:''}
- ${m.id==='producoes'?prodCards():''}
+ ${m.id==='producoes'?vColheita()+prodCards():''}
  ${m.id==='parcelas'?`<div class="card">${det('tbParc','Ver as parcelas em tabela',corpo,r.length+' parcelas')}</div>`:`<div class="card">${corpo}</div>`}
  ${m.id==='parcelas'&&all('producoes').length?prodParc():''}
  ${m.id==='calibres'?calibreCard():''}
@@ -288,7 +289,7 @@ function openForm(mid,rec={},copy=false){
  if(mid==='tratamentos')return openTrat(rec||{},copy);
  if(mid==='fertirrega')return openFert(rec||{},copy);
  const m=MOD[mid],novoR=!rec?.id||copy;rec=rec||{};
- if(copy){rec={...rec};delete rec.id;delete rec.geo;delete rec.areaSig;if(m.date)rec[m.date]=today()}
+ if(copy){rec={...rec};delete rec.id;delete rec.geo;delete rec.colhida;delete rec.areaSig;if(m.date)rec[m.date]=today()}
  const multi=novoR&&MULTI.has(mid)&&m.f.some(f=>f[2]==='parcela');
  if(!rec.id&&!copy&&!Object.keys(rec).length){const u=ultGet(mid);rec={...u};if(multi)rec._parcs=u._parcs||(u.parcela?[u.parcela]:[])}
  else if(multi)rec._parcs=rec.parcela?[rec.parcela]:[];
