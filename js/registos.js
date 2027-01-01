@@ -4,7 +4,7 @@ import {seasonStart} from './meteo.js';
 import {balancoAdubacao,frioHistorico,origemTempo,porAno,receita,receitaLote,resumoRegas} from './balancos.js';
 import {calcular} from './unidades.js';
 import {P,col,fen} from './modelos.js';
-import {openFert,openTrat} from './tratamentos.js';
+import {isDe,isTags,openFert,openTrat} from './tratamentos.js';
 import {openFrase} from './frase.js';
 import {aOf,aReal,mapCard} from './parcelas.js';
 import {ename,pname,render,toast} from './main.js';
@@ -16,7 +16,7 @@ function cellVal(m,r,k){
  }
  if(k==='_sig')return r.areaSig??null;
  if(m.id==='adubacoes'&&(k==='n'||k==='p'||k==='k'||k==='ca'))return uniAdu(r,k);
- if(k==='_isfim')return r.is&&r.data?addD(r.data,+r.is):'';
+ if(k==='_isfim')return m.id==='tratamentos'?isDe(r).fim:'';
  if(k==='_receita')return receitaLote(r);
  if(k==='_dose')return r.dose;
  if(k==='_n'||k==='_dmed'||k==='_pmed'){const c=calStats(r);return c?{_n:c.n,_dmed:c.dmed,_pmed:c.pmed}[k]:null}
@@ -34,7 +34,8 @@ function calcAdu(r,k){
 }
 function cellHtml(m,r,k){
  const v=cellVal(m,r,k);const fdef=m.f.find(x=>x[0]===k);
- if(k==='_isfim'){if(!v)return '';const on=v>=today();return `<span class="tag ${on?'t2':'t0'}">${on?'até ':''}${fdate(v)}</span>`}
+ if(k==='_isfim')return isTags(r);
+ if(k==='is'&&m.id==='produtos'&&(v==null||v===''))return r.isTipo?`<span class="tag t1" title="${esc(r.isNota||r.isTxt||'')}">${r.isTipo==='dispensado'?'não exigido':'por confirmar'}</span>`:'';
  if(k==='_receita')return v==null?'Por apurar':fn(v,2)+' €';
  if(k==='_dose')return v==null||v===''?'':fn(v,2)+' '+esc(r.un||'');
  if(k==='preco'&&(m.id==='produtos'||m.id==='insumos'))return v==null||v===''?'':fn(v,2)+' €';
@@ -87,7 +88,7 @@ function resumoColheita(r){
 }
 function summaryOf(m,r){
  if(m.id==='parcelas')return [['Área total (P3)',fn(sum(r.map(aOf)),2)+' ha'],['Árvores',fn(sum(r.map(x=>x.arvores)),0)],['Parcelas',r.length]];
- if(m.id==='tratamentos'){const by={};r.forEach(x=>by[x.alvo]=(by[x.alvo]||0)+1);const top=Object.entries(by).sort((a,b)=>b[1]-a[1])[0];return [['Tratamentos',r.length],['Mais frequente',top?top[0].split(' (')[0]+' ('+top[1]+')':'–'],['IS ativos',r.filter(x=>x.is&&addD(x.data,+x.is)>=today()).length]]}
+ if(m.id==='tratamentos'){const by={};r.forEach(x=>by[x.alvo]=(by[x.alvo]||0)+1);const top=Object.entries(by).sort((a,b)=>b[1]-a[1])[0];return [['Tratamentos',r.length],['Mais frequente',top?top[0].split(' (')[0]+' ('+top[1]+')':'–'],['IS ativos ou por confirmar',r.filter(x=>x.estado!=='Planeado'&&(o=>o.corre.length||o.falta.length)(isDe(x))).length]]}
  if(m.id==='regas'){const R=resumoRegas(r,id=>aOf(S.parcelas.get(id))),fora=R.semDados+R.semArea;
   return [['Regas',r.length,R.parcelas?R.parcelas+(R.parcelas===1?' parcela':' parcelas')+' · '+fn(R.area,2)+' ha regados':''],
    ['Dotação média',R.mm==null?'—':fn(R.mm,1)+' mm','Acumulada por parcela, ponderada pela área regada'+(fora?` · ${fora} ${fora===1?'rega':'regas'} sem dados para a conta`:'')],

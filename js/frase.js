@@ -6,7 +6,7 @@
 import {quantidadeDitada} from './unidades.js';
 import {$,ALVOS,MOD,addD,esc,fdate,fn,num,pd,today,uid} from './util.js';
 import {S,all,put} from './dados.js';
-import {prodLib,prodSearch} from './tratamentos.js';
+import {catByName,prodLib,prodSearch} from './tratamentos.js';
 import {pname,render,toast} from './main.js';
 
 const fold=s=>String(s||'').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/\s+/g,' ').trim();
@@ -74,7 +74,7 @@ function produtosDe(t){
   if(!cands.some(c=>bate(c,p1)))return false;
   const k=fold(nome);if(vistos.has(k))return false;vistos.add(k);
   out.push({nome,subst:subst||'',is:is??''});return true};
- for(const l of prodLib())ver(l.nome,l.subst,l.is);
+ for(const l of prodLib())ver(l.nome,l.subst,catByName(l.nome,l.sid)?'':l.is);   // com ficha da DGAV, o IS vem dela ao escolher a praga
  for(const c of cands){let r=[];try{r=prodSearch(c)||[]}catch(e){}
   for(const x of r.slice(0,8))if(ver(x.nome,x.sub))break}
  return out;

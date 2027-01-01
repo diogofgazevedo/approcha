@@ -8,6 +8,7 @@ import {FEN,P,rcBind,vModelos} from './modelos.js';
 import {treatAlerts} from './alertas.js';
 import {curMod,openForm,openQuick,rowsOf,vMod} from './registos.js';
 import {vStock,afterStock} from './stock.js';
+import {vRevisao} from './revisao.js';
 import {vOrc,afterOrc} from './orcamentos.js';
 import {afterCat,afterFert,afterTrat,loadCat,openConfirmar,openTrat,vCat,vFert,vTrat} from './tratamentos.js';
 import {afterMapa,openPU,vMapa} from './parcelas.js';
@@ -136,7 +137,7 @@ function render(){
  else if(r==='estado')m.innerHTML=htmlEstado();
  else if(r==='tratamentos')m.innerHTML=vTrat();
  else if(r==='fertirrega')m.innerHTML=vFert();
- else if(r==='catalogo')m.innerHTML=vCat();
+ else if(r==='catalogo')m.innerHTML=vCat(vRevisao);
  else if(r==='stock')m.innerHTML=vStock();
  else if(r==='orcamentos')m.innerHTML=vOrc();
  else if(r==='mapa')m.innerHTML=vMapa();

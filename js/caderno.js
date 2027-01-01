@@ -1,14 +1,16 @@
 import {all,S} from './dados.js';
 import {MOD,esc,fn,fdate,today} from './util.js';
 import {aReal} from './parcelas.js';
+import {isDe,isNomes} from './tratamentos.js';
 
 const tipos={tratamentos:'Tratamento',trabalhos:'Trabalho',registos:'Observação',regas:'Rega',fertirrega:'Fertirrega',adubacoes:'Adubação',calibres:'Calibre',producoes:'Colheita'};
 const parcs=x=>x.parcelas?.length&&Array.isArray(x.parcelas)?x.parcelas:x.parcela?[x.parcela]:[];
 const nomes=x=>parcs(x).length>1&&parcs(x).length>=S.parcelas.size?'Todo o pomar':parcs(x).map(k=>S.parcelas.get(k)?.nome||'Parcela removida').join(' · ');
 const numero=(n,u)=>n!=null&&n!==''?fn(+n,2).replace(/,00$/,'')+' '+u:'';
+const isNota=x=>{const r=isDe(x),on=r.fim&&r.fim>=today();return [r.falta.length?'IS por confirmar: '+isNomes(r.falta):'',on?'IS até '+fdate(r.fim):''].filter(Boolean).join(' · ')};
 function detalhe(k,x){
  const medidas={regas:[numero(x.horas,'h'),numero(x.mm,'mm'),numero(x.m3,'m³')],producoes:[numero(x.kg,'kg')],
-  tratamentos:[x.produtos?.length?x.produtos.length+' prod.':x.produto,numero(x.caldaTotal,'L'),x.alvo],
+  tratamentos:[x.produtos?.length?x.produtos.length+' prod.':x.produto,numero(x.caldaTotal,'L'),x.alvo,k==='tratamentos'&&x.estado!=='Planeado'?isNota(x):''],
   adubacoes:[x.adubo,numero(x.qtd,x.un||'')],registos:[x.alvo==='—'?'':x.alvo,x.sintomas],trabalhos:[x.tipo],calibres:[x.diam],fertirrega:[x.adubo]};
  return [...medidas[k]||[],x.notas].filter(Boolean).join(' · ');
 }

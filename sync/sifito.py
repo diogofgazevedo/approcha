@@ -85,7 +85,7 @@ for u in usos:
         'val': d10(p.get('DataValidAut')), 'lu': d10(p.get('DataLimUtil')), 'mpb': p.get('PfMpb') == 'Sim', 'br': p.get('PfBaixoRiscoA47') == 'Sim', 'usos': []})
     if u['TipoUtilDivulg1'] != 'Uso profissional' and 'profissional' not in o.get('ut', ''): o['ut'] = cl(u['TipoUtilDivulg1'])
     us = {'i': cl(u['NomeInimigo']), 'n': cl(u['NºMaxAplic']), 'conc': cl(u['Concentracao']), 'vol': cl(u['VolumeCalda']), 'dose': cl(u['Dose']),
-          'is': cl(u['IsIr']), 'ep': cl(u['ÉpocaAplic'], 260), 'cond': cl(u['Condições'], 420)}
+          'is': cl(u['IsIr']), 'ep': cl(u['ÉpocaAplic'], 900), 'cond': cl(u['Condições'], 900)}  # inteiros: as condições do IS não podem ficar a meio
     if u['NomeCultura'] != 'Pereira': us['c'] = u['NomeCultura']
     if u['ArLivreProtInt'] not in ('A', '', None): us['a'] = u['ArLivreProtInt']
     lu = d10(u.get('DataLimUtilF1'))
