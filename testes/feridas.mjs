@@ -1,10 +1,11 @@
 // Feridas por vento: Calendário, Modelos e Episódios têm de ler as rajadas da mesma maneira. Dados inventados.
-// Execução local com Node 22.12 ou posterior, sem instalar dependências.
+// node --test testes/feridas.mjs (Node 20 ou posterior), sem instalar dependências.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 // os módulos da app tocam no documento ao carregar: aqui só interessam os cálculos
 const nada=()=>new Proxy(function(){},{get:(t,k)=>k===Symbol.toPrimitive?()=>'':k==='length'?0:k===Symbol.iterator?function*(){}:nada(),apply:()=>nada(),construct:()=>nada(),set:()=>true});
 for(const k of['document','window','location','matchMedia','addEventListener','requestAnimationFrame','MutationObserver','IntersectionObserver','ResizeObserver','history'])if(!(k in globalThis))globalThis[k]=nada();
+if(!globalThis.navigator)globalThis.navigator={onLine:true};// o Node 20 não o traz
 Object.defineProperty(globalThis,'localStorage',{value:{getItem:()=>null,setItem(){},removeItem(){}},configurable:true});
 const HOJE='2026-08-20',R=Date;globalThis.Date=class extends R{constructor(...a){a.length?super(...a):super(HOJE+'T12:00:00')}static now(){return new R(HOJE+'T12:00:00').getTime()}};
 // e os relógios da app não podem segurar o processo depois dos testes
