@@ -7,6 +7,13 @@ export function receitaLote(lote){
  return kg!=null&&kg>=0&&preco!=null&&preco>=0?kg*preco:null;
 }
 
+// O ano da colheita é o da apanha, não o da entrega: a fruta guardada entrega-se até ao ano seguinte. Sem a data da apanha,
+// uma entrega até junho é da colheita anterior (não há pera para apanhar nessa altura). Um total do ano é do ano que diz.
+export const ehTotal=x=>!!x.tot||/^Produção total/.test(x.notas||'');
+export function anoColhido(x){
+ if(x.apanha&&x.data&&x.apanha<=x.data)return year(x.apanha);
+ const a=year(x.data);return a&&!ehTotal(x)&&x.data.slice(5,7)<'07'?String(a-1):a}
+
 export function receita(lotes){
  let total=0,comPreco=0,kgSemPreco=0;
  for(const lote of lotes){
@@ -24,13 +31,13 @@ export function receita(lotes){
 export function porAno(lotes,areaDe){
  const anos=new Map();
  for(const x of lotes){
-  const a=year(x.data);
+  const a=anoColhido(x);
   if(!a)continue;
   if(!anos.has(a))anos.set(a,{ano:a,kg:null,n:0,ent:0,tot:0,semKg:0,falta:new Set(),parc:new Map()});
   const o=anos.get(a),kg=num(x.kg);
   if(kg==null){o.semKg++;o.falta.add(x.parcela)}else o.kg=(o.kg||0)+kg;
   o.n++;
-  if(x.tot||/^Produção total/.test(x.notas||''))o.tot++;else o.ent++;
+  if(ehTotal(x))o.tot++;else o.ent++;
   const antes=o.parc.get(x.parcela)??null;o.parc.set(x.parcela,kg==null?antes:(antes||0)+kg);
  }
  const serie=[...anos.values()].sort((a,b)=>a.ano.localeCompare(b.ano));

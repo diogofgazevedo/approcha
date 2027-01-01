@@ -1,6 +1,7 @@
 import {all,S} from './dados.js';
 import {MOD,esc,fn,fdate,today} from './util.js';
 import {aReal} from './parcelas.js';
+import {anoColhido} from './balancos.js';
 import {alertas,contaTags} from './conformidade.js';
 import {isDe,isFalta,isNomes} from './tratamentos.js';
 
@@ -70,7 +71,7 @@ export function pomares(){
  const ano=today().slice(0,4);
  return '<div class="diPomares">'+all('parcelas').map(p=>{
   const hist=ops.filter(z=>parcs(z.x).includes(p.id));
-  const prod=hist.filter(z=>z.k==='producoes'&&z.x.data.startsWith(ano)),com=prod.filter(z=>z.x.kg!=null&&z.x.kg!=='');
+  const prod=hist.filter(z=>z.k==='producoes'&&anoColhido(z.x)===ano),com=prod.filter(z=>z.x.kg!=null&&z.x.kg!=='');
   const kg=com.reduce((s,z)=>s+(+z.x.kg||0),0);
   return `<article class="card diPomar"><div class="diHead"><h2>${esc(p.nome)}</h2><button class="btn sm" data-ficha="parcelas" data-chave="${esc(p.id)}">Ficha</button></div>
   <p>${esc([p.variedade,numero(aReal(p),'ha'),p.arvores?p.arvores+' árvores':''].filter(Boolean).join(' · '))}</p>

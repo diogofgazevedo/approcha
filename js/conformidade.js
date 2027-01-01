@@ -133,10 +133,12 @@ function alertasColheita(x){
  if(x.tot||!x.data)return A;
  if(x.apanha&&x.apanha>x.data)add('conf','apanha',`Data da apanha (${fdate(x.apanha)}) depois da entrega (${fdate(x.data)})`);
  const d=x.apanha&&x.apanha<=x.data?x.apanha:x.data;
- if(Object.hasOwn(x,'apanha')&&!x.apanha)add('conf','apanha','Data da apanha por confirmar','O intervalo de segurança foi visto pela data da entrega.');
+ if(Object.hasOwn(x,'apanha')&&!x.apanha)add('conf','apanha','Data da apanha por confirmar','Sem ela não se confirma o intervalo de segurança; viu-se só pela data da entrega.');
  if(!x.parcela)return A;
  const r=isParcela(tratAll().filter(t=>!t.data||t.data>=addD(d,-400)),x.parcela,d,{dgav:dgavDe,concluidas:concluidas(x.parcela).filter(c=>c.data<d)});
- for(const l of r.corre)add(l.x.data<d&&!ambito(l.x,l.p).pendente&&l.x.parcelas.length?'inc':'conf','is',`${l.p.nome}: colheita antes de acabar o intervalo de segurança (${fdate(l.fim)})`,`Aplicado a ${fdate(l.x.data)}; ${d===x.data?'entrega':'apanha'} a ${fdate(d)}.`,'Intervalo de segurança');
+ // só o dia da apanha prova um incumprimento: a fruta entregue podia já estar colhida antes do tratamento
+ const certa=!!x.apanha&&x.apanha<=x.data;
+ for(const l of r.corre)add(certa&&l.x.data<d&&!ambito(l.x,l.p).pendente&&l.x.parcelas.length?'inc':'conf','is',`${l.p.nome}: ${certa?'colheita':'entrega'} antes de acabar o intervalo de segurança (${fdate(l.fim)})${certa?'':', com a data da apanha por confirmar'}`,`Aplicado a ${fdate(l.x.data)}; ${certa?'apanha':'entrega'} a ${fdate(d)}.`,'Intervalo de segurança');
  for(const l of r.falta.filter(l=>!l.corre&&isRelevante(l.x.data,d)))add('conf','is',`${l.p.nome}: intervalo de segurança por confirmar`,`Aplicado a ${fdate(l.x.data)}.`,'Intervalo de segurança');
  return A}
 function alertasObs(x){

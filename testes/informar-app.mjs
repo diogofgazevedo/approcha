@@ -103,7 +103,7 @@ caso('uma entrega tardia não muda a campanha; a data da apanha e a colheita ant
  for(const e of[{data:'2027-10-20',kg:5000},{data:'2027-10-20',kg:5000,apanha:'2027-08-19'},{data:'2027-10-20',kg:5000,apanha:''},{data:'2027-08-28'}])assert.equal(await c([...base,{id:'b',parcela:'p2',...e}]),c0,JSON.stringify(e));
  assert.notEqual(await c([...base,{id:'b',parcela:'p2',data:'2027-10-20',kg:1,apanha:'2027-08-25'}]),c0,'uma apanha mais tarde, essa sim');
  const p=await app({tratamentos:t,producoes:[...base,{id:'s',parcela:'p1',data:'2027-09-20',apanha:'2027-08-18',kg:1},{id:'n',parcela:'p1',data:'2027-09-20',apanha:'2027-09-01',kg:1},{id:'q',parcela:'p1',data:'2027-09-20',apanha:'',kg:1}]},'producoes','2027-11-20');
- for(const id of['a','s'])tem(await alertas(p,'producoes',id),'inc',/colheita antes de acabar o intervalo/);nao(await alertas(p,'producoes','n'),/intervalo/);tem(await alertas(p,'producoes','q'),'conf',/Data da apanha por confirmar/);
+ tem(await alertas(p,'producoes','s'),'inc',/colheita antes de acabar o intervalo/);{const a=await alertas(p,'producoes','a');tem(a,'conf',/entrega antes de acabar o intervalo.*data da apanha por confirmar/);nao(a,/intervalo/,'inc')}nao(await alertas(p,'producoes','n'),/intervalo/);tem(await alertas(p,'producoes','q'),'conf',/Data da apanha por confirmar/);
  // editar uma entrega antiga sem mexer na data não lhe tira o valor de dia de apanha
  await p.click('[data-edit=a]');await escreve(p,'preco','1');await guarda(p);assert.ok(!('apanha' in (await db(p,'producoes')).find(x=>x.id==='a')));await fim(p)});
 
@@ -125,4 +125,25 @@ caso('excesso provado numa parcela continua incumprimento, mesmo com outra aplic
 caso('a página das Produções abre o catálogo sozinha e a conta dos alertas bate certo com ele',async()=>{
  const p=await app({sifito:[sifito[0],sifito[1],sifito[2]],producoes:[{id:'a',parcela:'p1',data:'2027-08-19',apanha:'2027-08-19',kg:1}],tratamentos:[tr('t1','2027-08-01',[L('BOM')])]},'producoes',undefined,false);
  await p.waitForFunction(async()=>!!(await import('./js/tratamentos.js')).CAT);await p.waitForTimeout(200);assert.doesNotMatch(await p.textContent('main table'),/por confirmar/);await fim(p)});
+caso('Codex · contagem física: confirmar, completar ou corrigir o que é anterior não mexe no valor contado',async()=>{
+ const ent={id:'e1',data:'2027-07-01',tipo:'entrada',linhas:[{ref:'produtos:f',q:10,u:'L'}]},um=(id,d,x={},y={})=>tr(id,d,[L('BOM',{pid:'f',...x})],{parcelas:['p1'],area:1,...y});
+ const p=await app({produtos:[{id:'f',nome:'BOM',sid:'AV-1'}],entradas:[ent],tratamentos:[tr('t1','2027-08-01',[L('BOM',{pid:'f',porConfirmar:true})]),um('t2','2027-08-05',{dose:undefined}),um('hoje','2027-08-20',{},{hora:'08:00'})]},'stock');
+ await p.click('#stCont');await p.fill('input[data-k="produtos:f"]','8');await guarda(p);const q=async()=>{const s=await stock(p);return[s.q,s.pend]};assert.deepEqual(await q(),[8,0]);
+ const c=(await db(p,'entradas')).find(e=>e.tipo==='acerto');assert.equal(c.linhas[0].contado,8);assert.ok(c.hora);
+ const muda=(id,x,y={})=>p.evaluate(async([id,x,y])=>{const{S,put}=await import('./js/dados.js'),t=S.tratamentos.get(id);await put('tratamentos',{...(t||{id}),...y,produtos:(t?.produtos||[{nome:'BOM',pid:'f',un:'L/ha'}]).map(a=>({...a,...x}))})},[id,x,y]);
+ await muda('t1',{porConfirmar:undefined,parcelas:['p1']});assert.deepEqual(await q(),[8,0],'confirmar o anterior');await muda('t2',{dose:2});assert.deepEqual(await q(),[8,0],'completar o anterior');await muda('hoje',{dose:3});assert.deepEqual(await q(),[8,0],'corrigir o da manhã');
+ const novo={data:'2027-08-20',estado:'Realizado',parcelas:['p1'],area:1,calda:800};await muda('tarde',{dose:2},{...novo,hora:'23:00'});assert.deepEqual(await q(),[6,0],'o que se gasta depois de contar desconta');await muda('depois',{dose:1},{...novo,data:'2027-08-21'});assert.deepEqual(await q(),[5,0]);
+ await p.evaluate(()=>{location.hash='painel'});await p.evaluate(()=>{location.hash='stock'});await p.locator('[data-sted]').first().click();assert.equal(await p.inputValue('input[data-k="produtos:f"]'),'8');await guarda(p);assert.deepEqual(await q(),[5,0],'abrir e guardar a contagem não muda nada');assert.equal((await db(p,'entradas')).length,2);await fim(p)});
+caso('contagens antigas, só com a diferença: mantêm o valor contado, e pedem revisão se algo anterior mudou',async()=>{
+ // 10 L, 4 L por confirmar já descontados pela versão antiga, contados 8 L: gravou-se +2
+ const dados=u=>({produtos:[{id:'f',nome:'BOM',sid:'AV-1'}],entradas:[{id:'e1',data:'2027-07-01',tipo:'entrada',_upd:1,linhas:[{ref:'produtos:f',q:10,u:'L'}]},{id:'c',data:'2027-08-10',tipo:'acerto',_upd:5,linhas:[{ref:'produtos:f',q:2,u:'L'}]}],tratamentos:[{...tr('t1','2027-08-01',[L('BOM',{pid:'f',porConfirmar:true})]),_upd:u}]});
+ const p=await app(dados(2),'stock');assert.deepEqual(await stock(p),{q:8,pend:0});assert.match(await p.textContent('.stkr'),/OK/);await fim(p);
+ const r=await app(dados(9),'stock');assert.match(await r.textContent('.stkr'),/contagem de 10.08.2027 por rever/);await r.locator('[data-sted]').first().click();assert.equal(await r.inputValue('input[data-k="produtos:f"]'),'8');await guarda(r);assert.match(await r.textContent('.stkr'),/OK/);assert.deepEqual(await stock(r),{q:8,pend:0});await fim(r)});
+caso('Codex · apanha em branco: a entrega dentro do IS fica por confirmar; com a data da apanha, decide-se',async()=>{
+ const p=await app({tratamentos:[tr('t1','2027-08-15',[L('BOM')])],producoes:[['b',''],['antes','2027-08-10'],['dentro','2027-08-17'],['dia','2027-08-15']].map(([id,apanha])=>({id,parcela:'p1',data:'2027-08-18',kg:1,apanha}))});
+ const A=id=>alertas(p,'producoes',id);nao(await A('b'),/./,'inc');tem(await A('b'),'conf',/entrega antes de acabar o intervalo/);nao(await A('antes'),/intervalo/);tem(await A('dentro'),'inc',/colheita antes de acabar/);nao(await A('dia'),/./,'inc');tem(await A('dia'),'conf',/colheita antes de acabar/);await fim(p)});
+caso('fruta apanhada num ano e entregue no seguinte conta no ano da apanha; um total do ano fica no ano que diz',async()=>{
+ const p=await app({producoes:[{id:'a',parcela:'p1',data:'2027-08-20',kg:10000},{id:'b',parcela:'p2',data:'2028-01-15',apanha:'2027-08-25',kg:8000},{id:'c',parcela:'p2',data:'2028-02-10',apanha:'',kg:2000},{id:'t',parcela:'p1',data:'2026-01-01',kg:5000,tot:1}]},'producoes','2028-03-01');
+ assert.deepEqual(await p.evaluate(async()=>(await import('./js/registos.js')).prodAnos().map(o=>[o.ano,o.kg,o.tha])),[['2026',5000,5],['2027',20000,10]]);
+ assert.deepEqual(await p.locator('#fa option').allTextContents(),['Todos os anos','2027','2026']);await p.selectOption('#fa','2027');assert.match(await p.textContent('main'),/20,0 t/);await fim(p)});
 test('informar, nunca impedir',{concurrency:4},t=>Promise.all(casos.map(([n,f])=>t.test(n,f))));

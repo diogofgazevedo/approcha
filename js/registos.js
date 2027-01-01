@@ -2,7 +2,7 @@ import {mais,resultadoObservado,$,BBCH,MOD,addD,det,esc,fdate,fenNorm,fn,novo,nu
 import {S,all,cfg,days,flt,put,stationOf} from './dados.js';
 import {seasonStart} from './meteo.js';
 import {alertas,caixa,contaTags} from './conformidade.js';
-import {balancoAdubacao,frioHistorico,origemTempo,porAno,receita,receitaLote,resumoRegas} from './balancos.js';
+import {anoColhido,balancoAdubacao,frioHistorico,origemTempo,porAno,receita,receitaLote,resumoRegas} from './balancos.js';
 import {calcular} from './unidades.js';
 import {P,col,fen} from './modelos.js';
 import {isDe,isTags,openFert,openTrat} from './tratamentos.js';
@@ -56,11 +56,12 @@ function cellHtml(m,r,k){
  if(ty==='textarea')return esc(String(v||'').slice(0,90));
  return esc(v);
 }
+const anoDe=(m,x)=>m.id==='producoes'?anoColhido(x):year(x[m.date]);
 function rowsOf(m){
  let r=all(m.id);
  if(flt.q){const q=flt.q.toLowerCase();r=r.filter(x=>Object.values(x).some(v=>String(v).toLowerCase().includes(q))||pname(x.parcela).toLowerCase().includes(q))}
  if(flt.parcela&&m.f.some(f=>f[2]==='parcela'))r=r.filter(x=>x.parcela===flt.parcela);
- if(flt.ano&&m.date)r=r.filter(x=>year(x[m.date])===flt.ano);
+ if(flt.ano&&m.date)r=r.filter(x=>anoDe(m,x)===flt.ano);
  const k=flt.sort||m.date||m.cols[0];
  r.sort((a,b)=>{let x=cellVal(m,a,k),y=cellVal(m,b,k);if(k==='parcela'){x=pname(x);y=pname(y)}if(typeof x==='number'||typeof y==='number')return ((+x||0)-(+y||0))*flt.dir;return String(x??'').localeCompare(String(y??''),'pt')*flt.dir});
  return r;
@@ -113,7 +114,7 @@ const cel=(m,x,k)=>{const al=k===m.cols[0]&&ALS.has(m.id)?contaTags(alertas(m.id
  return `<td${i<0||!x[k]&&!/^_/.test(k)&&x[k]!==0||x[k]==='—'?'':` class="k${i?'':' k0'}"${u?` data-u="${u}"`:''}`}>${h}${al?' '+al:''}</td>`};
 function vMod(m){
  curMod=m;const r=rowsOf(m),hasP=m.f.some(f=>f[2]==='parcela');
- const anos=m.date?[...new Set(all(m.id).map(x=>year(x[m.date])).filter(Boolean))].sort().reverse():[];
+ const anos=m.date?[...new Set(all(m.id).map(x=>anoDe(m,x)).filter(Boolean))].sort().reverse():[];
  const heads=m.cols.map(k=>k==='_isfim'?'Fim do IS':k==='_receita'?'Receita':k==='_sig'?'Área real (mapa)':k==='_dose'?'Dose':k==='_n'?'Frutos':k==='_dmed'?'Diâmetro médio':k==='_pmed'?'Peso médio (estimado)':m.f.find(f=>f[0]===k)[1]);
  const sm=summaryOf(m,r);
  const filtros=`<div class="row" style="margin-bottom:10px"><input id="fq" type="search" placeholder="Pesquisar…" value="${esc(flt.q)}" style="flex:2 1 200px">

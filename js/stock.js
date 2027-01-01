@@ -22,27 +22,45 @@ function conv(v,de,para,k){if(de===para||!para)return v;const d=num(libDe(k)?.de
 /* ---------- movimentos ---------- */
 function movimentos(){
  const M=[];
- for(const e of all('entradas'))for(const l of e.linhas||[])if(l.ref){const q=num(l.q),b={k:l.ref,d:e.data,u:l.u||'un',id:e.id};
+ for(const e of all('entradas'))for(const l of e.linhas||[])if(l.ref){const q=num(l.q),b={k:l.ref,d:e.data,u:l.u||'un',id:e.id,hora:e.hora||'',upd:+e._upd||0};
   // sem quantidade não mexe no stock: fica à espera de ser completada na mesma linha
+  if(e.tipo==='acerto'&&num(l.contado)!=null){M.push({...b,tipo:'acerto',contado:num(l.contado),vistos:e.vistos||[]});continue}
   M.push(q==null?{...b,tipo:'falta'}:{...b,q,tipo:e.tipo==='acerto'?'acerto':'entrada',preco:num(l.preco)})}
  for(const x0 of all('tratamentos')){const x=TN(x0);if(x.estado!=='Realizado')continue;const calda=+x.calda||0;
   for(const p of x.produtos){const l=libOf(p);if(!l)continue;const q=qtyOf(p,areaProduto(x,p),calda),k=(p.tp?'insumos:':'produtos:')+l.id;
    // com parcelas por confirmar, a quantidade para a área toda é só o máximo que se pode ter gasto
-   M.push(q?{k,d:x.data,q:-q.v,u:q.u,tipo:porApurar(x,p)?'pendente':'saida',src:'Tratamento'}:{k,d:x.data,tipo:'sem',src:'Tratamento'})}}
+   const b={k,d:x.data,id:x.id,hora:x.hora||'',upd:+x0._upd||0,src:'Tratamento'};
+   M.push(q?{...b,q:-q.v,u:q.u,tipo:porApurar(x,p)?'pendente':'saida'}:{...b,tipo:'sem'})}}
  for(const x0 of all('fertirrega')){const x=FN(x0);if(x.estado!=='Realizado')continue;
-  for(const a of x.adubos){const l=insOf(a),t=fertTot(a,+x.area||0);if(l&&t)M.push({k:'insumos:'+l.id,d:x.data,q:-t.v,u:t.u,tipo:'saida',src:'Fertirrega'})}}
+  for(const a of x.adubos){const l=insOf(a),t=fertTot(a,+x.area||0);if(l&&t)M.push({k:'insumos:'+l.id,d:x.data,id:x.id,hora:x.hora||'',upd:+x0._upd||0,q:-t.v,u:t.u,tipo:'saida',src:'Fertirrega'})}}
  for(const x of all('adubacoes')){const l=insLib().find(i=>fold(i.nome)===fold(x.adubo));const a=aReal(S.parcelas.get(x.parcela)),t=l&&quantidade(x.qtd,unidadeEfetiva(x).un);
   // a unidade é a da própria aplicação; um total não se multiplica pela área
-  if(t&&!t.motivo&&(!t.ha||a))M.push({k:'insumos:'+l.id,d:x.data,q:-(t.ha?t.v*a:t.v),u:t.g==='volume'?'L':'kg',tipo:'saida',src:'Adubação'})}
+  if(t&&!t.motivo&&(!t.ha||a))M.push({k:'insumos:'+l.id,d:x.data,id:x.id,hora:x.hora||'',upd:+x._upd||0,q:-(t.ha?t.v*a:t.v),u:t.g==='volume'?'L':'kg',tipo:'saida',src:'Adubação'})}
  return M;
 }
 // stock de cada produto seguido (com pelo menos uma entrada ou contagem)
-function stockTudo(ate){
- const M=movimentos(),R=new Map(),c0=campNow?campNow():campOf(today());
+// Uma contagem é o que estava no armazém: fixa o stock nesse dia, e nada anterior lhe volta a mexer, nem que se complete depois.
+// No próprio dia decide a hora, se as duas se souberem; senão, conta como anterior o que já estava registado quando se contou.
+const antesDe=(m,c)=>m.hora&&c.hora?m.hora<=c.hora:c.vistos?c.vistos.includes(m.id):true;
+function porOrdem(M){
+ const C=new Map();for(const m of M)if(m.tipo==='acerto'){const k=m.k+'|'+m.d;C.has(k)?C.get(k).push(m):C.set(k,[m])}
+ for(const L of C.values()){L.sort((a,b)=>(a.hora||'').localeCompare(b.hora||'')||a.upd-b.upd);L.forEach((c,i)=>c.pos=2*i+1)}
+ for(const m of M)if(m.tipo!=='acerto')m.pos=2*(C.get(m.k+'|'+m.d)||[]).filter(c=>!antesDe(m,c)).length;
+ return M.sort((a,b)=>a.d.localeCompare(b.d)||a.pos-b.pos||(a.tipo==='saida')-(b.tipo==='saida'))}
+// `sem`: id de uma entrada ou contagem a deixar de fora (a que se está a editar)
+function stockTudo(ate,sem){
+ const M=movimentos().filter(m=>!sem||m.id!==sem),R=new Map(),c0=campNow?campNow():campOf(today());
  for(const m of M.filter(m=>m.tipo==='entrada'||m.tipo==='acerto').sort((a,b)=>a.d.localeCompare(b.d))){
-  if(!R.has(m.k))R.set(m.k,{k:m.k,ini:m.d,u:baseU(m.u)==='mL'?'L':baseU(m.u)==='g'?'kg':baseU(m.u),q:0,ent:0,gasto:0,ult:null,preco:null,ultEnt:null,pend:0,nPend:0,semQ:0,entFalta:0})}
- for(const m of M.sort((a,b)=>a.d.localeCompare(b.d)||(a.tipo==='saida')-(b.tipo==='saida'))){
+  if(!R.has(m.k))R.set(m.k,{k:m.k,ini:m.d,u:baseU(m.u)==='mL'?'L':baseU(m.u)==='g'?'kg':baseU(m.u),q:0,ent:0,gasto:0,ult:null,preco:null,ultEnt:null,pend:0,nPend:0,semQ:0,entFalta:0,mexido:0,cont:{}})}
+ for(const m of porOrdem(M)){
   const r=R.get(m.k);if(!r||m.d<r.ini&&m.tipo!=='falta'||(ate&&m.d>ate))continue;
+  if(m.tipo==='acerto'){
+   // as contagens antigas só guardaram a diferença para o que a app dizia, com o que estava por confirmar já descontado
+   const v=m.contado!=null?conv(m.contado,m.u,r.u,m.k):(q=>q==null?null:r.q-r.pend+q)(conv(m.q,m.u,r.u,m.k));
+   if(v==null){r.semConv=(r.semConv||0)+1;continue}
+   r.contRever=m.contado==null&&r.mexido>m.upd?m.d:'';
+   r.q=v;r.cont[m.id]=Math.round(v*1000)/1000;r.pend=r.nPend=r.semQ=r.entFalta=r.semConv=0;continue}
+  r.mexido=Math.max(r.mexido,m.upd);
   if(m.tipo==='falta'){r.entFalta++;continue}if(m.tipo==='sem'){r.semQ++;continue}
   const v=conv(m.q,m.u,r.u,m.k);if(v==null){r.semConv=(r.semConv||0)+1;continue}
   if(m.tipo==='pendente'){r.pend-=v;r.nPend++;continue}
@@ -51,7 +69,7 @@ function stockTudo(ate){
   if(m.tipo==='saida'){if(campOf(m.d)===c0)r.gasto-=v;r.ult=-v}}
  for(const r of R.values()){r.nome=keyNome(r.k)||'(produto removido)';r.tipo=r.k.split(':')[0];r.q=Math.round(r.q*1000)/1000;r.pend=Math.round(r.pend*1000)/1000;
   // o que está por confirmar: nunca se dá o stock por certo com isto em aberto
-  r.duvida=!!(r.nPend||r.semQ||r.entFalta||r.semConv);
+  r.duvida=!!(r.contRever||r.nPend||r.semQ||r.entFalta||r.semConv);
   r.estado=r.q<=0.0005?2:r.ult&&r.q<r.ult?1:0}
  return [...R.values()].sort((a,b)=>b.estado-a.estado||a.nome.localeCompare(b.nome,'pt'));
 }
@@ -63,7 +81,7 @@ function vStock(){
  setCurMod(MOD.entradas);loadCat();
  const R=stockTudo(),E=all('entradas').sort((a,b)=>(b.data||'').localeCompare(a.data||''));
  const tag=r=>r.estado===2?'<span class="tag t2">Acabou</span>':r.estado===1?'<span class="tag t1">Baixo</span>':r.duvida?'<span class="tag t1">Por confirmar</span>':'<span class="tag t0">OK</span>';
- const duv=r=>[r.nPend?`até ${fq(r.pend,r.u)} por confirmar (${r.nPend===1?'1 aplicação':r.nPend+' aplicações'} sem parcelas confirmadas)`:'',r.semQ?(r.semQ===1?'1 aplicação':r.semQ+' aplicações')+' sem quantidade apurada':'',r.entFalta?(r.entFalta===1?'1 entrada':r.entFalta+' entradas')+' com a quantidade por confirmar':'',r.semConv?(r.semConv===1?'1 movimento':r.semConv+' movimentos')+' sem densidade para converter':''].filter(Boolean).join(' · ');
+ const duv=r=>[r.contRever?`contagem de ${fdate(r.contRever)} por rever: houve registos anteriores a ela gravados depois. Abra-a e guarde o valor contado`:'',r.nPend?`até ${fq(r.pend,r.u)} por confirmar (${r.nPend===1?'1 aplicação':r.nPend+' aplicações'} sem parcelas confirmadas)`:'',r.semQ?(r.semQ===1?'1 aplicação':r.semQ+' aplicações')+' sem quantidade apurada':'',r.entFalta?(r.entFalta===1?'1 entrada':r.entFalta+' entradas')+' com a quantidade por confirmar':'',r.semConv?(r.semConv===1?'1 movimento':r.semConv+' movimentos')+' sem densidade para converter':''].filter(Boolean).join(' · ');
  const tot=e=>(e.linhas||[]).reduce((s,l)=>s+(num(l.q)!=null&&num(l.preco)!=null?num(l.q)*num(l.preco):0),0);
  return `<div class="top"><div><h1>Stock</h1><p>As faturas dão entrada; os tratamentos, fertirregas e adubações realizados descontam sozinhos.</p></div></div>
  <div class="card sec stk0"><h2>Dar entrada de uma fatura</h2>
@@ -80,7 +98,7 @@ function vStock(){
   <p class="note">Cada produto conta a partir da primeira entrada ou contagem. «Baixo»: o que resta não chega para repetir a última aplicação.</p>`
   :'<p class="note">Ainda não há entradas. Dê entrada da primeira fatura ou faça uma contagem do que tem no armazém.</p>'}</div>
  <div class="card sec"><h2>Entradas e contagens</h2>${E.length?`<div class="scroll"><table class="stack"><thead><tr><th>Data</th><th>Tipo</th><th>Fornecedor</th><th>Fatura</th><th>Produtos</th><th>Total</th><th></th></tr></thead><tbody>
-  ${E.map(e=>`<tr><td>${fdate(e.data)}</td><td>${e.tipo==='acerto'?'Contagem':'Entrada'}</td><td>${esc(e.fornecedor||'')}</td><td>${esc(e.fatura||'')}</td><td>${(e.linhas||[]).map(l=>esc(keyNome(l.ref)||l.nome||'?')+' '+(num(l.q)!=null?(e.tipo==='acerto'&&num(l.q)>0?'+':'')+fq(num(l.q),l.u||''):'<span class="tag t1">quantidade por confirmar</span>')).join('<br>')}</td><td>${tot(e)?fn(tot(e),2)+' €'+((e.linhas||[]).some(l=>num(l.q)==null||num(l.preco)==null)?' · parcial':''):'–'}</td>
+  ${E.map(e=>`<tr><td>${fdate(e.data)}</td><td>${e.tipo==='acerto'?'Contagem':'Entrada'}</td><td>${esc(e.fornecedor||'')}</td><td>${esc(e.fatura||'')}</td><td>${(e.linhas||[]).map(l=>esc(keyNome(l.ref)||l.nome||'?')+' '+(num(l.contado)!=null?'contado '+fq(num(l.contado),l.u||''):num(l.q)!=null?(e.tipo==='acerto'&&num(l.q)>0?'+':'')+fq(num(l.q),l.u||''):'<span class="tag t1">quantidade por confirmar</span>')).join('<br>')}</td><td>${tot(e)?fn(tot(e),2)+' €'+((e.linhas||[]).some(l=>num(l.q)==null||num(l.preco)==null)?' · parcial':''):'–'}</td>
    <td class="act"><button class="btn sm" data-sted="${esc(e.id)}">Editar</button><button class="btn sm x" data-stdel="${esc(e.id)}" aria-label="Apagar">✕</button></td></tr>`).join('')}</tbody></table></div>`:'<p class="note">Nenhuma ainda.</p>'}</div>`;
 }
 function afterStock(){
@@ -287,21 +305,23 @@ function openEntrada(rec,txt){
 }
 // contagem: indica o que há de facto; a app guarda a diferença
 function openContagem(rec){
- const R=stockTudo(ultDia(rec)),ed=rec?.id?rec:null;
+ const ed=rec?.id?rec:null,R=stockTudo(ultDia(rec),ed?.id),RC=ed?stockTudo(ed.data):[],era=k=>RC.find(r=>r.k===k)?.cont[ed.id];
  const itens=[...prodLib().map(p=>['produtos:'+p.id,p.nome]),...insLib().map(p=>['insumos:'+p.id,p.nome]),...materiais().map(m=>['mat:'+m,m])];
  const cur=k=>R.find(r=>r.k===k);
  $('#frm').innerHTML=`<div class="row" style="justify-content:space-between"><h2>Contagem do armazém</h2><button type="button" class="btn sm" id="fx">Fechar</button></div>
  <p class="note">Escreva só o que contou. A app acerta o stock para esse valor (e começa a seguir os produtos que ainda não tinham entradas).</p>
  <div class="fg"><label>Data<input type="date" name="data" value="${esc(ed?.data||today())}" required></label></div>
- <div class="stc">${itens.map(([k,n])=>{const r=cur(k),l0=ed?.linhas?.find(l=>l.ref===k);return `<label class="stcr"><span><b>${esc(n)}</b><i>${r?'na app: '+fq(r.q-(l0?num(l0.q):0),r.u):'ainda sem stock'}</i></span>
-  <span class="du"><input data-k="${esc(k)}" inputmode="decimal" placeholder="contado" value="${l0?.contado!=null?esc(l0.contado):l0&&r?esc(+(r.q).toFixed(3)):''}"><select data-u="${esc(k)}">${UNS.map(u=>`<option ${u===((l0?.contado!=null&&l0.u)||r?.u||(/^L/.test(libDe(k)?.un||'')?'L':k.startsWith('mat:')?'un':'kg'))?'selected':''}>${u}</option>`).join('')}</select></span></label>`}).join('')}</div>
+ <div class="stc">${itens.map(([k,n])=>{const r=cur(k),l0=ed?.linhas?.find(l=>l.ref===k);return `<label class="stcr"><span><b>${esc(n)}</b><i>${r?'na app: '+fq(r.q,r.u):'ainda sem stock'}</i></span>
+  <span class="du"><input data-k="${esc(k)}" inputmode="decimal" placeholder="contado" value="${l0?.contado!=null?esc(l0.contado):l0&&era(k)!=null?esc(era(k)):''}"><select data-u="${esc(k)}">${UNS.map(u=>`<option ${u===((l0?.contado!=null&&l0.u)||RC.find(r=>r.k===k)?.u||r?.u||(/^L/.test(libDe(k)?.un||'')?'L':k.startsWith('mat:')?'un':'kg'))?'selected':''}>${u}</option>`).join('')}</select></span></label>`}).join('')}</div>
  <div class="row qbt"><button type="button" class="btn" id="fc">Cancelar</button><button class="btn p" id="fs">Guardar contagem</button></div>`;
  const F=$('#frm');$('#fx').onclick=$('#fc').onclick=()=>$('#dlg').close();
- F.onsubmit=async e=>{e.preventDefault();const d=F.elements.data.value,R2=stockTudo(d),L=[];let semD=0;
-  F.querySelectorAll('input[data-k]').forEach(i=>{const v=num(i.value);if(v==null)return;const k=i.dataset.k,u=F.querySelector(`select[data-u="${CSS.escape(k)}"]`).value,r=R2.find(x=>x.k===k),l0=ed?.linhas?.find(l=>l.ref===k);
-   const agora=r?conv(r.q-(l0?num(l0.q):0),r.u,u,k):0;if(agora==null){semD++;L.push({ref:k,q:null,contado:v,u});return}L.push({ref:k,q:Math.round((v-agora)*1000)/1000,u})});
+ F.onsubmit=async e=>{e.preventDefault();const d=F.elements.data.value,R2=stockTudo(d,ed?.id),L=[];let semD=0;
+  F.querySelectorAll('input[data-k]').forEach(i=>{const v=num(i.value);if(v==null)return;const k=i.dataset.k,u=F.querySelector(`select[data-u="${CSS.escape(k)}"]`).value,r=R2.find(x=>x.k===k);
+   const agora=r?conv(r.q,r.u,u,k):0;if(agora==null){semD++;L.push({ref:k,q:null,contado:v,u});return}L.push({ref:k,q:Math.round((v-agora)*1000)/1000,contado:v,u})});
   if(!L.length){toast('Escreva pelo menos uma quantidade');return}
-  $('#dlg').close();await put('entradas',{...(ed||{}),tipo:'acerto',data:d,fornecedor:'',fatura:'',linhas:L});toast(semD?'Contagem guardada. '+(semD===1?'1 produto fica':semD+' produtos ficam')+' por confirmar: falta a densidade para passar entre L e kg':'Contagem guardada')};
+  // a hora só se sabe quando se conta no próprio dia; de resto, vale o que já estava registado nesse dia
+  const mesma=ed?.data===d,hora=mesma?ed.hora||'':d===today()?new Date().toTimeString().slice(0,5):'',vistos=mesma&&ed.vistos||[...new Set(movimentos().filter(m=>m.d===d&&m.id!==ed?.id).map(m=>m.id))];
+  $('#dlg').close();await put('entradas',{...(ed||{}),tipo:'acerto',data:d,hora,vistos,fornecedor:'',fatura:'',linhas:L});toast(semD?'Contagem guardada. '+(semD===1?'1 produto fica':semD+' produtos ficam')+' por confirmar: falta a densidade para passar entre L e kg':'Contagem guardada')};
  $('#dlg').showModal();
 }
 const ultDia=r=>r?.data||null;
