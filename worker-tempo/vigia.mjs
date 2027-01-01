@@ -12,7 +12,7 @@ export async function lerGitHub(env,busca=fetch){
  }catch{return{erro:'o GitHub não respondeu'}}
 }
 
-// st: estado guardado (devolve-se o novo); msg: aviso a enviar, ou null. De noite (22h–7h) espera pela manhã.
+// st: estado guardado (devolve-se o novo); msg: aviso a registar no relatório, ou null. De noite (22h–7h) espera pela manhã.
 export function avaliar(st,g,agora){
  st={...st};if(!st.inicio)st.inicio=agora;
  for(const r of g.runs||[])if(r.res==='success'&&!(Date.parse(r.fim)<=st.ok))st.ok=Date.parse(r.fim);
@@ -28,13 +28,4 @@ export function avaliar(st,g,agora){
  else{if(st.avisado&&dia){msg='✅ Vigia independente: o GitHub voltou a atualizar os dados.';st.avisado=null}st.desde=null}
  st.prob=prob;
  return{st,msg};
-}
-
-export async function ntfy(env,msg,busca=fetch){
- if(!env.NTFY_TOPICO)return'sem NTFY_TOPICO';
- const mau=msg.includes('⚠️');
- try{
-  const r=await busca('https://ntfy.sh/'+encodeURIComponent(env.NTFY_TOPICO.trim()),{method:'POST',body:msg,headers:{Title:'AppRocha',Tags:mau?'warning,pear':'pear',Priority:mau?'high':'default',Click:`https://github.com/${env.REPO}/actions/workflows/${env.TAREFA}`},signal:AbortSignal.timeout(20000)});
-  return r.ok?null:'ntfy respondeu '+r.status;
- }catch{return'ntfy não respondeu'}
 }

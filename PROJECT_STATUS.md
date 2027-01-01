@@ -12,8 +12,8 @@ Publicado a 22-12 (cache da PWA `approcha-v8`): nova navegação, ficha de trata
 - **Repositório fica público** (decisão do dono, 22-12; plano em `docs/PRIVADO.md` suspenso). `historico.json` já saiu da `main`; continua nas versões antigas do Git (limpar o histórico só com autorização).
 - **Cópia manual** (`js/copia.js`): leva todos os documentos, com os 14 da DGAV; restaura sem duplicar. **Na versão publicada, «Restaurar cópia» desfaz a meteorologia em dias soltos: não usar.** Testado com os 1621 documentos reais em base simulada.
 - **Solução mista**: pronta e desligada no ramo `claude/gifted-hawking-cmf58s` (`docs/FASE2.md`, `docs/CONSUMO.md` nesse ramo).
-- **Cópias**: ensaio com os dados reais feito a 22 e 23-12 (1620 documentos repostos e iguais). O repositório privado `approcha-copias` existe e corre às 03:17 UTC, preso à versão testada (046e484); faltam lá os segredos `SUPABASE_URL`, `SUPABASE_SERVICE_KEY`, `COPIA_CHAVE` (e `NTFY_TOPICO`, facultativo). Publicação só depois de o dono confirmar que descarregou e abriu a primeira cópia; a seguir, apontar o `approcha-copias` para `@main`.
-- **Por fazer**: `NTFY_TOPICO` no Worker (dono); fim das 48 h a 24-12 antes de ativar o Worker; consumo da Cloudflare no painel (chave só de leitura). Custo zero; nada pago sem autorização.
+- **Cópias**: ensaio com os dados reais feito a 22 e 23-12 (1620 documentos repostos e iguais). O repositório privado `approcha-copias` existe e corre às 03:17 UTC, preso à versão testada (046e484); faltam lá os segredos `SUPABASE_URL`, `SUPABASE_SERVICE_KEY`, `COPIA_CHAVE`. Publicação só depois de o dono confirmar que descarregou e abriu a primeira cópia; a seguir, apontar o `approcha-copias` para `@main`.
+- **Por fazer**: fim das 48 h a 24-12 antes de ativar o Worker; consumo da Cloudflare no painel (chave só de leitura). Custo zero; nada pago sem autorização.
 - **Open-Meteo**: o plano gratuito é só para uso não comercial e o autor inclui operações internas de um negócio no uso comercial. Por resolver com o dono (pedir isenção ou mudar de fonte: MET Norway, Copernicus).
 
 ## Renovação visual (publicada a 31-12)
@@ -46,7 +46,7 @@ Publicado a 22-12 (cache da PWA `approcha-v8`): nova navegação, ficha de trata
 - Modelos: pedrado, estenfiliose (BSPcast), fogo bacteriano (Maryblyt + Fire4CAST), bichado, lembretes de observação, acerto dos modelos, calendário de risco.
 - Tratamentos (455 do caderno 2016-2026 importados), adubos, catálogo DGAV, stock com faturas, orçamentos por WhatsApp, produções 2016-2026 ligadas às parcelas, calibres, fertirrega 2023, registo por frase/voz, offline.
 - Humectação foliar (WN35 na MeteoPóvoa II desde 19-12): canais, cartão em Meteorologia, `stemLim` por cobertura. Estação base dos modelos trocada para a MeteoPóvoa II (confirmado no Supabase).
-- Vigia a avisar por ntfy; Painel avisa quando a estação ativa não responde.
+- Painel avisa quando a estação ativa não responde.
 
 ## Problemas conhecidos
 - **MeteoPóvoa (ILAMAS7) fisicamente calada desde 19-12 08:28 UTC** (pilhas/consola) — o utilizador vai ver. O vigia avisa 1×/dia.

@@ -1,5 +1,7 @@
 # AppRocha: plano de migração para GitHub + Supabase
 
+> Plano de 2026, guardado como histórico. O ntfy foi retirado a 1-1-2027: já não há notificações no telemóvel.
+
 Objetivo: a AppRocha passa a funcionar sozinha, num site teu, sem depender do Claude:
 - a app fica alojada na web;
 - os dados ficam numa base de dados tua;

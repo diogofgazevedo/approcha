@@ -135,7 +135,9 @@ urllib.request.urlopen = abre
     def test_vigia_nao_esquece_numa_passagem_leve(self):
         est, sai = self.p / 'v.json', self.p / 's.json'
         def v(erros, completa): sai.write_text(json.dumps({'erros': erros, 'completa': completa})); return self.corre('vigia.py', str(sai), VIGIA_LOCAL=str(est), VIGIA_AGORA='2026-12-22T12:00:00+00:00').stdout
-        v(['previsão: x'], True); v([], False); self.assertIn('NOTIFICAÇÃO', v(['previsão: x'], True)); self.assertNotIn('Já voltou', v([], False)); self.assertIn('Já voltou', v([], True))
+        prob = lambda: json.loads(est.read_text())['prob']
+        v(['previsão: x'], True); v([], False); v(['previsão: x'], True); self.assertEqual((prob()['passo:previsão']['n'], prob()['passo:previsão']['txt']), (2, 'previsão: x'))
+        v([], False); self.assertIn('passo:previsão', prob()); v([], True); self.assertEqual(prob(), {})
         v(['tempo atual: y'], False); v([], False); self.assertEqual(json.loads(est.read_text())['prob'], {})
 
 unittest.main()

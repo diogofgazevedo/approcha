@@ -1,15 +1,13 @@
 #!/usr/bin/env python3
 """Ponte entre os scripts de sync/ e o Supabase (tabela docs), para as tarefas do GitHub Actions.
 
-Variáveis de ambiente: SUPABASE_URL, SUPABASE_SERVICE_KEY (chave secreta), SUPABASE_DONO (id do utilizador),
-                       NTFY_TOPICO (opcional, para as notificações).
+Variáveis de ambiente: SUPABASE_URL, SUPABASE_SERVICE_KEY (chave secreta), SUPABASE_DONO (id do utilizador).
 Uso (na pasta do projeto):
   python3 sync/supabase.py baixar COL [COL...]   → sync/db/<col>.jsonl  ({id, data, version}, como o db_list)
   python3 sync/supabase.py baixar-hora [--tudo]  → o que a tarefa horária precisa nesta passagem (ver passagem.py)
   python3 sync/supabase.py gravar FICHEIRO        → grava as escritas de FICHEIRO no Supabase:
-        saída do hora.py ({"escritas": [[...]], "push": ..., "resumo": ...}) ou lista de lotes (batches*.json);
-        cada escrita é {op, path: "colecao/id", file_path}. Se houver "push", envia-o pelo ntfy.
-  python3 sync/supabase.py ntfy "mensagem"
+        saída do hora.py ({"escritas": [[...]], "resumo": ...}) ou lista de lotes (batches*.json);
+        cada escrita é {op, path: "colecao/id", file_path}.
 """
 import gzip, http.client, json, os, sys, time, zlib, urllib.request, urllib.parse, urllib.error
 
@@ -142,17 +140,7 @@ def gravar(ficheiro):
         pedido('DELETE', '/rest/v1/docs?' + urllib.parse.urlencode({'colecao': 'eq.' + col, 'id': 'eq.' + did}))
     print(f'gravados {n}, apagados {len(apagar)}')
     if isinstance(o, dict):
-        if o.get('push'): ntfy(o['push'])
         if o.get('resumo'): print('resumo:', o['resumo'])
-
-def ntfy(msg, click=None):
-    topico = os.environ.get('NTFY_TOPICO')
-    if not topico: print('sem NTFY_TOPICO: notificação não enviada'); return
-    alto = '⚠️' in msg
-    rq = urllib.request.Request('https://ntfy.sh/' + urllib.parse.quote(topico), data=msg.encode(), method='POST',
-        headers={'Title': 'AppRocha', 'Tags': 'warning,pear' if alto else 'pear', 'Priority': 'high' if alto else 'default',
-                 'Click': click or os.environ.get('SITE_URL', 'https://approcha.approcha.workers.dev/') + '#tratamentos'})
-    urllib.request.urlopen(rq, timeout=30); print('notificação enviada')
 
 if __name__ == '__main__':
     if not (URL and KEY): raise SystemExit('faltam SUPABASE_URL / SUPABASE_SERVICE_KEY')
@@ -163,5 +151,4 @@ if __name__ == '__main__':
     elif a[0] == 'gravar':
         if not DONO: raise SystemExit('falta SUPABASE_DONO')
         gravar(a[1])
-    elif a[0] == 'ntfy': ntfy(' '.join(a[1:]))
     else: raise SystemExit(__doc__)

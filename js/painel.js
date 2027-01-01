@@ -118,7 +118,7 @@ function lembCard(){
    <button class="btn sm p" data-lbalvo="${esc(a.alvo)}" data-lbnota="${esc(nota)}">Registar</button>
    <button class="btn sm" data-lbalvo="${esc(a.alvo)}" data-lbniv="0" data-lbnota="${esc(nota+' Sem sintomas.')}">Está limpo</button>
    <button class="btn sm" data-lbx="${esc(a.key)}" aria-label="Dispensar este lembrete" title="Dispensar">×</button></div></div>`}))}
- <p class="note" style="margin:8px 0 0">O lembrete aparece quando os sintomas deviam ver-se (pedrado ${INCUB.ped[0]}–${INCUB.ped[1]} dias depois da infeção, estenfiliose ${INCUB.stem[0]}–${INCUB.stem[1]}, fogo bacteriano na data que o Maryblyt calcula) e desaparece sozinho ao fim de ${7} dias de folga. Também chega ao telemóvel.</p></div>`}
+ <p class="note" style="margin:8px 0 0">O lembrete aparece quando os sintomas deviam ver-se (pedrado ${INCUB.ped[0]}–${INCUB.ped[1]} dias depois da infeção, estenfiliose ${INCUB.stem[0]}–${INCUB.stem[1]}, fogo bacteriano na data que o Maryblyt calcula) e desaparece sozinho ao fim de ${7} dias de folga.</p></div>`}
 // Acerto dos modelos com o que se viu no pomar (página Modelos)
 function confCard(){
  const est=stationOf(),y=String(new Date().getFullYear());let R=[];try{R=confObs(est,y)}catch(e){console.error(e)}

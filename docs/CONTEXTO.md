@@ -9,7 +9,7 @@ onde estão guardadas (ver «Segredos», no fim).
 Caderno de campo e apoio à decisão de um pomar de pera Rocha em Póvoa/Lamas, Cadaval (5,46 ha,
 nove parcelas). Regista tratamentos, adubações, regas, trabalhos, observações, calibres e produções;
 lê a meteorologia de duas estações; corre modelos de risco de pedrado, estenfiliose e fogo bacteriano;
-e avisa pelo telemóvel.
+e mostra os alertas na app.
 
 Código: <https://github.com/diogofgazevedo/approcha> (público)
 Site: <https://approcha.approcha.workers.dev/>
@@ -81,7 +81,7 @@ node testes/folha-app.cjs
 
 ## Tarefas agendadas (GitHub Actions)
 
-- `hora.yml` — 4×/hora: tempo atual, histórico e previsão, modelos e alertas; notificações por ntfy.
+- `hora.yml` — 4×/hora: tempo atual, histórico e previsão, modelos e alertas.
 - `dgav.yml` — dia 1 de cada mês: catálogo de fitofármacos do SIFITO/DGAV.
 - `testes.yml` — teste rápido a cada alteração.
 
@@ -100,8 +100,8 @@ O site publica-se com `bash publicar.sh` (Cloudflare Workers, pasta `publica/`).
 A app no browser usa a **chave publicável** do Supabase, que está no código de propósito: é pública
 por natureza e quem protege os dados são as regras RLS.
 
-Tudo o resto — chave de serviço do Supabase, chaves da Weather Underground e da Ecowitt, tópico do
-ntfy — vive **só** nos segredos do repositório no GitHub (Settings → Secrets and variables → Actions)
+Tudo o resto — chave de serviço do Supabase, chaves da Weather Underground e da Ecowitt —
+vive **só** nos segredos do repositório no GitHub (Settings → Secrets and variables → Actions)
 e nunca em ficheiros, nem em commits, nem em conversas. Quem precisar de correr as tarefas do `sync/`
 põe-nas nas suas próprias variáveis de ambiente. Para ajudar a escrever código não é preciso nenhuma
 delas: o repositório é público e o esquema está aqui.

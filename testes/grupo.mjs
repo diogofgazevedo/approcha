@@ -25,7 +25,7 @@ export const GRUPOS={
 // não são testes: dados inventados, base falsa, este ficheiro e avaliações feitas à mão
 export const AUXILIARES=['antigo.mjs','dados.mjs','demo.mjs','grupo.mjs','supabase_falso.js','avaliar-fotos.cjs','avaliar-metricas.cjs','avaliar-texto.cjs','tesseract-real.cjs'];
 
-const ambiente=()=>{const e={...process.env};for(const k of Object.keys(e))if(/^(SUPABASE_|EC_|WU_|NTFY|GITHUB_TOKEN|GH_TOKEN|COPIA_|RELATORIO_)/.test(k))delete e[k];return e};
+const ambiente=()=>{const e={...process.env};for(const k of Object.keys(e))if(/^(SUPABASE_|EC_|WU_|GITHUB_TOKEN|GH_TOKEN|COPIA_|RELATORIO_)/.test(k))delete e[k];return e};
 // Só o código 0 é sucesso: um processo interrompido por um sinal fecha com código null, e isso também é falhar.
 const correr=(cmd,args)=>new Promise(r=>{let t='';const p=spawn(cmd,args,{cwd:RAIZ,env:ambiente()});for(const s of[p.stdout,p.stderr])s.on('data',d=>t+=d);p.on('error',e=>r({ok:false,porque:'não arrancou',t:String(e)}));p.on('close',(cod,sinal)=>r({ok:cod===0,porque:sinal?'interrompido por '+sinal:'código '+cod,t}))});
 // `lista` só para o ensaio deste ficheiro (testes/grupos.mjs)

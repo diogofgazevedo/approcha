@@ -14,13 +14,12 @@ O que faz:
     anteriores à estação), previsão
     (forecast.py) e alertas: uma vez por hora (50 min desde a última
     sincronização; até 55 dias antigos por hora, para caber no limite diário de pedidos da WU);
-  - alertas de tratamento (alertas.js) e notificação (novos.py): só de 1/3 a 31/8;
+  - alertas de tratamento (alertas.js): só de 1/3 a 31/8;
     fora de época apenas esvazia a lista guardada, se ainda tiver alertas.
   Só prepara escritas de documentos que mudaram. Sem chaves, salta os passos que precisam delas.
 
 Imprime UMA linha JSON:
   {"escritas": [[{op,path,file_path,ifVersion?}, ...], ...],   # uma chamada db_write_files por lista, por ordem
-   "push": "mensagem" ou null,                                  # enviar tal e qual com PushNotification
    "resumo": "uma linha", "erros": ["passo: motivo", ...]}   # erros lidos pelo vigia.py
 """
 import json, os, sys, glob, subprocess, datetime as dt
@@ -155,20 +154,14 @@ if HIST:
     except Exception as e: erros.append(f'previsão: {e} (mantida a anterior)')
 
 # ---------- alertas de tratamento ----------
-push, guardada = None, cfg.get('alertas', ({}, None))[0].get('lista')
+guardada = cfg.get('alertas', ({}, None))[0].get('lista')
 if not HIST: resumo.append(f'só tempo atual (última sincronização às {_u.astimezone(ZoneInfo("Europe/Lisbon")):%H:%M})')
 if EPOCA and HIST:
     try:
         correr('node', 'alertas.js', '../index.html', 'db', 'alertas.json')
         AL = json.load(open(os.path.join(B, 'alertas.json')))
         if AL['lista'] != guardada: escrever('alertas', AL)
-        env0 = {k: v for k, v in cfg.get('enviados', ({}, None))[0].items() if k != 'id'}
-        if 'enviados' not in cfg and os.path.exists(os.path.join(B, 'enviados.json')): env0 = json.load(open(os.path.join(B, 'enviados.json')))
-        json.dump(env0, open(os.path.join(B, 'enviados.json'), 'w'))
-        push = correr('python3', 'novos.py') or None
-        env1 = json.load(open(os.path.join(B, 'enviados.json')))
-        if env1 != env0 or 'enviados' not in cfg: escrever('enviados', {**env1, 'id': 'enviados'})
-        resumo.append(f"{len(AL['lista'])} alertas" + (' (notificação)' if push else ''))
+        resumo.append(f"{len(AL['lista'])} alertas")
     except Exception as e: erros.append(f'alertas: {e}')
 elif not EPOCA:
     if guardada: escrever('alertas', {'id': 'alertas', 'ts': dt.datetime.now(dt.timezone.utc).isoformat(), 'lista': []})
@@ -190,4 +183,4 @@ if FORMATO == 'artifactdata':
     escritas = [[{'op': e['op'], 'collection': e['path'].split('/')[0], 'doc_id': e['path'].split('/', 1)[1], 'file_path': e['file_path'],
                   **({'if_version': e['ifVersion']} if e.get('ifVersion') else {})} for e in lote] for lote in escritas]
 print('; '.join(resumo + erros) or 'nada a fazer', file=sys.stderr)  # o stdout é o JSON das escritas; o resumo vai para o registo da tarefa
-print(json.dumps({'escritas': escritas, 'push': push, 'resumo': '; '.join(resumo + erros) or 'nada a fazer', 'erros': erros, 'completa': HIST}, ensure_ascii=False))
+print(json.dumps({'escritas': escritas, 'resumo': '; '.join(resumo + erros) or 'nada a fazer', 'erros': erros, 'completa': HIST}, ensure_ascii=False))

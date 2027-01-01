@@ -44,7 +44,7 @@ Só o que o utilizador decidiu ou o que custou a aprender. Detalhe de implementa
 - Lista de tratamentos = um cartão por tratamento; adubos e adjuvantes com o mesmo peso dos fitofármacos.
 - Escala fenológica = APAS (A…K), não a lista antiga.
 - Definições: botão de guardar colado ao fundo com «Por guardar» (o formulário tem ~3000 px).
-- Notificações só 7h–22h; alertas de doença só de 1/3 a 31/8.
+- **Sem ntfy e sem notificações no telemóvel** (1-1-2027, pedido do dono: não funcionava em condições). Os alertas veem-se na app; as falhas da sincronização ficam em Estado do sistema (`config/vigia`) e as que o Worker vê, no relatório dele. Alertas de doença só de 1/3 a 31/8.
 - Unidades dos fertilizantes (21-12-2026): cada aplicação guarda a unidade original; nunca se assume 1 L = 1 kg nem a base do teor. m/v: kg = L × teor/100; m/m: kg = kg × teor/100; a densidade só é exigida ao passar entre massa e volume. Um total nunca se multiplica pela área. Conversões impossíveis ficam fora dos balanços, com o motivo. Histórico preservado: `qtd` nunca se altera, só se acrescenta `un`. O N-P-K do rótulo não implica m/m: a base confirma-se na ficha.
 - Leitor de rótulos (21-12-2026): Tesseract.js no aparelho, sem API externa nem custo; fotografias só em memória; revisão obrigatória antes de gravar. Nunca se assume densidade, base do teor nem óxido; a ficha lida só preenche o vazio e substitui com autorização. Fertilizantes primeiro; fitofármacos reutilizam a mesma janela com outros grupos de campos.
 - Catálogo de fertilizantes (21-12-2026): fontes documentais ≠ produtos (coleção `catfert`); teores como observações por rever, sem somar nem escolher; sugestões só pelo nome do rótulo, nunca pelos nutrientes; nada se grava sem confirmação.

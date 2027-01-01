@@ -2,8 +2,8 @@
 import test from 'node:test';import assert from 'node:assert/strict';import fs from 'node:fs';
 import{passagem}from'../worker-tempo/index.mjs';import{relogio,persistente,SYNC}from'../worker-tempo/base.mjs';
 const MIN=6e4,T0=Date.parse('2026-12-28T08:00:00Z'),iso=t=>new Date(t).toISOString().slice(0,19)+'+00:00',MAC={'BC:FF:4D:0F:BA:92':1,'50:02:91:47:92:4F':2};
-const CH={EC_APP:'segApp',EC_KEY:'segKey',NTFY_TOPICO:'segTopico',GITHUB_TOKEN_VIGIA:'segVigia',RELATORIO_SECRET:'segRel',SUPABASE_URL:'https://b.test',SUPABASE_SERVICE_KEY:'segBase',SUPABASE_DONO:'segDono',GITHUB_TOKEN_RELOGIO:'segRelogio',REPO:'a/b',TAREFA:'hora.yml'};
-// um mundo pequeno: Ecowitt, Supabase (com a regra «só mais recente»), GitHub e ntfy, cada um com o seu interruptor
+const CH={EC_APP:'segApp',EC_KEY:'segKey',GITHUB_TOKEN_VIGIA:'segVigia',RELATORIO_SECRET:'segRel',SUPABASE_URL:'https://b.test',SUPABASE_SERVICE_KEY:'segBase',SUPABASE_DONO:'segDono',GITHUB_TOKEN_RELOGIO:'segRelogio',REPO:'a/b',TAREFA:'hora.yml'};
+// um mundo pequeno: Ecowitt, Supabase (com a regra «só mais recente»), e GitHub, cada um com o seu interruptor
 function mundo(modo='definitivo'){
  const m={agora:T0,base:{agora:{lido:iso(T0-15*MIN),origem:'worker'},sync:T0-10*MIN},cai:{},runs:[{id:1,criada:T0-12*MIN,fim:T0-10*MIN,res:'success'}],msgs:[],pedidos:[],lancados:[],dura:2*MIN,agenda:null};
  const linhas=new Map(),D={estado:{}};m.D=D;m.linhas=linhas;
@@ -21,18 +21,18 @@ function mundo(modo='definitivo'){
    if(!m.base.agora)m.base.agora=d[0].dados;return new Response(null,{status:201})}
   if(U.host==='api.github.com'){if(m.cai.github)throw Error('rede');if(i.method==='POST'){if(m.cai.chave)return new Response('',{status:403});m.lancados.push(m.agora);m.runs.unshift({id:m.agora,criada:m.agora,fim:null,res:null});return new Response(null,{status:204})}
    return Response.json({workflow_runs:m.runs.slice(0,5).map(r=>({id:r.id,event:'x',status:r.fim?'completed':'in_progress',conclusion:r.res,created_at:iso(r.criada),updated_at:iso(r.fim||m.agora)}))})}
-  if(U.host==='ntfy.sh'){if(m.cai.ntfy)throw Error('rede');m.msgs.push(i.body);return new Response('ok')}throw Error('destino inesperado '+U.host)};
- m.passo=async(n=1)=>{let r;for(;n--;){r=await passagem(m.env,m.agora,m.busca,()=>m.agora);m.agora+=15*MIN}return r};
+  throw Error('destino inesperado '+U.host)};
+ m.passo=async(n=1)=>{let r;for(;n--;){r=await passagem(m.env,m.agora,m.busca,()=>m.agora);if(r.avisos)m.msgs.push(r.avisos);m.agora+=15*MIN}return r};
  return m}
-const segredos=x=>assert.doesNotMatch(JSON.stringify(x),/seg(App|Key|Topico|Vigia|Rel|Base|Dono)|privado/);
+const segredos=x=>assert.doesNotMatch(JSON.stringify(x),/seg(App|Key|Vigia|Rel|Base|Dono)|privado/);
 
 test('sombra: mesmo com todas as chaves, nunca fala com o Supabase nem lança o GitHub; o publicado está em sombra',async()=>{
- for(const modo of['sombra',null,'','Definitivo']){const m=mundo(modo);m.base.sync=T0-9*60*MIN;const antes=JSON.stringify(m.base);await m.passo(8);assert.equal(JSON.stringify(m.base),antes);assert.deepEqual(m.lancados,[]);assert.deepEqual([...new Set(m.pedidos)].sort(),['GET api.ecowitt.net','GET api.github.com','POST ntfy.sh'])}
+ for(const modo of['sombra',null,'','Definitivo']){const m=mundo(modo);m.base.sync=T0-9*60*MIN;const antes=JSON.stringify(m.base);await m.passo(8);assert.equal(JSON.stringify(m.base),antes);assert.deepEqual(m.lancados,[]);assert.deepEqual([...new Set(m.pedidos)].sort(),['GET api.ecowitt.net','GET api.github.com'])}
  assert.match(fs.readFileSync('worker-tempo/wrangler.jsonc','utf8'),/"MODO": "sombra"/);
  const m=mundo();delete m.env.SUPABASE_SERVICE_KEY;const r=await m.passo();assert.ok(!m.pedidos.some(p=>/b\.test/.test(p)));assert.deepEqual(r.faltam,['SUPABASE_SERVICE_KEY'],'sem a chave comporta-se como sombra e diz o que falta');
 });
 test('normal: grava de 15 em 15 min, com o canal da folha escolhido na app, e poucos pedidos',async()=>{
- const m=mundo(),r=await m.passo();assert.equal(r.gravacao,'gravada');assert.equal(m.base.agora.origem,'worker');assert.equal(m.base.agora.lido,iso(T0));assert.equal(m.base.agora.ILAMAS22.folha.valor,33);assert.equal(m.base.agora.ILAMAS7.folha.canal,null);assert.ok(m.pedidos.length<=9,'com a apresentação da vigia');
+ const m=mundo(),r=await m.passo();assert.equal(r.gravacao,'gravada');assert.equal(m.base.agora.origem,'worker');assert.equal(m.base.agora.lido,iso(T0));assert.equal(m.base.agora.ILAMAS22.folha.valor,33);assert.equal(m.base.agora.ILAMAS7.folha.canal,null);assert.ok(m.pedidos.length<=8);
  await m.passo(3);segredos([...m.linhas.values()]);segredos(m.D.estado);segredos(m.base);
 });
 test('nunca troca uma leitura mais recente',async()=>{const m=mundo();m.base.agora={lido:iso(T0+5*MIN),origem:'github',...Object.fromEntries(['ILAMAS7','ILAMAS22'].map(e=>[e,{ts:T0/1e3+240,t:5,hr:50,dia:'2026-12-28',folha:{canais:[2],canal:2,manual:true,valor:4,ts:T0/1e3+240}}]))};const antes=JSON.stringify([m.base.agora.ILAMAS22.t,m.base.agora.ILAMAS22.ts,m.base.agora.ILAMAS22.folha.valor,m.base.agora.lido]);await m.passo();assert.equal(JSON.stringify([m.base.agora.ILAMAS22.t,m.base.agora.ILAMAS22.ts,m.base.agora.ILAMAS22.folha.valor,m.base.agora.lido]),antes);assert.equal(m.base.agora.worker,iso(T0),'mas fica a saber-se que o Worker está vivo');assert.equal(m.base.agora.origem,'github');m.base.agora=null;await m.passo();assert.equal(m.base.agora.origem,'worker')});
@@ -51,7 +51,6 @@ test('GitHub em baixo ou chave recusada: o tempo atual continua e há aviso',asy
  let m=mundo();m.cai.github=1;await m.passo(16);assert.equal(m.base.agora.lido,iso(m.agora-15*MIN));assert.ok(m.msgs.some(x=>/não consigo confirmar|hora a hora/.test(x)));
  m=mundo();m.cai.chave=1;await m.passo(12);assert.equal(m.msgs.filter(x=>/recusou o lançamento \(403\)/.test(x)).length,1);segredos(m.msgs);m.cai.chave=0;await m.passo(6);assert.ok(m.msgs.some(x=>/hora a hora.*voltou/.test(x)));
 });
-test('ntfy em baixo: o aviso espera na fila',async()=>{const m=mundo();await m.passo();m.msgs.length=0;m.cai.supabase=1;m.cai.ntfy=1;await m.passo(6);assert.equal(m.msgs.length,0);m.cai.ntfy=0;await m.passo();assert.match(m.msgs.join(),/Tempo atual na app/)});
 test('regras do relógio e dos avisos',()=>{
  const g={runs:[]};assert.equal(relogio({},T0-SYNC+1,g,T0).lancar,false);assert.equal(relogio({},T0-SYNC,g,T0).lancar,true);assert.equal(relogio({},null,g,T0).lancar,false);
  assert.equal(relogio({},T0-SYNC,{runs:[{criada:iso(T0-MIN),fim:null}]},T0).lancar,false);assert.equal(relogio({},T0-SYNC,{runs:[{criada:iso(T0-40*MIN),fim:null}]},T0).lancar,true,'uma execução presa não bloqueia para sempre');

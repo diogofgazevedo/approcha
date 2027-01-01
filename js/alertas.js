@@ -7,7 +7,7 @@ import {PV,prevAnalysis} from './meteo.js';
 import {pname} from './main.js';
 // alertas só na época ativa do pomar: da pré-floração (início de março) ao fim de agosto
 const alertOn=(d=today())=>d.slice(5)>=P.trat.epoca[0]&&d.slice(5)<=P.trat.epoca[1];
-// Lembretes de observação: entram na lista para chegarem ao telemóvel; no Painel quem os mostra
+// Lembretes de observação: entram na lista de alertas; no Painel quem os mostra
 // é o cartão "Ir ver no pomar" (lembCard), por isso o alertCard deixa-os de fora.
 function obsAlerts(){const est=stationOf();let L=[];try{L=lembretes(est)}catch(e){console.warn('obsAlerts',e)}
  return L.map(a=>({id:`obs:${a.key}`,n:a.lv===2?1:0,tipo:'obs',t:`${a.nome}: ir ver no pomar`,
@@ -76,5 +76,5 @@ function alertCard(){const L=treatAlerts().filter(a=>a.tipo!=='obs');
  return `<div class="card alc"><div class="row" style="justify-content:space-between;align-items:center"><h2 style="margin:0">Alertas de tratamento <span class="alnum">${L.length}</span></h2><a class="btn sm" href="#tratamentos">Tratamentos</a></div>
  <div class="all">${L.map(a=>`<div class="alr n${a.n}"><span class="ali t${a.n}"><svg viewBox="0 0 24 24"><path d="${ic[a.tipo]}"/></svg></span><div class="alt"><b>${a.t}</b><span>${a.s}</span></div>
   ${a.tipo==='corte'?'<a class="btn sm" href="#modelos">Ver</a>':a.tipo==='confirmar'?`<button class="btn sm p" data-conf="${esc(a.trat)}">Confirmar parcelas</button>`:`<button class="btn sm${a.tipo==='plano'?'':' p'}" data-alr="${a.trat?esc(a.trat):''}" data-cp="${a.tipo==='lavagem'?1:''}">${a.tipo==='plano'?'Abrir':a.tipo==='lavagem'?'Repetir':'Registar'}</button>`}</div>`).join('')}</div>
- <p class="note" style="margin:8px 0 0">Também recebe estes alertas no telemóvel quando surgem (das 7h às 22h). Um tratamento protege ${P.trat.prot} dias, ou até ${P.trat.lavagem} mm de chuva.</p></div>`}
+ <p class="note" style="margin:8px 0 0">Um tratamento protege ${P.trat.prot} dias, ou até ${P.trat.lavagem} mm de chuva.</p></div>`}
 export {alertOn,treatAlerts,obsAlerts,alertCard};

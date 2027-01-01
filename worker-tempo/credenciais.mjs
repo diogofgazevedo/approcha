@@ -33,9 +33,7 @@ export async function vigiarTokens(st={},env,agora,dia,busca){
 // A pedido, com a mesma assinatura do /relatorio
 export async function credenciais(env,busca=fetch,agora=Date.now()){
  const out={modo:env.MODO||'sombra'};
- for(const n of['EC_APP','EC_KEY','RELATORIO_SECRET','NTFY_TOPICO'])out[n]={existe:!!env[n]};
- // o tópico é só o nome (letras, algarismos, - e _), nunca o endereço; não se envia nada
- if(env.NTFY_TOPICO)out.NTFY_TOPICO.formato=/^[-\w]{1,64}$/.test(env.NTFY_TOPICO.trim());
+ for(const n of['EC_APP','EC_KEY','RELATORIO_SECRET'])out[n]={existe:!!env[n]};
  for(const n of TOKENS){
   if(!env[n]){out[n]={existe:false};continue}
   const r=await verToken(env,n,busca);out[n]={existe:true,ok:r.ok,...(r.erro?{erro:r.erro}:{}),expira:r.expira?new Date(r.expira).toISOString().slice(0,10):null,dias:r.expira?Math.floor((r.expira-agora)/DIA):null};

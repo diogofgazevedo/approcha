@@ -1,15 +1,12 @@
 #!/usr/bin/env python3
-"""Aviso pelo ntfy quando a atualização horária falha (corre no fim do hora.yml, mesmo que um passo falhe).
+"""Regista as falhas da atualização horária (corre no fim do hora.yml, mesmo que um passo falhe).
 
 Uso: python3 sync/vigia.py [sync/saida.json]
   FALHOU   (env) nome do passo que falhou no GitHub Actions; vazio se a tarefa correu até ao fim
-  RUN_URL  (env) endereço desta execução, para abrir a partir da notificação
 Problemas vigiados: a tarefa falhar; um passo do hora.py dar erro (tempo atual, histórico, previsão,
 alertas); uma estação sem leituras novas há mais de 3 horas.
-Para não incomodar: só avisa quando o problema se repete em 2 horas seguidas, lembra uma vez por dia
-se continuar, avisa quando volta a funcionar, e só das 7h às 22h (o resto fica para as 7h).
-O estado fica no Supabase em config/vigia. VIGIA_LOCAL=ficheiro.json: estado num ficheiro e sem enviar
-nada (para testes).
+Não envia nada: o estado fica no Supabase, em config/vigia, e vê-se na app em Estado do sistema.
+VIGIA_LOCAL=ficheiro.json: estado num ficheiro (para testes).
 """
 import json, os, sys, datetime as dt
 from zoneinfo import ZoneInfo
@@ -18,7 +15,6 @@ B = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, B)
 LOCAL = os.environ.get('VIGIA_LOCAL')
 agora = dt.datetime.now(dt.timezone.utc)
 if os.environ.get('VIGIA_AGORA'): agora = dt.datetime.fromisoformat(os.environ['VIGIA_AGORA'])
-lx = agora.astimezone(ZoneInfo('Europe/Lisbon'))
 hm = lambda d: d.astimezone(ZoneInfo('Europe/Lisbon')).strftime('%d/%m %H:%M')
 NOMES = {'ILAMAS7': 'MeteoPóvoa', 'ILAMAS22': 'MeteoPóvoa II'}
 
@@ -74,42 +70,14 @@ def gravar(st):
     try: S.pedido('POST', '/rest/v1/docs?on_conflict=colecao,id', [{'colecao': 'config', 'id': 'vigia', 'dados': st, 'dono': S.DONO}],
                   {'Prefer': 'resolution=merge-duplicates,return=minimal'})
     except SystemExit as e: print('estado não gravado:', e)
-def enviar(msg, click=None):
-    print('NOTIFICAÇÃO:', msg)
-    if LOCAL: return
-    import supabase as S
-    try: S.ntfy(msg, click)
-    except Exception as e: print('ntfy falhou:', e)
-
 st = ler()
-horas_ok = 7 <= lx.hour < 22
-if st is None:   # sem estado (Supabase inacessível): avisa no máximo de 6 em 6 horas
-    if prob and horas_ok and lx.hour % 6 == 1:
-        enviar('⚠️ Atualização dos dados da AppRocha com problemas:\n• ' + '\n• '.join(prob.values()), os.environ.get('RUN_URL'))
-    print('vigia: sem estado;', len(prob), 'problema(s)'); raise SystemExit(0)
+if st is None: print('vigia: sem estado;', len(prob), 'problema(s)'); raise SystemExit(0)   # Supabase inacessível
 
 P = st.get('prob') or {}
-novos, lembrar, resolvidos = [], [], []
 for k, txt in prob.items():
-    p = P.get(k) or {'desde': agora.isoformat(timespec='minutes'), 'n': 0, 'avisado': None}
-    p['n'] += 1; p['txt'] = txt; p['nome'] = nome(k); P[k] = p
-    if p['n'] < 2 or not horas_ok: continue
-    if not p['avisado']: novos.append(p)
-    elif agora - dt.datetime.fromisoformat(p['avisado']) >= dt.timedelta(hours=24): lembrar.append(p)
+    p = P.get(k) or {'desde': agora.isoformat(timespec='minutes'), 'n': 0}
+    P[k] = {'desde': p['desde'], 'n': p['n'] + 1, 'txt': txt, 'nome': nome(k)}
 por_ver = lambda k: (falhou and k != 'tarefa') or (not completa and k.startswith('passo:') and k != 'passo:tempo atual' and 'EC_APP' not in k)
-for k in [k for k in P if k not in prob and not por_ver(k)]:   # o que esta passagem não verificou fica como estava
-    if P[k].get('avisado'): resolvidos.append(P[k])
-    del P[k]
-
-linhas = []
-if novos or lembrar:
-    linhas.append('⚠️ Atualização dos dados da AppRocha com problemas:')
-    linhas += [f"• {p['txt']} (desde {hm(dt.datetime.fromisoformat(p['desde']))})" for p in novos + lembrar]
-    for p in novos + lembrar: p['avisado'] = agora.isoformat(timespec='minutes')
-res = (st.get('resolvidos') or []) + [p.get('nome') or p['txt'] for p in resolvidos]   # de noite guarda para avisar às 7h
-if res and horas_ok: linhas.append('✅ Já voltou a funcionar: ' + ', '.join(res) + '.'); res = []
-st['resolvidos'] = res
-if linhas: enviar('\n'.join(linhas), os.environ.get('RUN_URL') if novos or lembrar else None)
-st['prob'] = P; st['id'] = 'vigia'; st['visto'] = agora.isoformat(timespec='minutes')
-gravar(st)
-print('vigia:', len(prob), 'problema(s);', 'aviso enviado' if linhas else 'sem aviso')
+for k in [k for k in P if k not in prob and not por_ver(k)]: del P[k]   # o que esta passagem não verificou fica como estava
+gravar({'id': 'vigia', 'prob': P, 'visto': agora.isoformat(timespec='minutes')})
+print('vigia:', len(prob), 'problema(s)')

@@ -39,7 +39,6 @@ export function estadoSistema({config={},estacoes=[],rede={},agora=Date.now()}){
  al.push(epoca?{...idade('Alertas de tratamento',ult,[3,6]),v:`${c('alertas')?.lista?.length||0} ativos`}:{n:'Alertas de tratamento',v:'Fora de época',s:9,d:'Calculados de 1 de março a 31 de agosto.'});
  al.push({...idade('Vigilância das falhas',ms(vg?.visto),[3,6])});
  for(const p of probs)al.push({n:'Problema em aberto',v:p.txt||p.nome||'?',s:p.n>=2?2:1,d:p.desde?'Desde '+hora(Date.parse(p.desde)):''});
- al.push({n:'Notificações no telemóvel',v:'Pelo ntfy',s:9,d:'A app não consegue confirmar se chegaram ao telemóvel.'});
 
  const fc=ms(cp?.feita),cop=fc?[{...idade('Última cópia completa',fc,[30,50])},{n:'Recuperação testada',v:cp.ensaiada?hora(Date.parse(cp.ensaiada)):'Não',s:cp.ensaiada?0:1,d:`${fn(cp.documentos,0)} documentos repostos numa base vazia e comparados um a um.`},{n:'Ficheiro cifrado',v:tam(cp.bytes||0),s:9,d:cp.ate?`Guardado até ${cp.ate.split('-').reverse().join('/')}.`:''}]
   :[{n:'Cópias automáticas',v:'Ainda não há nenhuma',s:1,d:'Até lá, use «Exportar cópia de segurança» em Definições.'}];
@@ -58,11 +57,10 @@ export function estadoSistema({config={},estacoes=[],rede={},agora=Date.now()}){
  if(doDia)L.push({t:'Open-Meteo · pedidos de hoje',usado:doDia.completas*5,lim:1e4,un:nd,como:'estimado',d:'Cerca de 5 por sincronização. O plano gratuito é só para uso não comercial: autorização por confirmar.'},
   {t:'Ecowitt · pedidos de hoje',usado:doDia.ec,un:nd,como:'contado',d:'Só os do histórico. Limite da Ecowitt por confirmar.'});
  L.push({t:'GitHub · minutos das tarefas',como:'sem limite',d:'Enquanto o repositório for público. A cópia diária corre num repositório privado, com franquia própria.'},
-  {t:'Cloudflare · site e Worker',como:'indisponível',d:'Consumo ainda não ligado. O Worker faz 96 passagens por dia; o limite gratuito é de 100 000 pedidos.'},
-  {t:'ntfy · notificações',como:'indisponível',d:'O serviço não dá esta informação.'});
+  {t:'Cloudflare · site e Worker',como:'indisponível',d:'Consumo ainda não ligado. O Worker faz 96 passagens por dia; o limite gratuito é de 100 000 pedidos.'});
  for(const x of L)if(x.usado!=null&&x.lim){x.p=x.usado/x.lim;x.s=Math.max(x.p,(x.proj||0)/x.lim)>=.9?2:Math.max(x.p,(x.proj||0)/x.lim)>=.7?1:0}else x.s=9;
 
- const secs=[{t:'Estações e sensores',l:est.length?est:[{n:'Estações',v:'Nenhuma com ligação automática',s:9}]},{t:'Sincronizações',l:sinc},{t:'Alertas e notificações',l:al},{t:'Cópias de segurança',l:cop},{t:'Este aparelho',l:ap}];
+ const secs=[{t:'Estações e sensores',l:est.length?est:[{n:'Estações',v:'Nenhuma com ligação automática',s:9}]},{t:'Sincronizações',l:sinc},{t:'Alertas e falhas',l:al},{t:'Cópias de segurança',l:cop},{t:'Este aparelho',l:ap}];
  const ver=[...secs.flatMap(x=>x.l),...L.map(x=>({...x,n:x.t}))].filter(x=>x.s===1||x.s===2);
  return{secs,limites:L,ver,pior:ver.some(x=>x.s===2)?2:ver.length?1:0};
 }

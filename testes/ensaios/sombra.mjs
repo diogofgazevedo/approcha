@@ -21,7 +21,7 @@ export function comparar(rel,runs,agora=Date.now()){
  const ult=P.at(-1).reg,ge=ult.github;
  diz('\n== Última passagem: '+hm(P.at(-1).inicio)+(ult.faltam.length?`; faltam ${ult.faltam.join(', ')}`:'; segredos todos presentes'));
  for(const e of ESTS)diz(`  ${e}: ${JSON.stringify(ult.agora[e]??null)}`);
- diz(`  GitHub: ${ge.erro||(ge.ultima?`última execução criada ${ge.ultima.criada}, ${ge.ultima.res}`:'sem execuções')}; alarme: ${ge.prob||'nenhum'}; ntfy: ${ult.erroNtfy||'nada por entregar'}; em fila ${rel.estado?.fila?.length??0}`);
+ diz(`  GitHub: ${ge.erro||(ge.ultima?`última execução criada ${ge.ultima.criada}, ${ge.ultima.res}`:'sem execuções')}; alarme: ${ge.prob||'nenhum'}`);
  diz('\n== Horários e atrasos (minutos)');
  diz(`Worker: ${tem.size} de ${esperadas} passagens; em falta ${faltas.length}${faltas.length?' ('+faltas.slice(0,8).map(hm).join(', ')+')':''}; interrompidas ${depois.filter(p=>!p.fim).length}; repetidas ${depois.filter(p=>p.vezes>1).length}`);
  diz(`  atraso do arranque: ${res(depois.map(p=>p.inicio-p.previsto))}; duração: ${res(depois.filter(p=>p.fim).map(p=>p.fim-p.inicio),1e3)} s`);
@@ -34,7 +34,8 @@ export function comparar(rel,runs,agora=Date.now()){
  diz('\n== Falhas');
  const err={};for(const p of P)for(const e of p.reg.agora.erros||[])err[e]=(err[e]||0)+1;const eg={};for(const r of G)for(const e of r.agora?.erros||[])eg[e]=(eg[e]||0)+1;
  diz('Worker: '+(Object.entries(err).map(([k,n])=>`${n}× ${k}`).join('; ')||'nenhuma'));diz('GitHub: '+(Object.entries(eg).map(([k,n])=>`${n}× ${k}`).join('; ')||'nenhuma'));
- diz(`Vigia do GitHub: ${P.filter(p=>p.reg.github.erro).length} consultas falhadas; avisos entregues ${P.filter(p=>p.reg.avisos&&!p.reg.erroNtfy).length}; envios falhados ${P.filter(p=>p.reg.erroNtfy).length}`);
+ diz(`Vigia do GitHub: ${P.filter(p=>p.reg.github.erro).length} consultas falhadas`);
+ for(const p of P)if(p.reg.avisos)diz(`  aviso a ${hm(p.inicio)}: ${p.reg.avisos.replaceAll('\n',' | ')}`);
  diz('\n== Cada estação (respostas com leitura de há menos de 30 min)');
  const viva=(o,t)=>!!o?.ts&&o.t!==null&&t-o.ts*1e3<18e5,OK=G.filter(r=>r.agora);
  for(const e of ESTS){

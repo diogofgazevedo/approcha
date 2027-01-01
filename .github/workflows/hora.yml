@@ -20,7 +20,6 @@ jobs:
       SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
       SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
       SUPABASE_DONO: ${{ secrets.SUPABASE_DONO }}
-      NTFY_TOPICO: ${{ secrets.NTFY_TOPICO }}
       WU_KEY: ${{ secrets.WU_KEY }}
       EC_APP: ${{ secrets.EC_APP }}
       EC_KEY: ${{ secrets.EC_KEY }}
@@ -48,13 +47,12 @@ jobs:
       - name: Correr a hora
         id: correr
         run: python3 sync/hora.py ${{ inputs.tudo && '--tudo' || '' }} > sync/saida.json
-      - name: Gravar no Supabase e notificar
+      - name: Gravar no Supabase
         id: gravar
         run: python3 sync/supabase.py gravar sync/saida.json
-      # aviso pelo ntfy se a tarefa falhar ou os dados deixarem de chegar (e quando volta a funcionar)
+      # regista as falhas e os dados que deixem de chegar: veem-se na app, em Estado do sistema
       - name: Vigiar falhas
         if: always()
         env:
           FALHOU: ${{ steps.baixar.outcome == 'failure' && 'descarregar do Supabase' || steps.correr.outcome == 'failure' && 'correr a hora' || steps.gravar.outcome == 'failure' && 'gravar no Supabase' || steps.pw.outcome == 'failure' && 'instalar o Playwright' || job.status != 'success' && 'preparação' || '' }}
-          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: python3 sync/vigia.py sync/saida.json

@@ -128,7 +128,7 @@ function ensaio() {
   const sim={hora:inicio,falha:'',baseEmBaixo:false,atual:null,estado:{},diario:new Map()};
   const env={MODO:'definitivo',SUPABASE_URL:'https://bd.test',REPO:'teste/teste',TAREFA:'hora.yml',
     EC_APP:'teste',EC_KEY:'teste',SUPABASE_DONO:'teste',SUPABASE_SERVICE_KEY:'teste',
-    NTFY_TOPICO:'teste',GITHUB_TOKEN_VIGIA:'teste',GITHUB_TOKEN_RELOGIO:'teste',RELATORIO_SECRET:'teste',
+    GITHUB_TOKEN_VIGIA:'teste',GITHUB_TOKEN_RELOGIO:'teste',RELATORIO_SECRET:'teste',
     DIARIO:{idFromName:n=>n,get:()=>({fetch:async(url,opt)=>{
       const x=JSON.parse(opt.body);
       if(x.op==='abrir')return Response.json({estado:sim.estado});
@@ -168,7 +168,6 @@ function ensaio() {
       }
     }
     if(u.host==='api.github.com')return Response.json({workflow_runs:[{id:1,status:'completed',created_at:agora,updated_at:agora,conclusion:'success'}]});
-    if(u.host==='ntfy.sh')return new Response('ok');
     throw Error('Pedido não previsto no ensaio local');
   };
   sim.passo=async()=>{
