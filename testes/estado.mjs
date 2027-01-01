@@ -20,6 +20,8 @@ test('Consumos: projeção do mês, limites e contagens de outro dia',()=>{const
  c.estado.dia='2026-12-21';c.estado.wu=1400;assert.equal(linha(E(c),'Weather Underground · pedidos de hoje').como,'indisponível')});
 test('Problemas do vigia, fila por enviar e sem dados nenhuns',()=>{const c=bom();c.vigia.prob={x:{txt:'previsão: falhou',n:3,desde:iso(90)}};let e=E(c,{rede:{n:2,offline:true}});assert.equal(linha(e,'Problema em aberto').s,2);assert.equal(linha(e,'Registos por enviar').v,'2');
  assert.ok(estadoSistema({agora:T}).pior>=1);const h=vEstado({config:{vigia:{visto:iso(1),prob:{x:{txt:'<img src=x>',n:2}}}},estacoes:[{id:'a',nome:'<b>x',ecowitt:'1'}],agora:T});assert.doesNotMatch(h,/<img|<b>x/);assert.doesNotMatch(h,/undefined|NaN|null/)});
+test('Notificações: só aparecem se houver aparelhos, e um envio recusado é um problema',()=>{const c=bom();c.push={publica:'k',disp:{}};assert.equal(linha(E(c),'Notificações'),undefined);
+ c.push_a={};c.push_b={};assert.equal(linha(E(c),'Notificações').s,0);c.push.disp={push_a:{ok:true,em:iso(30)},push_b:{ok:false,cod:410}};const l=linha(E(c),'Notificações');assert.equal(l.s,2);assert.match(l.d,/^Um aparelho recusou/)});
 test('Fora da época e na época',()=>{assert.equal(linha(E(bom()),'Alertas de tratamento').v,'Fora de época');const t=Date.parse('2027-04-10T12:00:00Z');assert.equal(linha(estadoSistema({config:{alertas:{lista:[1,2]}},agora:t}),'Alertas de tratamento').v,'2 ativos')});
 test('Sensores parados não aparecem como estando a medir, nem quando param todos ao mesmo tempo',()=>{
  const c=bom();c.agora.b.folha.ts=s(12);let v;const ver=m=>{c.agora.b.ts=c.agora.b.folha.ts=s(m);return linha(E(c),'Vale')};

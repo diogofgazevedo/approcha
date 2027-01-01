@@ -40,6 +40,11 @@ export function estadoSistema({config={},estacoes=[],rede={},agora=Date.now()}){
  al.push({...idade('Vigilância das falhas',ms(vg?.visto),[3,6])});
  for(const p of probs)al.push({n:'Problema em aberto',v:p.txt||p.nome||'?',s:p.n>=2?2:1,d:p.desde?'Desde '+hora(Date.parse(p.desde)):''});
 
+ // notificações: só quando há aparelhos com elas ligadas (js/avisos.js)
+ const pu=c('push'),apar=Object.keys(config).filter(k=>k.startsWith('push_'));
+ if(apar.length){const D=apar.map(k=>pu?.disp?.[k]),mau=D.filter(d=>d?.ok===false).length,u=Math.max(0,...D.map(d=>d?.ok?ms(d.em)||0:0));
+  al.push({n:'Notificações',v:apar.length+(apar.length>1?' aparelhos':' aparelho'),s:mau?2:0,d:mau?`${mau===1?'Um aparelho recusou':mau+' aparelhos recusaram'} o último envio: veja em Definições, nesse aparelho.`:u?'Último envio aceite a '+hora(u)+'.':'Ainda sem nenhum envio.'})}
+
  const fc=ms(cp?.feita),cop=fc?[{...idade('Última cópia completa',fc,[30,50])},{n:'Recuperação testada',v:cp.ensaiada?hora(Date.parse(cp.ensaiada)):'Não',s:cp.ensaiada?0:1,d:`${fn(cp.documentos,0)} documentos repostos numa base vazia e comparados um a um.`},{n:'Ficheiro cifrado',v:tam(cp.bytes||0),s:9,d:cp.ate?`Guardado até ${cp.ate.split('-').reverse().join('/')}.`:''}]
   :[{n:'Cópias automáticas',v:'Ainda não há nenhuma',s:1,d:'Até lá, use «Exportar cópia de segurança» em Definições.'}];
 

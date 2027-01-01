@@ -1,6 +1,7 @@
 import {caderno,ligarCaderno,recentes,pomares,selecionarPomar} from './caderno.js';
 import {openFrase} from './frase.js';
 import {vEstado} from './estado.js';
+import {afterAvisos,desligar,rever,vAvisos} from './avisos.js';
 import {$,COLS,MOD,MODS,esc,today,detSet} from './util.js';
 import {sessao,entrar,sair,abrirBD} from './bd.js';
 import {DB,DES,S,all,cfg,del,expandMeteo,flt,loadLocal,mode,put,putMany,saveLocal,setDB,setMode} from './dados.js';
@@ -200,6 +201,7 @@ function vDef(){
   <label for="c_fri">Início da contagem de frio (dia-mês)<input id="c_fri" name="frioIni" placeholder="15-10" value="${esc(c.frioIni||'15-10')}"></label>
   ${CHILL.map(m=>`<label for="c_n_${m.k}">Necessidade · ${m.t} (${m.u})<input id="c_n_${m.k}" type="number" step="any" name="nec_${m.k}" value="${esc(c['nec_'+m.k]||'')}" placeholder="${m.def} (referência)"></label>`).join('')}
  </div><div class="salvar" id="cfgSalvar"><button class="btn p">Guardar definições</button><span class="av">Por guardar</span></div></form>
+ ${SUPA?vAvisos():''}
  <div class="card sec"><h2>Dados guardados</h2><p class="note" style="margin-bottom:10px">${SUPA?'Guardados no Supabase: ficam disponíveis em qualquer dispositivo onde entre com a sua conta.':DB?'Guardados na base de dados da aplicação: ficam disponíveis em qualquer dispositivo e para quem partilhar a aplicação com permissão de edição.':'A base de dados partilhada não está disponível nesta vista: os dados ficam apenas neste navegador.'}</p>
   <div class="grid k4">${counts.map(([k,n])=>`<div class="kpi"><div class="l">${MOD[k]?.t||'Dias meteorológicos'}</div><div class="v" style="font-size:24px">${n}</div></div>`).join('')}</div>
   <div class="row" style="margin-top:14px"><button class="btn" id="bBk">Exportar cópia de segurança (JSON)</button><button class="btn" id="bRs">Restaurar cópia</button>${SUPA?'<button class="btn" id="bSair">Terminar sessão</button>':''}${all('meteo').some(d=>d.demo)?'<button class="btn x" id="bDemoX">Apagar dados meteorológicos de exemplo</button>':''}</div>
@@ -277,13 +279,14 @@ function after(r){
  $('#cfgF').addEventListener('input',cfgSuja);$('#cfgF').addEventListener('change',cfgSuja);
  $('#cfgF').onsubmit=async e=>{e.preventDefault();const o={...cfg(),id:'geral'};for(const el of e.target.elements)if(el.name)o[el.name]=el.value;
   $('#cfgSalvar')?.classList.remove('suja');await put('config',o);toast('Definições guardadas')};
+  afterAvisos();
   $('#bCatG')&&($('#bCatG').onclick=()=>import('./catfert.js').then(m=>m.openGestao()));
   $('#bCatF')&&($('#bCatF').onclick=()=>import('./catfert.js').then(m=>m.openCatFert()));
   $('#bHist')&&($('#bHist').onclick=()=>import('./historico.js').then(m=>m.openHist()).catch(()=>toast('Não foi possível abrir a importação. Ligue-se à rede e tente outra vez.')));
   const copia=f=>import('./copia.js').then(f).catch(()=>toast('Não foi possível abrir a cópia de segurança. Ligue-se à rede e tente outra vez.'));
   $('#bBk').onclick=e=>{const b=e.currentTarget;copia(m=>m.exportar(b))};
   $('#bRs').onclick=()=>$('#rsF').click();
-  $('#bSair')&&($('#bSair').onclick=()=>sair());
+  $('#bSair')&&($('#bSair').onclick=async()=>{await Promise.race([desligar().catch(()=>{}),new Promise(r=>setTimeout(r,4000))]);sair()});
   $('#rsF').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(f)copia(async m=>m.repor(await f.text()))};
   $('#bDemoX')&&($('#bDemoX').onclick=async()=>{const ds_=all('meteo').filter(d=>d.demo);for(const d of ds_){S.meteo.delete(d.id);if(DB){try{await DB.collection('meteo').doc(d.id).delete()}catch(e){}}}if(!DB)saveLocal();render();toast(ds_.length+' dias de exemplo apagados')});
  }
@@ -344,7 +347,7 @@ function ligarBD(db,supa=false){
  SUPA=supa;setDB(db);setMode('a sincronizar…');for(const c of COLS)S[c]=new Map();render();
  const got=new Set(),ok=new Set();let slow=false,rT=null;
  const upd=()=>{setMode(REDE.offline&&got.size===COLS.length?'sem rede · dados guardados no aparelho':ok.size===COLS.length?'base de dados partilhada':got.size<COLS.length?`a carregar dados (${got.size} de ${COLS.length})…`+(slow?' · ligação lenta':''):slow?'ligação lenta · a mostrar os dados guardados':'a confirmar a ligação…');
-  clearTimeout(rT);rT=setTimeout(renderCalmo,got.size<COLS.length?120:0)};// junta várias chegadas seguidas num só desenho
+  clearTimeout(rT);rT=setTimeout(renderCalmo,got.size<COLS.length?120:0);if(supa&&ok.size===COLS.length)rever()};// junta várias chegadas seguidas num só desenho
  const timer=setTimeout(()=>{slow=true;upd()},20000);
  const subs=COLS.map(c=>{
   const q=db.collection(c);

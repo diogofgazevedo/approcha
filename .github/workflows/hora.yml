@@ -56,3 +56,11 @@ jobs:
         env:
           FALHOU: ${{ steps.baixar.outcome == 'failure' && 'descarregar do Supabase' || steps.correr.outcome == 'failure' && 'correr a hora' || steps.gravar.outcome == 'failure' && 'gravar no Supabase' || steps.pw.outcome == 'failure' && 'instalar o Playwright' || job.status != 'success' && 'preparação' || '' }}
         run: python3 sync/vigia.py sync/saida.json
+      # notificações da própria app, depois de a vigia ter registado as falhas; sem PUSH_SEGREDO não faz nada
+      - name: Enviar notificações
+        if: always()
+        continue-on-error: true
+        timeout-minutes: 3
+        env:
+          PUSH_SEGREDO: ${{ secrets.PUSH_SEGREDO }}
+        run: node sync/push.mjs

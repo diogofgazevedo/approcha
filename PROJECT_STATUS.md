@@ -1,5 +1,7 @@
 # Estado do projeto — 31-12-2026
 
+**Por publicar (ramo `claude/web-push`, 1-1-2027): notificações da própria app** (`docs/NOTIFICACOES.md`). Falta o dono aprovar a publicação, criar o segredo `PUSH_SEGREDO` e provar a entrega no telemóvel dele.
+
 **31-12: publicada a renovação visual** com as nove fotografias, o menu em 19 separadores, o Painel reduzido, a cronologia do caderno e o painel `#estado` (cache `approcha-v9`). Versão anterior, para reverter: `7ba4dc5`. Worker `approcha-tempo` em modo sombra, com verificação das credenciais e avisos de validade. Primeira cópia cifrada guardada e recuperada (`docs/COPIAS.md`).
 
 Publicado a 22-12 (cache da PWA `approcha-v8`): nova navegação, ficha de tratamento com volume total e site sem o histórico do pomar.

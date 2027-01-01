@@ -14,18 +14,18 @@ const RAIZ=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'..');
 export const GRUPOS={
  // Worker e credenciais, meteorologia, modelos e cálculos, DGAV e privacidade: nada disto abre um navegador
  servicos:['test_copia.py','test_folha.py','test_passagem.py','test_catalogo.py','teste_paginas.py','test_dgav_leitura.py','test_vizinha.py',
-  'privacidade.mjs','grupos.mjs','tempo.mjs','credenciais.mjs','copia.mjs','estado.mjs','alertas-regas.mjs','parcelas-pendentes.mjs','intervalo.mjs','culturas.mjs','revisao.mjs','epocas.mjs','feridas.mjs','unidades.mjs','rotulo.mjs','catalogo.mjs','ia.mjs','cruzar.mjs','mista.mjs?'],
+  'privacidade.mjs','grupos.mjs','tempo.mjs','push.mjs','credenciais.mjs','copia.mjs','estado.mjs','alertas-regas.mjs','parcelas-pendentes.mjs','intervalo.mjs','culturas.mjs','revisao.mjs','epocas.mjs','feridas.mjs','unidades.mjs','rotulo.mjs','catalogo.mjs','ia.mjs','cruzar.mjs','mista.mjs?'],
  // painel, navegação, ditado, sessão simulada, troca de estação e aspeto
  painel:['rapido.js {db}','rapido.js --supabase {db}','rapido.js {maio} 2026-05-15','ditado-app.cjs','troca-app.cjs','leituras.mjs?','ecras.cjs'],
  // tratamentos, produtos e autorizações, folha molhada, rótulos, rega, aplicações, balanços e observações
  campo:['revisao-app.cjs','revisao-apv.mjs','intervalo-app.mjs','informar-app.mjs','catalogo-app.mjs','folha-app.cjs','rotulo-app.cjs','alertas-app.cjs'],
  // cópias e restauro, sincronização entre aparelhos e funcionamento sem rede
- dados:['copia-app.cjs','restauro-app.mjs','sincronizar-app.cjs','offline-app.cjs','revisao-codex.mjs?']
+ dados:['copia-app.cjs','restauro-app.mjs','sincronizar-app.cjs','offline-app.cjs','push-app.cjs','revisao-codex.mjs?']
 };
 // não são testes: dados inventados, base falsa, este ficheiro e avaliações feitas à mão
 export const AUXILIARES=['antigo.mjs','dados.mjs','demo.mjs','grupo.mjs','supabase_falso.js','avaliar-fotos.cjs','avaliar-metricas.cjs','avaliar-texto.cjs','tesseract-real.cjs'];
 
-const ambiente=()=>{const e={...process.env};for(const k of Object.keys(e))if(/^(SUPABASE_|EC_|WU_|GITHUB_TOKEN|GH_TOKEN|COPIA_|RELATORIO_)/.test(k))delete e[k];return e};
+const ambiente=()=>{const e={...process.env};for(const k of Object.keys(e))if(/^(SUPABASE_|EC_|WU_|GITHUB_TOKEN|GH_TOKEN|COPIA_|RELATORIO_|PUSH_)/.test(k))delete e[k];return e};
 // Só o código 0 é sucesso: um processo interrompido por um sinal fecha com código null, e isso também é falhar.
 const correr=(cmd,args)=>new Promise(r=>{let t='';const p=spawn(cmd,args,{cwd:RAIZ,env:ambiente()});for(const s of[p.stdout,p.stderr])s.on('data',d=>t+=d);p.on('error',e=>r({ok:false,porque:'não arrancou',t:String(e)}));p.on('close',(cod,sinal)=>r({ok:cod===0,porque:sinal?'interrompido por '+sinal:'código '+cod,t}))});
 // `lista` só para o ensaio deste ficheiro (testes/grupos.mjs)
