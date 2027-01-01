@@ -44,8 +44,8 @@ const RAIZ=path.resolve(process.env.PASTA||path.join(__dirname,'..')),T={'.js':'
  await p.evaluate(()=>location.hash='modelos');await p.waitForSelector('.rcp.conf');await p.locator('.rcc.hj').first().click();
  assert.match(await p.locator('#rcd').innerText(),/Proteção por confirmar/);assert.doesNotMatch(await p.locator('#rcd').innerText(),/Protegido pelo|Sem tratamento/);
  if(process.env.CAPTURAS){await p.locator('.rcal').screenshot({path:path.join(process.env.CAPTURAS,'conf-calendario.png')})}
- await p.click('#rcd [data-conf]');await p.click('#cfG');assert.match(await p.locator('#cfE').innerText(),/pelo menos uma/);
- await p.locator('#cfP input').first().check();await p.click('#cfG');assert.match(await p.locator('#cfE').innerText(),/sem nenhum produto/,'não deixa parcelas vazias sem acertar a área');
+ await p.click('#rcd [data-conf]');await p.click('#cfG');await p.waitForFunction(()=>!document.querySelector('#dlg').open);assert.equal(await p.evaluate(()=>__FALSO.escritas||0),0,'sem nada escolhido fica por confirmar');
+ await p.click('#rcd [data-conf]');
  if(process.env.CAPTURAS){await p.waitForTimeout(400);await p.screenshot({path:path.join(process.env.CAPTURAS,'conf-escolha.png')})}
  await p.click('#cfT');await p.click('#cfG');await p.waitForFunction(()=>!document.querySelector('#dlg').open);
  assert.deepEqual(await estado(),{prot:true,duvida:0,tipos:[]});

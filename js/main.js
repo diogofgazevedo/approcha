@@ -9,6 +9,7 @@ import {treatAlerts} from './alertas.js';
 import {curMod,openForm,openQuick,rowsOf,vMod} from './registos.js';
 import {vStock,afterStock} from './stock.js';
 import {vRevisao} from './revisao.js';
+import {alertas,alertasTxt} from './conformidade.js';
 import {vOrc,afterOrc} from './orcamentos.js';
 import {afterCat,afterFert,afterTrat,loadCat,openConfirmar,openTrat,precisaCat,vCat,vFert,vTrat} from './tratamentos.js';
 import {afterMapa,openPU,vMapa} from './parcelas.js';
@@ -224,7 +225,8 @@ async function saveFile(name,text,type){
 function csvOf(m){
  const r=rowsOf(m),ks=m.f.map(f=>f[0]);
  const q=v=>{v=v==null?'':String(v);return /[;"\n]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v};
- return [m.f.map(f=>f[1]).join(';'),...r.map(x=>ks.map(k=>{const ty=m.f.find(f=>f[0]===k)[2];return q(ty==='parcela'?pname(x[k]):ty==='estacao'?ename(x[k]):x[k])}).join(';'))].join('\n');
+ const al=['producoes','registos','regas','adubacoes','trabalhos','calibres'].includes(m.id);
+ return [[...m.f.map(f=>f[1]),...(al?['Alertas']:[])].join(';'),...r.map(x=>[...ks.map(k=>{const ty=m.f.find(f=>f[0]===k)[2];return q(ty==='parcela'?pname(x[k]):ty==='estacao'?ename(x[k]):x[k])}),...(al?[q(alertasTxt(alertas(m.id,x)))]:[])].join(';'))].join('\n');
 }
 
 /* ---------- eventos ---------- */
@@ -255,7 +257,7 @@ function after(r){
  if(r==='orcamentos')afterOrc();
  if(r==='mapa'){afterMapa(true);$('#bPU')&&($('#bPU').onclick=openPU)}
  if(r==='parcelas')afterMapa(false);
- if(r==='tratamentos'||r==='produtos'||r==='painel'&&precisaCat()||r==='caderno'&&precisaCat(true))loadCat();
+ if(r==='tratamentos'||r==='produtos'||r==='painel'&&precisaCat()||(r==='caderno'||r==='producoes')&&all('tratamentos').length)loadCat(); // os alertas precisam do catálogo
  if(r==='comparar'){drawComp();for(const[id,k]of[['cpEst','est'],['cpVar','v'],['cpPer','per']])$('#'+id)&&($('#'+id).onchange=e=>{CP[k]=e.target.value;if(k!=='v')CP.anos=null;render()});
   document.querySelectorAll('[data-cpano]').forEach(b=>b.onclick=()=>{const a=b.dataset.cpano;CP.anos=CP.anos||[];CP.anos=CP.anos.includes(a)?CP.anos.filter(x=>x!==a):[...CP.anos,a];render()});
   $('#cpAll')&&($('#cpAll').onclick=()=>{CP.anos=null;render()})}

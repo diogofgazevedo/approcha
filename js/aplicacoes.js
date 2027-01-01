@@ -34,11 +34,11 @@ export function aplicacoes(registos,chave,selecionada='',parcelas=[]){
    if(!produtos.has(k))produtos.set(k,{p,porParcela:new Map(),passagens:0,pendentes:0,n:0,confirmadas:0});
    const prod=produtos.get(k);
    prod.passagens++;prod.last=x.data;
-   let pendente=false,n=0;
+   let pendente=false,n=0,certas=0;
    for(const [id,confirmado] of alvos){
     const c=prod.porParcela.get(id)||{n:0,confirmadas:0};
     c.n++;
-    if(confirmado)c.confirmadas++;else pendente=true;
+    if(confirmado){c.confirmadas++;certas=Math.max(certas,c.confirmadas)}else pendente=true;
     prod.porParcela.set(id,c);
     n=Math.max(n,c.n);
     prod.n=Math.max(prod.n,c.n);
@@ -46,7 +46,7 @@ export function aplicacoes(registos,chave,selecionada='',parcelas=[]){
     if(c.n!==c.confirmadas)pendente=true;
    }
    if([...alvos.values()].includes(false))prod.pendentes++;
-   ordem.set(x.id+'|'+k,{n,pendente});
+   ordem.set(x.id+'|'+k,{n,pendente,certas});
   }
  }
  return {produtos,ordem};
@@ -54,7 +54,7 @@ export function aplicacoes(registos,chave,selecionada='',parcelas=[]){
 
 export function anteriores(produto,ids){
  const lista=produto?[...produto.porParcela].filter(([id])=>!id||!ids.length||ids.includes(id)):[];
- return {n:Math.max(0,...lista.map(([,v])=>v.n)),pendente:lista.some(([,v])=>v.n>v.confirmadas)};
+ return {n:Math.max(0,...lista.map(([,v])=>v.n)),certas:Math.max(0,...lista.map(([,v])=>v.confirmadas)),pendente:lista.some(([,v])=>v.n>v.confirmadas)};
 }
 
 const texto=p=>[p.ini,p.alvo,p.nome,p.subst].filter(Boolean).join(' ');

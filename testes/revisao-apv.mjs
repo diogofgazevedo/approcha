@@ -31,7 +31,7 @@ test('Ficha histórica com o mesmo nome de uma nova autorização',async t=>{
   await p.waitForFunction(async()=>!!(await import('./js/tratamentos.js')).CAT);
   const dados=await p.evaluate(async()=>{
     const m=await import('./js/tratamentos.js'),{S}=await import('./js/dados.js'),reg=S.tratamentos.get('t1'),prod=reg.produtos[0];
-    const antes={sid:prod.sid,max:m.maxOf(prod),aviso:m.catCheck(prod,reg.alvo)?.t};
+    const antes={sid:prod.sid,max:m.maxOf(prod),aviso:(await import('./js/conformidade.js')).alertasTrat(reg).find(a=>a.k==='retirado')?.t};
     m.openTrat(reg);return antes;
   });
   await p.waitForSelector('#prows .prow');

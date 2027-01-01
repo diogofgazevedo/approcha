@@ -190,14 +190,14 @@ function drawMod(m){tema();
  if(m.id==='producoes'&&$('#chAno')){
   const A=serieProducoes();
   charts.push(new Chart($('#chAno'),{data:{labels:A.map(o=>o.ano),datasets:[
-   {type:'bar',label:'Produção (t)',data:A.map(o=>+(o.kg/1000).toFixed(1)),backgroundColor:pal[0],yAxisID:'y',order:2},
+   {type:'bar',label:'Produção (t)'+(A.some(o=>o.parcial)?' · '+A.filter(o=>o.parcial).map(o=>o.ano).join(', ')+' parcial':''),data:A.map(o=>o.kg==null?null:+(o.kg/1000).toFixed(1)),backgroundColor:pal[0],yAxisID:'y',order:2},
    {type:'line',label:'t/ha',data:A.map(o=>o.tha!=null?+o.tha.toFixed(1):null),borderColor:pal[3],borderWidth:2,pointRadius:3,tension:.25,yAxisID:'y1',order:1}]},
    options:{...o,scales:{...o.scales,y:{...o.scales?.y,position:'left',title:{display:true,text:'t'}},
     y1:{position:'right',grid:{drawOnChartArea:false},title:{display:true,text:'t/ha'}}}}}));
  }
  if(m.id==='producoes'&&$('#chProd')){
   const ps=all('parcelas').filter(p=>!flt.parcela||p.id===flt.parcela),A=serieProducoes(),anos=A.map(o=>o.ano);
-  charts.push(new Chart($('#chProd'),{type:'bar',data:{labels:anos,datasets:ps.map((p,i)=>({label:p.nome,backgroundColor:pal[i%7],data:A.map(a=>aReal(p)&&a.parc.has(p.id)?a.parc.get(p.id)/1000/aReal(p):null)}))},options:o}));
+  charts.push(new Chart($('#chProd'),{type:'bar',data:{labels:anos,datasets:ps.map((p,i)=>({label:p.nome,backgroundColor:pal[i%7],data:A.map(a=>aReal(p)&&a.parc.get(p.id)!=null&&!a.falta.has(p.id)?a.parc.get(p.id)/1000/aReal(p):null)}))},options:o}));
  }
  if(m.id==='adubacoes'&&$('#chAdu')){
   const r=rowsOf(MOD.adubacoes),ps=all('parcelas').filter(p=>r.some(x=>x.parcela===p.id));

@@ -1,6 +1,7 @@
 import {all,S} from './dados.js';
 import {MOD,esc,fn,fdate,today} from './util.js';
 import {aReal} from './parcelas.js';
+import {alertas,contaTags} from './conformidade.js';
 import {isDe,isFalta,isNomes} from './tratamentos.js';
 
 const tipos={tratamentos:'Tratamento',trabalhos:'Trabalho',registos:'Observação',regas:'Rega',fertirrega:'Fertirrega',adubacoes:'Adubação',calibres:'Calibre',producoes:'Colheita'};
@@ -9,7 +10,7 @@ const nomes=x=>parcs(x).length>1&&parcs(x).length>=S.parcelas.size?'Todo o pomar
 const numero=(n,u)=>n!=null&&n!==''?fn(+n,2).replace(/,00$/,'')+' '+u:'';
 const isNota=x=>{const r=isDe(x),on=r.fim&&r.fim>=today();const s=r.falta.filter(l=>l.sazonal);return [s.length?isFalta(s)+': '+isNomes(s):r.falta.length?isFalta(r.falta):'',on?'IS até '+fdate(r.fim):''].filter(Boolean).join(' · ')};
 function detalhe(k,x){
- const medidas={regas:[numero(x.horas,'h'),numero(x.mm,'mm'),numero(x.m3,'m³')],producoes:[numero(x.kg,'kg')],
+ const medidas={regas:[numero(x.horas,'h'),numero(x.mm,'mm'),numero(x.m3,'m³')],producoes:[numero(x.kg,'kg')||'quilos por confirmar'],
   tratamentos:[x.produtos?.length?x.produtos.length+' prod.':x.produto,numero(x.caldaTotal,'L'),x.alvo,k==='tratamentos'&&x.estado!=='Planeado'?isNota(x):''],
   adubacoes:[x.adubo,numero(x.qtd,x.un||'')],registos:[x.alvo==='—'?'':x.alvo,x.sintomas],trabalhos:[x.tipo],calibres:[x.diam],fertirrega:[x.adubo]};
  return [...medidas[k]||[],x.notas].filter(Boolean).join(' · ');
@@ -19,11 +20,11 @@ function operacoes(){
   [b.x.data||'',b.x.hora||''].join(' ').localeCompare([a.x.data||'',a.x.hora||''].join(' ')));
 }
 function linha({k,x},curta=false){
- const nota=detalhe(k,x);
+ const nota=detalhe(k,x),al=contaTags(alertas(k,x));
  return `<button class="diLinha" data-ficha="${k}" data-chave="${esc(x.id)}">
  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="${MOD[k].ic}"/></svg>
  <span><b>${tipos[k]}</b>${x.estado==='Planeado'?' <em>Planeado</em>':''} ${esc(nomes(x))}
- ${nota?'<small>'+esc(nota)+'</small>':''}</span>
+ ${nota?'<small>'+esc(nota)+'</small>':''}${al?'<small>'+al+'</small>':''}</span>
  <time>${esc(curta&&x.data?fdate(x.data):x.hora||'')}</time><span aria-hidden="true">›</span></button>`;
 }
 export function recentes(){
@@ -69,12 +70,12 @@ export function pomares(){
  const ano=today().slice(0,4);
  return '<div class="diPomares">'+all('parcelas').map(p=>{
   const hist=ops.filter(z=>parcs(z.x).includes(p.id));
-  const prod=hist.filter(z=>z.k==='producoes'&&z.x.data.startsWith(ano)&&z.x.kg!=null);
-  const kg=prod.reduce((s,z)=>s+(+z.x.kg||0),0);
+  const prod=hist.filter(z=>z.k==='producoes'&&z.x.data.startsWith(ano)),com=prod.filter(z=>z.x.kg!=null&&z.x.kg!=='');
+  const kg=com.reduce((s,z)=>s+(+z.x.kg||0),0);
   return `<article class="card diPomar"><div class="diHead"><h2>${esc(p.nome)}</h2><button class="btn sm" data-ficha="parcelas" data-chave="${esc(p.id)}">Ficha</button></div>
   <p>${esc([p.variedade,numero(aReal(p),'ha'),p.arvores?p.arvores+' árvores':''].filter(Boolean).join(' · '))}</p>
   <small>Última operação</small><strong>${hist.length?tipos[hist[0].k]+' · '+esc(fdate(hist[0].x.data)):'Sem registos'}</strong>
-  <small>Colheita de ${ano}</small><strong>${prod.length?fn(kg,0)+' kg':'Sem registos'}</strong>
+  <small>Colheita de ${ano}</small><strong>${!prod.length?'Sem registos':!com.length?'Quilos por confirmar':fn(kg,0)+' kg'+(com.length<prod.length?' · parcial':'')}</strong>
   <a href="#caderno" data-historia="${esc(p.id)}">Ver caderno deste pomar →</a></article>`;
  }).join('')+'</div>';
 }

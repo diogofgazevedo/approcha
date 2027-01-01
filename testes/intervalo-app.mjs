@@ -30,9 +30,9 @@ test('1 · escolher o SEQURA: 2 dias, com o texto e a condição da DGAV, e fica
  assert.equal(await p.inputValue('[data-k=is]'),'2');assert.match(await p.textContent('.pinfo'),/2 dias, com condições.*\(\*\) \/ -.*consumo em fresco/s);
  await p.check('input[name=parc][value=p1]',{force:true});await p.fill('[name=totalL]','800');await guardar(p);
  const d=(await guardado(p,'novo')).produtos[0];assert.deepEqual([d.is,d.isTipo,d.isTxt],[2,'condicionado','(*) / -']);assert.match(d.isNota,/consumo em fresco/);assert.equal(d.dgav.usos[0].cond,nota);assert.equal(d.dgav.ed,ED);await fim(p)});
-test('2 · asterisco sem explicação: por confirmar em Tratamentos, Hoje, Caderno e exportação; nunca «Pode colher»',async()=>{
+test('2 · asterisco sem explicação: por confirmar em Tratamentos, Hoje, Caderno e exportação; nunca «IS cumprido»',async()=>{
  const p=await app([tr('t1','2027-08-01',[L('MISTERIO')])]);await cat(p);await p.waitForTimeout(200);
- for(const t of await parcelas(p)){assert.match(t,/IS por confirmar/);assert.match(t,/MISTERIO: ver condições/);assert.doesNotMatch(t,/Pode colher/)}
+ for(const t of await parcelas(p)){assert.match(t,/IS por confirmar/);assert.match(t,/MISTERIO: ver condições/);assert.doesNotMatch(t,/IS cumprido/)}
  await p.locator('.isP summary').first().click();assert.ok(await p.locator('.isP details .note').first().evaluate(e=>e.scrollHeight<=e.clientHeight+1&&getComputedStyle(e).webkitLineClamp==='none'),'as condições lêem-se inteiras');assert.ok(await p.locator('.isP details [data-edit]').first().isVisible());
  assert.match(await p.textContent('.trc'),/IS por confirmar/);assert.match(await p.textContent('.grid.k4'),/2 por confirmar/);
  const f=await p.evaluate(async()=>{const m=await import('./js/tratamentos.js');return[m.csvTrat(),m.cadernoHtml()]});for(const x of f)assert.match(x,/por confirmar/);
@@ -40,12 +40,13 @@ test('2 · asterisco sem explicação: por confirmar em Tratamentos, Hoje, Cader
  await p.evaluate(()=>{location.hash='caderno'});await p.waitForFunction(()=>/IS por confirmar: MISTERIO/.test(document.querySelector('main').textContent));await fim(p)});
 test('3 · mistura: o desconhecido continua à vista ao lado do conhecido, antes e depois de este acabar',async()=>{
  for(const [data,re] of [['2027-08-08',/IS por confirmar.*IS até 15.08.2027/],['2027-07-20',/IS por confirmar/]]){const p=await app([tr('t1',data,[L('CONHECIDO',{is:7}),L('MISTERIO')])]);await cat(p);
-  for(const t of await parcelas(p)){assert.match(t,re);assert.match(t,/MISTERIO: ver/);assert.doesNotMatch(t,/Pode colher/)}await fim(p)}});
-test('4 · repetir ficha antiga: avisa do IS, da dose e da autorização, exige confirmação e não mexe na antiga',async()=>{
+  for(const t of await parcelas(p)){assert.match(t,re);assert.match(t,/MISTERIO: ver/);assert.doesNotMatch(t,/IS cumprido/)}await fim(p)}});
+test('4 · repetir ficha antiga: avisa do IS, da dose e da autorização, guarda sem confirmação e não mexe na antiga',async()=>{
  const velho=tr('t1','2026-08-01',[L('SEQURA',{is:1,dose:3}),L('ANTIGO',{is:14})]),p=await app([velho],'tratamentos',{},'2027-06-10T10:00:00Z');await cat(p);await abrir(p,'hoje');
  const m=await p.textContent('#tmud');assert.match(m,/SEQURA.*1 dia; agora 2 dias/s);assert.match(m,/dose: na ficha antiga 3/);assert.match(m,/ANTIGO.*retirado/s);
- await p.evaluate(()=>{window.__FALSO.escritas=0});await p.click('#fs');await p.waitForTimeout(300);assert.equal(await p.evaluate(()=>window.__FALSO.escritas),0,'não guarda sem confirmar');
- await p.check('#tmudOk',{force:true});assert.equal(await p.locator('[data-k=is]').first().inputValue(),'2');await guardar(p);
+ await guardar(p);const q=await guardado(p,'novo');assert.equal(q.produtos[0].is,1,'guarda o que lá estava');assert.ok(q.alertas.L.some(a=>a.k==='mudou'&&/1 dia; agora 2 dias/.test(a.t)),'as diferenças ficam no registo');assert.ok(q.alertas.L.some(a=>a.k==='retirado'));
+ await p.evaluate(()=>{const d=window.__FALSO.db.tratamentos;d.splice(0,d.length,...d.filter(t=>t.id==='t1'))});await abrir(p,'hoje');await p.waitForSelector('#tmudOk');
+ await p.click('#tmudOk');assert.equal(await p.locator('[data-k=is]').first().inputValue(),'2');await guardar(p);
  assert.equal((await guardado(p,'novo')).produtos[0].is,2);assert.deepEqual(await guardado(p,'t1'),velho);await fim(p)});
 test('5 · parcelas: cada produto só prende as parcelas que o levaram',async()=>{
  const p=await app([tr('t1','2027-08-05',[L('CONHECIDO',{is:7,parcelas:['p1']}),L('MISTERIO',{parcelas:['p2']})])]);await cat(p);const [a,c]=await parcelas(p);
@@ -55,11 +56,11 @@ test('6 · só dispensado na época: fica por confirmar até quem aplicou o dize
  const p=await app([tr('t1','2027-03-01',[L('COBREX')])]);await cat(p);assert.match((await parcelas(p))[0],/IS por confirmar/);await abrir(p);
  await p.evaluate(()=>document.querySelector('.arMore').click());await p.click('[data-isx=dgav]');await p.click('[data-isx=epoca]');assert.match(await p.textContent('.isx'),/confirmou/);await p.click('[data-isx=anular]');assert.match(await p.textContent('.isx'),/só está dispensado/i);await p.click('[data-isx=epoca]');await guardar(p);
  const d=(await guardado(p,'t1')).produtos[0];assert.deepEqual([d.is??null,d.isTipo,d.isOk],[null,'condicionado',1]);assert.ok(!d.dgav,'o catálogo de hoje não passa por ser o da altura');
- for(const t of await parcelas(p))assert.match(t,/Pode colher/);
+ for(const t of await parcelas(p))assert.match(t,/IS cumprido/);
  await abrir(p,'hoje');assert.match(await p.textContent('#arAvisos'),/COBREX · intervalo de segurança por confirmar/,'repetir pede nova confirmação');await fim(p)});
 test('7 · não aplicável segundo a DGAV é dispensado; zero contra a DGAV fica por validar; escrever os dias resolve',async()=>{
  const p=await app([tr('t1','2027-08-09',[L('ISCO',{isTipo:'dispensado',isTxt:'n.a. / -'}),L('CONHECIDO',{is:7})],{data:'2027-07-20'}),tr('t2','2027-08-02',[L('MISTERIO')])]);await cat(p);assert.match((await parcelas(p))[0],/MISTERIO/);assert.doesNotMatch((await parcelas(p))[0],/ISCO: ver/);
- await abrir(p,undefined,'t2');await p.evaluate(()=>document.querySelector('.arMore').click());await p.fill('[data-k=is]','3');await guardar(p);for(const t of await parcelas(p))assert.match(t,/Pode colher/);await fim(p)});
+ await abrir(p,undefined,'t2');await p.evaluate(()=>document.querySelector('.arMore').click());await p.fill('[data-k=is]','3');await guardar(p);for(const t of await parcelas(p))assert.match(t,/IS cumprido/);await fim(p)});
 test('mudar de produto não deixa o IS do anterior; nespereira não conta; IS abaixo do da DGAV avisa',async()=>{
  const p=await app([]);await cat(p);await p.evaluate(async()=>{(await import('./js/tratamentos.js')).openTrat()});const por=async n=>{await p.fill('[data-k=nome]',n);await p.dispatchEvent('[data-k=nome]','change');return p.inputValue('[data-k=is]')};
  assert.equal(await por('CONHECIDO'),'7');assert.equal(await por('MISTERIO'),'');assert.match(await p.textContent('#arAvisos'),/MISTERIO · intervalo de segurança por confirmar/);assert.equal(await por('DUPLO'),'21');
@@ -75,51 +76,51 @@ const sec=p=>p.evaluate(()=>[...document.querySelectorAll('#frm .prow:not(.ins)'
 test('tmudOk respeita a autorização e a linha: mesmo nome e inimigo, 2 e 21 dias',async()=>{
  const g=(sid,is)=>L('GEMEO',{sid,is}),velho=tr('t1','2026-08-01',[g('AV-21',1),g('AV-22',1)]),inv=tr('t2','2026-08-02',[g('AV-22',1),L('CONHECIDO',{is:7}),g('AV-21',1)]);
  for(const[v,quer]of[[velho,['2','21']],[inv,['21','7','2']]]){const p=await app([v],'tratamentos',{},'2027-06-10T10:00:00Z');await cat(p);await abrir(p,'hoje',v.id);assert.match(await p.textContent('#tmud'),/GEMEO AV 2[12].*GEMEO AV 2[12]/s);
-  await p.check('#tmudOk',{force:true});assert.deepEqual((await sec(p)).map(x=>x[2]),quer);await guardar(p);assert.deepEqual((await guardado(p,'novo')).produtos.map(x=>[x.sid,String(x.is)]),v.produtos.map((x,i)=>[x.sid,quer[i]]));
+  await p.click('#tmudOk');assert.deepEqual((await sec(p)).map(x=>x[2]),quer);await guardar(p);assert.deepEqual((await guardado(p,'novo')).produtos.map(x=>[x.sid,String(x.is)]),v.produtos.map((x,i)=>[x.sid,quer[i]]));
   assert.ok(!('lin' in (await guardado(p,'novo')).produtos[0]),'a linha de origem não se grava');assert.deepEqual(await guardado(p,v.id),v);await fim(p)}
  // tirar a primeira linha não passa a confirmação dela para a segunda
- const p=await app([velho],'tratamentos',{},'2027-06-10T10:00:00Z');await cat(p);await abrir(p,'hoje');await p.evaluate(()=>document.querySelector('#frm .prow [data-rm]').click());await p.check('#tmudOk',{force:true});assert.deepEqual(await sec(p),[['GEMEO','AV-22','21']]);await fim(p)});
+ const p=await app([velho],'tratamentos',{},'2027-06-10T10:00:00Z');await cat(p);await abrir(p,'hoje');await p.evaluate(()=>document.querySelector('#frm .prow [data-rm]').click());await p.click('#tmudOk');assert.deepEqual(await sec(p),[['GEMEO','AV-22','21']]);await fim(p)});
 test('IS desconhecido: nem a data nem nenhuma entrega o resolvem',async()=>{
  const P=(data,kg,x={})=>({producoes:[{id:'c1',parcela:'p1',data,kg,...x}]}),d='2027-10-31';
  for(const[t,h,x]of[[d,d,{}],[d,'2027-11-01',{}],[d,'2028-11-05',{}],['2027-08-01','2027-11-01',P('2027-08-25',0)],['2027-08-25','2027-11-01',P('2027-08-25',9000)],['2027-08-01','2027-11-01',P('2027-08-25',1)],['2027-08-01','2028-02-01',P('2027-09-25',9000)],['2027-08-01','2028-02-01',P('2027-12-31',9000,{tot:1})]]){
-  const p=await app([tr('t1',t,[L('MISTERIO')])],'tratamentos',x,h+'T12:00:00Z');await cat(p);for(const l of await parcelas(p)){assert.match(l,/IS por confirmar/,t+h);assert.doesNotMatch(l,/Pode colher/)}await fim(p)}
- const q=await app([tr('t1',d,[L('MISTERIO')])],'painel',{},'2027-11-01T12:00:00Z');await q.waitForTimeout(300);assert.doesNotMatch(await q.textContent('main'),/Pode colher|MISTERIO.*IS por confirmar/s,'o aviso da época cala-se');await fim(q)});
+  const p=await app([tr('t1',t,[L('MISTERIO')])],'tratamentos',x,h+'T12:00:00Z');await cat(p);for(const l of await parcelas(p)){assert.match(l,/IS por confirmar/,t+h);assert.doesNotMatch(l,/IS cumprido/)}await fim(p)}
+ const q=await app([tr('t1',d,[L('MISTERIO')])],'painel',{},'2027-11-01T12:00:00Z');await q.waitForTimeout(300);assert.doesNotMatch(await q.textContent('main'),/IS cumprido|MISTERIO.*IS por confirmar/s,'o aviso da época cala-se');await fim(q)});
 test('«Colheita concluída nesta parcela»: um toque, só nessa parcela, reversível, e sem mexer nos registos',async()=>{
  const t=[tr('t1','2027-08-01',[L('MISTERIO')]),tr('t2','2027-10-05',[L('MISTERIO')],{parcelas:['p2']})],prod=[{id:'c1',parcela:'p1',data:'2027-08-25',kg:900},{id:'c2',parcela:'p1',data:'2027-09-02',kg:0},{id:'c3',parcela:'p2',data:'2027-09-04',kg:700}];
  const p=await app(t,'producoes',{producoes:prod},'2027-11-20T12:00:00Z'),par=()=>p.evaluate(()=>window.__FALSO.db.parcelas);await p.waitForSelector('[data-colhida=p1]');
  const dia=id=>p.locator('.ccl',{has:p.locator(`[data-colhida=${id}]`)}).locator('input');assert.equal(await dia('p1').inputValue(),'2027-08-25','propõe a última entrega com fruta');
- await dia('p1').fill('2027-08-20');await p.click('[data-colhida=p1]');assert.match(await p.textContent('#toast'),/Há uma entrega de 25/);await dia('p1').fill('2027-08-25');
+ await dia('p1').fill('2027-08-20');await p.click('[data-colhida=p1]');await p.waitForSelector('[data-reabrir=p1]');assert.deepEqual((await par())[0].colhida,{2027:'2027-08-20'},'a última apanha pode ser antes da última entrega');assert.match(await p.textContent('main'),/Última entrega a 25/);await p.click('[data-reabrir=p1]');await p.waitForSelector('[data-colhida=p1]');await dia('p1').fill('2027-08-25');
  await p.click('[data-colhida=p1]');await p.waitForSelector('[data-reabrir=p1]');await p.click('[data-colhida=p2]');await p.waitForSelector('[data-reabrir=p2]');
  assert.deepEqual((await par()).map(x=>x.colhida),[{2027:'2027-08-25'},{2027:'2027-09-04'}]);assert.deepEqual(await p.evaluate(()=>[window.__FALSO.db.tratamentos,window.__FALSO.db.producoes]),[t,prod],'entregas e tratamentos ficam iguais');
- await p.evaluate(()=>{location.hash='tratamentos'});await p.waitForSelector('.isP');await cat(p);let[a,c]=await parcelas(p);assert.match(a,/Pode colher.*1 produto de épocas já colhidas sem IS confirmado/);assert.match(c,/IS por confirmar/,'foi tratada depois da colheita');
+ await p.evaluate(()=>{location.hash='tratamentos'});await p.waitForSelector('.isP');await cat(p);let[a,c]=await parcelas(p);assert.match(a,/IS cumprido.*1 produto de épocas já colhidas sem IS confirmado/);assert.match(c,/IS por confirmar/,'foi tratada depois da colheita');
  await p.evaluate(()=>{location.hash='producoes'});await p.click('[data-reabrir=p1]');await p.waitForSelector('[data-colhida=p1]');assert.ok(!('colhida' in (await par())[0]));await p.evaluate(()=>{location.hash='tratamentos'});await p.waitForSelector('.isP');assert.match((await parcelas(p))[0],/IS por confirmar/);
  // e dali mesmo, sem sair dos Tratamentos
- await p.locator('.isP summary').first().click();await p.click('.isP [data-colhida=p1]');await p.waitForFunction(()=>/Pode colher/.test(document.querySelector('.isP').textContent));await fim(p);
- // uma entrega depois do dia dito volta a prender
- const q=await app([t[0]],'tratamentos',{parcelas:[{id:'p1',nome:'Encosta',area:1,colhida:{2027:'2027-08-25'}},{id:'p2',nome:'Ribeira',area:1}],producoes:[{id:'c9',parcela:'p1',data:'2027-08-30',kg:1}]},'2027-11-20T12:00:00Z');await cat(q);assert.match((await parcelas(q))[0],/IS por confirmar.*Há uma entrega depois de 25/);await fim(q)});
+ await p.locator('.isP summary').first().click();await p.click('.isP [data-colhida=p1]');await p.waitForFunction(()=>/IS cumprido/.test(document.querySelector('.isP').textContent));await fim(p);
+ // uma entrega depois do dia dito não a desfaz (fruta guardada); uma apanha depois, sim
+ for(const[x,re]of[[{},/IS cumprido|Sem IS a decorrer/],[{apanha:'2027-08-29'},/IS por confirmar.*Há uma apanha registada depois de 25/]]){const q=await app([t[0]],'tratamentos',{parcelas:[{id:'p1',nome:'Encosta',area:1,colhida:{2027:'2027-08-25'}},{id:'p2',nome:'Ribeira',area:1}],producoes:[{id:'c9',parcela:'p1',data:'2027-08-30',kg:1,...x}]},'2027-11-20T12:00:00Z');await cat(q);assert.match((await parcelas(q))[0],re);await fim(q)}});
 test('o inimigo com o nome da app, sem ele, ou com um nome desconhecido não solta um IS por validar',async()=>{
  const x=(ini,is,p={})=>{const o=L('SEQURA',{is,...p});if(ini)o.ini=ini;else delete o.ini;return o},bi={id:'s00',ed:ED,p:CATALOGO.map(c=>c.id!=='AV-1813'?c:{...c,usos:[{...c.usos[0],i:'Bichado-da-fruta'}]})},com=[bi,...sifito.slice(1)],BI='Bichado (Cydia pomonella)';
  for(const[ini,re]of[[BI,/registado 0 dias, mas são 2 dias(?!.*mais exigente)/],['',/falta o inimigo neste registo: vale o uso mais exigente/],['Bicho raro',/a DGAV não tem «Bicho raro» neste produto: vale o uso mais exigente/]]){
   let p=await app([tr('t1','2027-08-10',[x(ini,0)])],'tratamentos',{sifito:[]});await p.waitForTimeout(150);for(const l of await parcelas(p))assert.match(l,/IS por validar/,'sem catálogo');const g=await guardado(p,'t1');await fim(p);
-  p=await app([g],'tratamentos',{sifito:com});await cat(p);for(const l of await parcelas(p)){assert.match(l,/IS por validar.*IS até 12.08.2027/,ini);assert.match(l,re);assert.doesNotMatch(l,/Pode colher/)}await fim(p);
-  p=await app([tr('t1','2027-08-01',[x(ini,2)])],'tratamentos',{sifito:com});await cat(p);for(const l of await parcelas(p))assert.match(l,/Pode colher/,'2 dias cumprem qualquer uso');await fim(p)}
+  p=await app([g],'tratamentos',{sifito:com});await cat(p);for(const l of await parcelas(p)){assert.match(l,/IS por validar.*IS até 12.08.2027/,ini);assert.match(l,re);assert.doesNotMatch(l,/IS cumprido/)}await fim(p);
+  p=await app([tr('t1','2027-08-01',[x(ini,2)])],'tratamentos',{sifito:com});await cat(p);for(const l of await parcelas(p))assert.match(l,/IS cumprido/,'2 dias cumprem qualquer uso');await fim(p)}
  // duas autorizações com o mesmo nome, sem se saber qual
  let p=await app([tr('t1','2027-08-01',[{nome:'GEMEO',ini:PED,is:2}])]);await cat(p);for(const l of await parcelas(p))assert.match(l,/IS por validar.*IS até 22.08.2027.*há várias autorizações/);await fim(p);
  // produto que a DGAV não conhece: fica por validar até se confirmar no rótulo
  p=await app([tr('t1','2027-08-01',[{nome:'FORADOCATALOGO',ini:PED,is:3}])]);await cat(p);for(const l of await parcelas(p))assert.match(l,/IS por validar/);await abrir(p);await p.evaluate(()=>document.querySelector('.arMore').click());await p.click('[data-isx=valor]');assert.match(await p.textContent('.isx'),/confirmou 3 dias no rótulo/);await guardar(p);
- const d=(await guardado(p,'t1')).produtos[0];assert.deepEqual([d.is,d.isOk],[3,1]);for(const l of await parcelas(p))assert.match(l,/Pode colher/);await fim(p)});
+ const d=(await guardado(p,'t1')).produtos[0];assert.deepEqual([d.is,d.isOk],[3,1]);for(const l of await parcelas(p))assert.match(l,/IS cumprido/);await fim(p)});
 test('repetir uma ficha com o nome da app reconhece o uso da DGAV',async()=>{
  const com=[{id:'s00',ed:ED,p:CATALOGO.map(c=>c.id!=='AV-1813'?c:{...c,usos:[{...c.usos[0],i:'Bichado-da-fruta'}]})},...sifito.slice(1)],p=await app([tr('t1','2026-08-01',[L('SEQURA',{is:1,ini:'Bichado (Cydia pomonella)'})])],'tratamentos',{sifito:com},'2027-06-10T10:00:00Z');await cat(p);await abrir(p,'hoje');
- const m=await p.textContent('#tmud');assert.match(m,/1 dia; agora 2 dias/);assert.doesNotMatch(m,/já não tem uso/);await p.check('#tmudOk',{force:true});assert.equal(await p.inputValue('[data-k=is]'),'2');await fim(p)});
-test('zero à mão no SEQURA: guarda o zero e não diz «Pode colher» no próprio dia, em nenhum ecrã',async()=>{
+ const m=await p.textContent('#tmud');assert.match(m,/1 dia; agora 2 dias/);assert.doesNotMatch(m,/já não tem uso/);await p.click('#tmudOk');assert.equal(await p.inputValue('[data-k=is]'),'2');await fim(p)});
+test('zero à mão no SEQURA: guarda o zero e não diz «IS cumprido» no próprio dia, em nenhum ecrã',async()=>{
  const p=await app([tr('t1','2027-08-10',[L('SEQURA',{is:2})])]);await cat(p);await abrir(p);await p.evaluate(()=>document.querySelector('.arMore').click());await p.fill('[data-k=is]','0');assert.match(await p.textContent('#arAvisos'),/SEQURA · IS por validar: registado 0 dias, mas são 2 dias.*consumo em fresco/s);await guardar(p);
- const d=await guardado(p,'t1');assert.equal(d.produtos[0].is,0,'fica o que se escreveu');for(const l of await parcelas(p)){assert.match(l,/IS por validar.*IS até 12.08.2027/);assert.doesNotMatch(l,/Pode colher/)}
+ const d=await guardado(p,'t1');assert.equal(d.produtos[0].is,0,'fica o que se escreveu');for(const l of await parcelas(p)){assert.match(l,/IS por validar.*IS até 12.08.2027/);assert.doesNotMatch(l,/IS cumprido/)}
  const csv=await p.evaluate(async()=>(await import('./js/tratamentos.js')).csvTrat());assert.match(csv,/0 \(por validar\)/);await p.evaluate(()=>{location.hash='caderno'});await p.waitForFunction(()=>/IS por validar: SEQURA/.test(document.querySelector('main').textContent));await fim(p);
  // aberta de novo no Painel, sem passar pelo catálogo; e dois dias depois, já cumpridos os dias da DGAV
  const q=await app([d],'painel');await q.waitForFunction(()=>/SEQURA.*IS por validar/s.test(document.querySelector('main').textContent));await fim(q);
- const r=await app([d],'tratamentos',{},'2027-08-13T10:00:00Z');await cat(r);for(const l of await parcelas(r))assert.match(l,/Pode colher/);await fim(r)});
-test('sem o catálogo, um IS numérico antigo não passa a «Pode colher»',async()=>{
- for(const h of['2027-10-31','2027-11-02']){const p=await app([tr('t1','2027-10-31',[L('SEQURA',{is:0})])],'tratamentos',{sifito:[]},h+'T12:00:00Z');await p.waitForTimeout(200);for(const l of await parcelas(p)){assert.match(l,/IS por validar/,h);assert.doesNotMatch(l,/Pode colher/)}await fim(p)}});
+ const r=await app([d],'tratamentos',{},'2027-08-13T10:00:00Z');await cat(r);for(const l of await parcelas(r))assert.match(l,/IS cumprido/);await fim(r)});
+test('sem o catálogo, um IS numérico antigo não passa a «IS cumprido»',async()=>{
+ for(const h of['2027-10-31','2027-11-02']){const p=await app([tr('t1','2027-10-31',[L('SEQURA',{is:0})])],'tratamentos',{sifito:[]},h+'T12:00:00Z');await p.waitForTimeout(200);for(const l of await parcelas(p)){assert.match(l,/IS por validar/,h);assert.doesNotMatch(l,/IS cumprido/)}await fim(p)}});
 test('culturas: o catálogo instalado só serve com usos de pereira e dos grupos; o histórico abre inteiro',async()=>{
  const velho=tr('t1','2027-08-01',[L('SONESPERA',{is:3})]),p=await app([velho],'catalogo');await cat(p);
  const r=await p.evaluate(async()=>{const m=await import('./js/tratamentos.js');return{n:m.CAT.list.map(c=>c.nome),u:m.CAT.by.get('AV-14').usos.map(u=>u.i+u.is),fora:[...m.CAT.fora.keys()],de:m.usosDe({usos:[{i:'x',c:'Nespereira'}]},'x'),h:m.catHist('SONESPERA','AV-31')?.oc,s:m.prodSearch('SONESP','').length,d:[...m.CAT.by.get('AV-14').oc]}});
@@ -131,9 +132,9 @@ const FORA=(x={})=>({nome:'FORA A',ini:PED,is:3,isOk:1,dose:1,un:'kg/ha',...x}),
 const campo=(p,k)=>p.inputValue(`#frm .prow:not(.ins) [data-k=${k}]`),escreve=async(p,n)=>{await p.fill('#frm [data-k=nome]',n);await p.dispatchEvent('#frm [data-k=nome]','change')};
 const limpa=o=>JSON.parse(JSON.stringify(o));
 test('mudar o produto anula a confirmação e a dispensa; os dias ficam para rever',async()=>{
- for(const[x,dias]of[[{},'3'],[DISP,'']]){const p=await app([limpa(tr('t1','2027-08-01',[FORA(x)]))]);await cat(p);for(const l of await parcelas(p))assert.match(l,/Pode colher/);
+ for(const[x,dias]of[[{},'3'],[DISP,'']]){const p=await app([limpa(tr('t1','2027-08-01',[FORA(x)]))]);await cat(p);for(const l of await parcelas(p))assert.match(l,/IS cumprido/);
   await abrir(p);await escreve(p,'FORA B');assert.deepEqual([await campo(p,'is'),await campo(p,'isOk'),await campo(p,'isTipo')],[dias,'','']);await guardar(p);
-  const d=(await guardado(p,'t1')).produtos[0];assert.deepEqual([d.nome,d.is??null,'isOk' in d,'isTipo' in d,'isDe' in d],['FORA B',dias?3:null,false,false,false]);for(const l of await parcelas(p)){assert.match(l,/IS por (validar|confirmar)/);assert.doesNotMatch(l,/Pode colher/)}await fim(p)}});
+  const d=(await guardado(p,'t1')).produtos[0];assert.deepEqual([d.nome,d.is??null,'isOk' in d,'isTipo' in d,'isDe' in d],['FORA B',dias?3:null,false,false,false]);for(const l of await parcelas(p)){assert.match(l,/IS por (validar|confirmar)/);assert.doesNotMatch(l,/IS cumprido/)}await fim(p)}});
 test('a confirmação dada na própria ficha também cai, e voltar ao nome antigo não a traz de volta',async()=>{
  const p=await app([tr('t1','2027-08-01',[FORA({isOk:undefined})])]);await cat(p);await abrir(p);await p.evaluate(()=>document.querySelector('.arMore').click());await p.click('[data-isx=valor]');assert.equal(await campo(p,'isOk'),'1');
  await escreve(p,'FORA B');assert.equal(await campo(p,'isOk'),'');await escreve(p,'FORA A');assert.equal(await campo(p,'isOk'),'');assert.match(await p.textContent('.isx'),/IS por validar/);
@@ -141,15 +142,15 @@ test('a confirmação dada na própria ficha também cai, e voltar ao nome antig
 test('mudar o inimigo ou a autorização anula a confirmação e a dispensa',async()=>{
  for(const x of[{},DISP]){const p=await app([limpa(tr('t1','2027-08-01',[FORA(x)]))]);await cat(p);await abrir(p);await p.evaluate(()=>document.querySelector('.arMore').click());
   await p.evaluate(()=>{const s=document.querySelector('#frm [data-k=ini]');s.add(new Option('Psila','Psila'));s.value='Psila';for(const t of['input','change'])s.dispatchEvent(new Event(t,{bubbles:true}))});
-  assert.deepEqual([await campo(p,'is'),await campo(p,'isOk'),await campo(p,'isTipo')],[x===DISP?'':'3','','']);await guardar(p);for(const l of await parcelas(p))assert.doesNotMatch(l,/Pode colher/);await fim(p)}
+  assert.deepEqual([await campo(p,'is'),await campo(p,'isOk'),await campo(p,'isTipo')],[x===DISP?'':'3','','']);await guardar(p);for(const l of await parcelas(p))assert.doesNotMatch(l,/IS cumprido/);await fim(p)}
  const g=(x={})=>L('GEMEO',{sid:'AV-21',is:undefined,isTipo:'dispensado',isNota:'confirmado no rótulo',...x}),p=await app([limpa(tr('t1','2027-08-01',[g()]))]);await cat(p);await abrir(p);
  await p.evaluate(()=>{const s=document.querySelector('#frm [data-k=prod]');if(![...s.options].some(o=>o.value==='AV-22'))s.add(new Option('GEMEO','AV-22'));s.value='AV-22';s.dispatchEvent(new Event('change',{bubbles:true}))});
  assert.deepEqual([await campo(p,'sid'),await campo(p,'isTipo'),await campo(p,'is')],['AV-22','','21'],'fica o IS da nova autorização');await fim(p)});
-test('a época confirmada cai ao mudar o produto',async()=>{const p=await app([tr('t1','2027-03-01',[L('COBREX',{isTipo:'condicionado',isTxt:'* / -',isOk:1})])]);await cat(p);await abrir(p);await escreve(p,'COBREX X');assert.equal(await campo(p,'isOk'),'');await guardar(p);for(const l of await parcelas(p))assert.doesNotMatch(l,/Pode colher/);await fim(p)});
+test('a época confirmada cai ao mudar o produto',async()=>{const p=await app([tr('t1','2027-03-01',[L('COBREX',{isTipo:'condicionado',isTxt:'* / -',isOk:1})])]);await cat(p);await abrir(p);await escreve(p,'COBREX X');assert.equal(await campo(p,'isOk'),'');await guardar(p);for(const l of await parcelas(p))assert.doesNotMatch(l,/IS cumprido/);await fim(p)});
 test('repetir não herda a confirmação nem a dispensa, guarda os dias e não mexe na ficha antiga',async()=>{
  for(const[x,dias]of[[{},'3'],[DISP,'']])for(const sifito_ of[sifito,[]]){const v=limpa(tr('t1','2027-08-01',[FORA(x)])),p=await app([v],'tratamentos',{sifito:sifito_});if(sifito_.length)await cat(p);await abrir(p,'hoje');
-  assert.deepEqual([await campo(p,'is'),await campo(p,'isOk'),await campo(p,'isTipo')],[dias,'','']);if(await p.locator('#tmudOk').count())await p.check('#tmudOk',{force:true});assert.deepEqual([await campo(p,'is'),await campo(p,'isOk'),await campo(p,'isTipo')],[dias,'','']);
-  await guardar(p);const d=(await guardado(p,'novo')).produtos[0];assert.ok(!d.isOk&&!d.isTipo);assert.deepEqual(await guardado(p,'t1'),v);for(const l of await parcelas(p))assert.doesNotMatch(l,/Pode colher/);await fim(p)}});
+  assert.deepEqual([await campo(p,'is'),await campo(p,'isOk'),await campo(p,'isTipo')],[dias,'','']);if(await p.locator('#tmudOk').count())await p.click('#tmudOk');assert.deepEqual([await campo(p,'is'),await campo(p,'isOk'),await campo(p,'isTipo')],[dias,'','']);
+  await guardar(p);const d=(await guardado(p,'novo')).produtos[0];assert.ok(!d.isOk&&!d.isTipo);assert.deepEqual(await guardado(p,'t1'),v);for(const l of await parcelas(p))assert.doesNotMatch(l,/IS cumprido/);await fim(p)}});
 test('mudar só as notas, a dose ou juntar uma linha mantém a confirmação e a dispensa',async()=>{
  for(const x of[{},DISP]){const v=limpa(tr('t1','2027-08-01',[FORA(x)])),p=await app([v]);await cat(p);await abrir(p);await p.evaluate(()=>{const n=document.querySelector('#frm [name=notas]');n.value='revisto';n.dispatchEvent(new Event('input',{bubbles:true}));window._tcat()});await guardar(p);
-  const d=await guardado(p,'t1');assert.equal(d.notas,'revisto');assert.deepEqual([d.produtos[0].is,d.produtos[0].isOk,d.produtos[0].isTipo],[v.produtos[0].is,v.produtos[0].isOk,v.produtos[0].isTipo]);for(const l of await parcelas(p))assert.match(l,/Pode colher/);await fim(p)}});
+  const d=await guardado(p,'t1');assert.equal(d.notas,'revisto');assert.deepEqual([d.produtos[0].is,d.produtos[0].isOk,d.produtos[0].isTipo],[v.produtos[0].is,v.produtos[0].isOk,v.produtos[0].isTipo]);for(const l of await parcelas(p))assert.match(l,/IS cumprido/);await fim(p)}});

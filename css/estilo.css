@@ -691,6 +691,7 @@ tr.best td:first-child{box-shadow:inset 3px 0 0 var(--ok)}
 #frm:has(.arVolume) .arOpen .pl2 .lt{display:inline;font-size:12px}
 #arAvisos:not(:empty){border-radius:12px;padding:10px 14px;color:light-dark(#802f10,#ffd6ad);background:light-dark(#fff1dc,#432d1d);font-size:15px}
 #arAvisos p{margin:4px 0}
+.alr{margin:8px 0;font-size:14px}.alr summary{cursor:pointer;min-height:44px;display:flex;flex-wrap:wrap;gap:6px;align-items:center}.alr ul{margin:6px 0 4px;padding:0;list-style:none}.alr li{padding:6px 0;border-top:1px solid var(--line)}.alr li span,.alr li small{display:block;opacity:.8}#arAvisos .alr{margin:0;color:inherit}
 #frm .arSave{position:sticky;bottom:-1px;background:var(--card);padding:6px;border-top:1px solid var(--line);z-index:4;border-radius:12px}
 #frm .arSave .row{margin-top:5px!important}
 #arAvisos{max-height:min(110px,16dvh);overflow:auto}

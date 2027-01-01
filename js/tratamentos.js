@@ -5,7 +5,8 @@ import {eqList,setCurMod,uniAdu} from './registos.js';
 import {aOfT,aReal} from './parcelas.js';
 import {catalogoInteiro} from './copia.js';
 import {serve,soPereira} from './culturas.js';
-import {colheitaLinha,concluidas} from './colheita.js';
+import {colheitaLinha,concluidas,diasApanha} from './colheita.js';
+import {alertas,alertasParcela,alertasTrat,alertasTxt,caixa,carimbar,contaTags} from './conformidade.js';
 import {copiaUsos,isColhida,isLinha,isParcela,isProdutos,isResumo,isTexto,lerUsos,mudancas} from './intervalo.js';
 import {baseTeor,nutriente,porHectare} from './unidades.js';
 import {PV,prevAnalysis} from './meteo.js';
@@ -82,17 +83,23 @@ function areaProduto(x,p,parcela=''){
  if(areas.some(a=>!a))return null;
  return total*sum(alvo.map(id=>aReal(S.parcelas.get(id))))/sum(areas);
 }
-function custoOf(x,parcela=''){
- const t=TN(x);let c=0,ok=false;
+// Não se sabe em que parcelas ficou, e por isso também não a área nem o que se gastou. Sem parcelas escritas, serve a área que se
+// tenha indicado; senão, a quantidade calculada sobre a área toda é só um máximo.
+const porApurar=(x,p)=>ambito(x,p).pendente&&!(!(x.parcelas||[]).filter(Boolean).length&&!p.porConfirmar&&num(x.area)>0);
+// {certo, ate}: o que se sabe ter custado, e o máximo do que está por confirmar. null = nada que se possa calcular
+function custos(x,parcela=''){
+ const t=TN(x),r={certo:null,ate:null};
  for(const p of t.produtos){
   if(!abrange(t,p,parcela))continue;
   const l=libOf(p),q=qtyOf(p,areaProduto(t,p,parcela),+t.calda||0);
-  if(l&&num(l.preco)!=null&&q){c+=q.v*num(l.preco);ok=true}
+  if(l&&num(l.preco)!=null&&q){const k=porApurar(t,p)?'ate':'certo';r[k]=(r[k]||0)+q.v*num(l.preco)}
  }
- return ok?c:null;
+ return r;
 }
-/* campanha: começa no dia a seguir à última colheita registada (Produções) ou a 1 de setembro; termina na colheita seguinte */
-function campStart(y){y=+y;const h=all('producoes').filter(x=>year(x.data)===String(y)&&x.data>=y+'-06-01').map(x=>x.data).sort().pop();return h?addD(h,1):y+'-09-01'}
+const custoOf=(x,parcela='')=>custos(x,parcela).certo;
+/* campanha: começa no dia a seguir ao último dia de apanha que se conhece (diasApanha) ou a 1 de setembro; termina na colheita
+   seguinte. Uma entrega tardia, ou sem quilos, não a muda. */
+function campStart(y){const h=diasApanha(+y).pop();return h?addD(h,1):+y+'-09-01'}
 function campOf(d){if(!d)return null;const y=+year(d);return d>=campStart(y)?y:y-1}
 const campLbl=y=>y==null?'':`${y}/${String(y+1).slice(2)}`;
 const campNow=()=>campOf(today());
@@ -101,15 +108,17 @@ const campNow=()=>campOf(today());
 // noutra: aí mostra-se o intervalo (2–3) e o detalhe fica no cartão "Voltas por parcela".
 function tratNums(pid){const by={},out={};
  for(const x of tratAll().sort((a,b)=>((a.data+(a.hora||''))+a.id<(b.data+(b.hora||''))+b.id?-1:1))){
-  const c=campOf(x.data),ps=(x.parcelas||[]).length?x.parcelas:['—'];
+  const c=campOf(x.data),ps=comProduto(x).length?comProduto(x):(x.parcelas||[]).length?x.parcelas:['—'];
   const ns=ps.map(p=>{const k=c+'|'+p;return (by[k]=(by[k]||0)+1)});
   if(pid){const i=ps.indexOf(pid);out[x.id]=i<0?'':String(ns[i]);continue}
   const lo=Math.min(...ns),hi=Math.max(...ns);out[x.id]=lo===hi?String(lo):lo+'–'+hi}
  return out}
+// as parcelas da passagem que levaram mesmo algum produto
+const comProduto=x=>{const ps=(x.produtos||[]).filter(p=>p.nome);return ps.length?(x.parcelas||[]).filter(id=>ps.some(p=>abrange(x,p,id))):x.parcelas||[]};
 // quantas voltas levou cada parcela na campanha (só os realizados)
 function voltas(camp){const m=new Map();
  for(const x of tratAll())if(campOf(x.data)===+camp&&x.estado==='Realizado')
-  for(const p of (x.parcelas||[]))m.set(p,(m.get(p)||0)+1);
+  for(const p of comProduto(x))m.set(p,(m.get(p)||0)+1);
  return m}
 const tfCamp=()=>tf.camp==='all'?null:(tf.camp!=null&&tf.camp!==''?+tf.camp:campNow());
 const cronologia=(a,b)=>[a.data,a.hora||'',a.id].join('|').localeCompare([b.data,b.hora||'',b.id].join('|'));
@@ -139,7 +148,7 @@ function parcIS(){
  const out=[],T=tratAll();
  for(const p of all('parcelas').sort((a,b)=>String(a.nome).localeCompare(String(b.nome),'pt'))){
   const xs=T.filter(x=>x.estado==='Realizado'&&x.parcelas.includes(p.id)&&x.data<=today()).sort((a,b)=>a.data<b.data?1:-1);
-  out.push({p,ult:xs[0]||null,...isParcela(T,p.id,today(),{dgav:dgavDe,concluidas:concluidas(p.id)})})}
+  out.push({p,ult:xs[0]||null,...isParcela(T,p.id,today(),{dgav:dgavDe,concluidas:concluidas(p.id)}),outros:alertasParcela(p.id)})}
  return out;
 }
 function tratRows(){
@@ -161,11 +170,10 @@ function vTrat(){
  const camps=[...new Set([...T.map(x=>campOf(x.data)),campNow()])].filter(v=>v!=null).sort((a,b)=>b-a);
  const plan=T.filter(x=>x.estado==='Planeado').sort((a,b)=>a.data<b.data?-1:1);
  const pis=parcIS(),ativos=pis.filter(x=>x.fim&&x.fim>=today()),porC=pis.filter(x=>x.falta.length);
- const custos=st.R.map(x=>custoOf(x,tf.parcela)).filter(v=>v!=null);
- const estimado=st.R.some(x=>x.produtos.some(p=>ambito(x,p).pendente));
+ const gastos=st.R.map(x=>custos(x,tf.parcela)),certo=gastos.map(c=>c.certo).filter(v=>v!=null),ate=sum(gastos.map(c=>c.ate));
  const alertas=[...Object.values(st.prod).filter(p=>p.max&&p.n>=p.max).map(p=>avisoProduto(p,ano)),
   ...st.res.map(x=>[1,`${x.alvo.split(' (')[0]}: 3 tratamentos seguidos com o grupo ${x.g} — rode o modo de ação`])];
- const kp=[['Realizados na campanha '+ano,st.R.length],['Planeados',plan.length],['Custo em produtos'+(tf.parcela?' · parcela':'')+(estimado?' · estimativa':''),custos.length?fn(sum(custos),0)+' €':'–'],['Parcelas em IS',[ativos.length?ativos.length+' de '+pis.length:porC.length?'':'Nenhuma',porC.length?porC.length+' por confirmar':''].filter(Boolean).join(' · ')]];
+ const kp=[['Realizados na campanha '+ano,st.R.length],['Planeados',plan.length],['Custo em produtos'+(tf.parcela?' · parcela':'')+(ate?' · parcial':''),[certo.length?fn(sum(certo),0)+' €':ate?'':'–',ate?'até '+fn(ate,0)+' € por confirmar':''].filter(Boolean).join(' · ')],['Parcelas em IS',[ativos.length?ativos.length+' de '+pis.length:porC.length?'':'Nenhuma',porC.length?porC.length+' por confirmar':''].filter(Boolean).join(' · ')]];
  const VP=voltas(cN),vmax=Math.max(0,...VP.values());
  const nParc=all('parcelas').length;
  const SA=semAlvo(),nSA=SA.reduce((k,o)=>k+o.n,0),tSA=T.filter(x=>!x.alvo&&(x.produtos||[]).some(p=>!p.tp&&p.nome&&!p.ini)).length;
@@ -186,7 +194,7 @@ function vTrat(){
  ${alvoCard}${voltasCard}
  <div class="row" style="margin-bottom:16px"><button class="btn sm" id="bCad">Caderno para imprimir</button><button class="btn sm" id="bCsv">Exportar CSV</button></div>
  <div class="card" style="margin-bottom:16px">
-  <h2 style="margin-bottom:4px">Tratamentos da campanha ${tfCamp()!=null?campLbl(tfCamp()):'(todas)'}</h2><details class="diComo"><summary>Como são contadas as voltas?</summary><p class="note">Numerados por parcela: o n.º é a volta que esse pomar levou na campanha${tf.parcela?' em '+esc(pname(tf.parcela)):', e aparece como intervalo quando os pomares não vão a par — escolha uma parcela para ver a numeração dela'}${tfCamp()!=null?' (campanha de '+fdate(campStart(tfCamp()))+' até à colheita de '+(tfCamp()+1)+')':''}. A data da colheita vem de Produções; sem registo conta a partir de 1 de setembro.</p></details>
+  <h2 style="margin-bottom:4px">Tratamentos da campanha ${tfCamp()!=null?campLbl(tfCamp()):'(todas)'}</h2><details class="diComo"><summary>Como são contadas as voltas?</summary><p class="note">Numerados por parcela: o n.º é a volta que esse pomar levou na campanha${tf.parcela?' em '+esc(pname(tf.parcela)):', e aparece como intervalo quando os pomares não vão a par — escolha uma parcela para ver a numeração dela'}${tfCamp()!=null?' (campanha de '+fdate(campStart(tfCamp()))+' até à colheita de '+(tfCamp()+1)+')':''}. Conta a data da apanha (Produções) ou a «Colheita concluída»; uma entrega tardia não a muda. Sem data da apanha, conta a partir de 1 de setembro.</p></details>
   <div class="row" style="margin-bottom:10px"><input id="fq" type="search" placeholder="Pesquisar produto, inimigo, parcela…" value="${esc(tf.q)}" style="flex:2 1 200px">
   <select id="fp" style="flex:1 1 150px"><option value="">Todas as parcelas</option>${all('parcelas').map(p=>`<option value="${esc(p.id)}" ${p.id===tf.parcela?'selected':''}>${esc(p.nome)}</option>`).join('')}</select>
   <select id="fcamp" style="flex:1 1 140px"><option value="all" ${tf.camp==='all'?'selected':''}>Todas as campanhas</option>${camps.map(a=>`<option value="${a}" ${a===tfCamp()?'selected':''}>Campanha ${campLbl(a)}</option>`).join('')}</select>
@@ -206,7 +214,7 @@ function vTrat(){
      <div class="trt">${x.estado==='Planeado'?'<span class="tag t1">Planeado</span>':''}${x.alvo?`<span class="tag t9">${esc(x.alvo.split(' (')[0])}</span>`:''}${isTags(x,tf.parcela)}</div></div>
     ${produtos.length?`<details class="diMix" ${produtos.length<=3||produtos.some(p=>!p.tp&&maxOf(p)&&ORD[x.id+'|'+prodKey(p)]?.n>=maxOf(p))?'open':''}><summary>${produtos.length} ${produtos.length===1?'produto':'produtos'} · doses${produtos.some(p=>{const a=ambito(x,p);return a.pendente||a.ids.length<x.parcelas.length})?' · verificar parcelas':''}</summary><div class="trp">${produtos.map(chip).join('')}</div></details>`:'<div class="trp">Sem produtos atribuídos a esta parcela</div>'}
     ${pe.length?`<div class="trf note">${esc(pe.join(' · '))}</div>`:''}
-    ${Array.isArray(x.avisos)&&x.avisos.length?`<details class="arHist" open><summary>${x.avisos.length} aviso(s) no registo</summary>${x.avisos.map(a=>`<p>${esc(a)}</p>`).join('')}</details>`:''}
+    ${caixa(alertasTrat(x))}${!x.alertas&&Array.isArray(x.avisos)&&x.avisos.length?`<details class="arHist"><summary>${x.avisos.length} aviso(s) escritos ao guardar</summary>${x.avisos.map(a=>`<p>${esc(a)}</p>`).join('')}</details>`:''}
     <div class="tra"><button class="btn sm" data-edit="${esc(x.id)}">Editar</button><button class="btn sm" data-copy="${esc(x.id)}">Repetir</button><button class="btn sm x" data-del="${esc(x.id)}" title="Apagar" aria-label="Apagar tratamento">✕</button></div>
    </article>`}).join('')}</div>`
   :`<div class="empty"><h3>${T.length?'Nenhum resultado com estes filtros':'Ainda não há tratamentos'}</h3><p>${T.length?'Altere a pesquisa ou os filtros.':'Comece por registar os produtos que usa em «Produtos» e depois clique em «+ Novo tratamento».'}</p></div>`}
@@ -215,9 +223,9 @@ function vTrat(){
  <div class="grid k4" style="margin-bottom:16px">${kp.map(([l,v])=>`<div class="card kpi"><div class="l">${l}</div><div class="v">${esc(v)}</div></div>`).join('')}</div>
  ${alertas.length?`<div class="card" style="margin-bottom:16px;border-color:var(--amber)"><h2>Avisos</h2>${alertas.map(([n,t])=>`<p style="margin:8px 0"><span class="tag t${n}">${n>1?'Atenção':'Aviso'}</span> ${esc(t)}</p>`).join('')}</div>`:''}
  <div class="grid c2e" style="margin-bottom:16px">
-  <div class="card"><h2>Intervalo de segurança por parcela</h2><p class="note">Conta cada produto nas parcelas que o levaram. Com um IS por confirmar, a parcela não aparece como pronta a colher.</p>
+  <div class="card"><h2>Intervalo de segurança por parcela</h2><p class="note">Conta cada produto nas parcelas que o levaram. «IS cumprido» só diz isso: os dias passaram. As doses, as autorizações e os limites por resolver aparecem ao lado.</p>
    ${pis.length?`<div class="steps" style="margin-top:10px">${pis.map(x=>`<div class="step isP"><span><b>${esc(x.p.nome)}</b><br><span class="note" style="margin:0">${x.ult?fdate(x.ult.data)+' · '+esc(x.ult.produtos.filter(p=>abrange(x.ult,p,x.p.id)).map(p=>p.nome).join(' + ')):'Sem tratamentos'}</span></span>
-    <span>${x.falta.length?`<span class="tag ${x.falta.some(l=>l.sazonal)?'t2':'t1'}">${isFalta(x.falta)}</span> `:''}${x.fim&&x.fim>=today()?`<span class="tag t2">IS até ${fdate(x.fim)}</span>`:x.falta.length?'':`<span class="tag t0">Pode colher</span>${x.antigas.length?`<br><span class="note" style="margin:0">${x.antigas.length===1?'1 produto':x.antigas.length+' produtos'} de épocas já colhidas sem IS confirmado</span>`:''}`}</span>${x.falta.length?`<details><summary>${esc(isNomes(x.falta.slice(0,4)))}${x.falta.length>4?' e outros':''}: ver condições</summary>${x.falta.slice(0,8).map(l=>`<p class="note" style="margin:6px 0">${l.x.data?fdate(l.x.data)+' · ':''}${isCondicoes(l)}<br><button type="button" class="btn sm" data-edit="${esc(l.x.id)}">Abrir e confirmar</button></p>`).join('')}${x.falta.length>8?`<p class="note">Mais ${x.falta.length-8} tratamentos na mesma situação, na lista de cima.</p>`:''}${colheitaLinha(x.p.id)}</details>`:''}</div>`).join('')}</div>`:'<p class="note">Registe as parcelas para ver o IS de cada uma.</p>'}</div>
+    <span>${x.falta.length?`<span class="tag ${x.falta.some(l=>l.sazonal)?'t2':'t1'}">${isFalta(x.falta)}</span> `:''}${x.fim&&x.fim>=today()?`<span class="tag t2">IS até ${fdate(x.fim)}</span>`:x.falta.length?'':`<span class="tag ${x.ult&&!x.outros.length?'t0':'t9'}">${x.ult?'IS cumprido':'Sem IS a decorrer'}</span>${x.antigas.length?`<br><span class="note" style="margin:0">${x.antigas.length===1?'1 produto':x.antigas.length+' produtos'} de épocas já colhidas sem IS confirmado</span>`:''}`}${x.outros.length?` ${contaTags(x.outros)}`:''}</span>${x.falta.length?`<details><summary>${esc(isNomes(x.falta.slice(0,4)))}${x.falta.length>4?' e outros':''}: ver condições</summary>${x.falta.slice(0,8).map(l=>`<p class="note" style="margin:6px 0">${l.x.data?fdate(l.x.data)+' · ':''}${isCondicoes(l)}<br><button type="button" class="btn sm" data-edit="${esc(l.x.id)}">Abrir e confirmar</button></p>`).join('')}${x.falta.length>8?`<p class="note">Mais ${x.falta.length-8} tratamentos na mesma situação, na lista de cima.</p>`:''}${colheitaLinha(x.p.id)}</details>`:''}</div>`).join('')}</div>`:'<p class="note">Registe as parcelas para ver o IS de cada uma.</p>'}</div>
   <div class="card"><h2>Próximos tratamentos</h2>
    ${plan.length?`<div class="steps" style="margin-top:10px">${plan.slice(0,6).map(x=>`<div class="step" data-edit="${esc(x.id)}" style="cursor:pointer"><span><b>${fdate(x.data)}${x.hora?' · '+esc(x.hora):''}</b> · ${esc((x.alvo||'').split(' (')[0])}<br><span class="note" style="margin:0">${esc(x.produtos.map(p=>p.nome).join(' + ')||'—')} · ${esc(x.parcelas.map(pname).join(', ')||'—')}</span></span>${janTag(x.data)}</div>`).join('')}</div>`:'<p class="note">Sem tratamentos planeados. Ao criar um tratamento escolha «Planeado» para o ver aqui com a janela meteorológica prevista.</p>'}</div>
  </div>
@@ -226,7 +234,7 @@ function vTrat(){
   ${det('trProd','Ver as aplicações por produto',`<div class="scroll"><table class="stack"><thead><tr><th>Produto</th><th>Passagens</th><th>Por parcela</th><th>Limite indicado</th><th>Estado</th><th>Última</th></tr></thead><tbody>
   ${Object.values(st.prod).sort((a,b)=>b.n-a.n).map(p=>`<tr><td>${esc(p.nome)}</td><td>${p.passagens}</td>
    <td>${p.pendentes?'Até ':''}${p.n}</td><td>${p.max||'—'}</td>
-   <td>${p.pendentes?'Confirmar parcelas':!p.max?'Sem limite indicado':p.n>p.max?'Limite ultrapassado':p.n===p.max?'Limite atingido':'Abaixo do limite'}</td>
+   <td>${p.pendentes?'Confirmar parcelas':!p.max?'Sem limite indicado':p.n>p.max?'Limite ultrapassado':p.n===p.max?'Limite atingido':p.max-p.n===1?'Resta 1':'Restam '+(p.max-p.n)}</td>
    <td>${fdate(p.last)}</td></tr>`).join('')}</tbody></table></div>`,`${Object.keys(st.prod).length} produtos`)}
   <p class="note">Substâncias ativas: ${Object.entries(st.sub).sort((a,b)=>b[1].n-a[1].n).map(([s,v])=>esc(s)+' ('+v.n+(v.g?' · '+esc(v.g):'')+')').join(' · ')||'–'}</p>`:'<p class="note">Ainda sem tratamentos realizados neste ano.</p>'}</div>
  `;
@@ -571,12 +579,11 @@ function openConfirmar(id){
  $('#cfX').onclick=()=>$('#dlg').close();$('#cfF').onclick=()=>ficha();$('#cfT').onclick=()=>cx.forEach(c=>c.checked=true);
  $('#cfG').onclick=async()=>{
   const ids=cx.filter(c=>c.checked).map(c=>c.value),atual=S.tratamentos.get(id);
-  if(!ids.length){$('#cfE').textContent='Escolha pelo menos uma parcela.';return}
+  if(!ids.length){$('#dlg').close();toast('Ficam por confirmar');return}
   if(!atual||JSON.stringify([atual.parcelas,atual.produtos])!==JSON.stringify([orig.parcelas,orig.produtos])){$('#cfE').textContent='A ficha mudou entretanto. Feche e volte a abrir.';return}
   const produtos=orig.produtos.map(p=>{if(!p.nome||!ambito(x,p).pendente)return p;const n={...p,parcelas:ids};delete n.porConfirmar;return n});
   const vazias=base.filter(i=>!produtos.some(p=>p.nome&&ambito(x,p).ids.includes(i)));
-  if(vazias.length){$('#cfE').innerHTML=`${esc(vazias.map(pname).join(', '))}: ${vazias.length>1?'ficavam':'ficava'} sem nenhum produto. Se não ${vazias.length>1?'foram tratadas, retire-as':'foi tratada, retire-a'} na ficha, para acertar a área e o volume.`;return}
-  $('#cfG').disabled=true;try{await put('tratamentos',{...atual,produtos});$('#dlg').close();toast('Parcelas confirmadas')}catch(e){$('#cfG').disabled=false;$('#cfE').textContent='Não ficou guardado: '+(e?.message||'erro')}
+  $('#cfG').disabled=true;try{await put('tratamentos',carimbar({...atual,produtos},{antes:atual}));$('#dlg').close();toast(vazias.length?'Guardado. Sem nenhum produto: '+vazias.map(pname).join(', '):'Parcelas confirmadas')}catch(e){$('#cfG').disabled=false;$('#cfE').textContent='Não ficou guardado: '+(e?.message||'erro')}
  };
 }
 function openTrat(rec={},copy=false){
@@ -585,8 +592,8 @@ function openTrat(rec={},copy=false){
  const novoT=!rec.id&&!copy;if(novoT&&!rec.parcelas.length){try{rec.parcelas=(JSON.parse(localStorage.getItem('ar_ult')||'{}').tratamentos||{})._parcs||[]}catch(e){}}
  const repT=novoT?(()=>{const v=new Set();return tratRows().filter(x=>x.estado==='Realizado'&&x.produto).sort((a,b)=>(b.data||'').localeCompare(a.data||'')).filter(x=>!v.has(x.produto)&&v.add(x.produto)).slice(0,3)})():[];
  let P_=(rec.produtos.length?rec.produtos:[{}]).map((p,i)=>({...p,lin:String(i)}));   // `lin`: a linha de origem, que não muda quando se juntam ou tiram outras
- // repetir uma ficha, ou abrir uma planeada: compara com o catálogo de hoje antes de deixar guardar
- const comparar=!!copy||rec.estado==='Planeado'&&!!rec.id,antigos=comparar?P_.map(p=>({...p})):[];let mudou=null,aceite=false;
+ // repetir uma ficha, ou abrir uma planeada: compara com o catálogo à data do tratamento. Só informa
+ const comparar=!!copy||rec.estado==='Planeado'&&!!rec.id,antigos=comparar?P_.map(p=>({...p})):[];let mudou=null;
  if(copy)for(const p of P_){delete p.isOk;delete p.dgav;if(p.isTipo==='dispensado'&&!p.isTxt){delete p.isTipo;delete p.isNota}}   // o que se confirmou no rótulo valeu para a outra vez
  // uma confirmação ou dispensa do IS só vale para o produto, a autorização e o inimigo com que foi dada (`isDe`; não se grava)
  const chIS=p=>[nk(p.nome),String(p.sid||'').trim(),String(p.ini||'').trim()].join('|');
@@ -713,36 +720,23 @@ function openTrat(rec={},copy=false){
   });
  };
  const parcSel=()=>[...F.querySelectorAll('input[name=parc]:checked')].map(e=>e.value);
+ let L_=[];   // os alertas da ficha como está
  const calc=()=>{syncVolume();readP();const area=num(E.area.value)||0,calda=num(E.calda.value)||0,cap=num(E.cap.value)||0;
   const tot=area&&calda?area*calda:null,dep=tot&&cap?Math.ceil(tot/cap-1e-9):null;
   const dt_=E.data.value,isP=isProdutos({data:dt_,parcelas:parcSel(),produtos:P_},today(),'',dgavDe),isF=isResumo(isP).fim;
-  const w=[];
-  if(litros()>0&&!(area>0))w.push('Falta a área tratada. O volume será guardado, mas o cálculo por hectare fica por apurar.');
-  if(!E.plan.checked&&!E.totalL.value)w.push('Volume total por confirmar.');
-  if(E.totalL.value&&!(litros()>0))w.push('Volume inválido. Confirme os litros antes de guardar.');
-  const mv=num(E.mv.value);if(mv!=null&&mv>=19)w.push('Vento forte para pulverizar ('+fn(mv,0)+' km/h)');
   const ano=campLbl(campOf(dt_)),st=tratStats(campOf(dt_),'',rec.id);
   const atual={parcelas:parcSel(),area,hist:rec.hist};
   const previsao=p=>{
    const a=ambito(atual,p),antes=anteriores(st.prod[prodKey(p)],a.ids);
-   return {n:antes.n+1,rever:a.pendente||antes.pendente,mx:maxOf(p)};
+   return {n:antes.n+1,rever:!!(a.pendente||antes.pendente),certas:a.pendente?0:antes.certas+1,mx:maxOf(p)};
   };
-  for(const p of P_){
-   if(p.tp||!p.nome)continue;
-   const {n,rever,mx}=previsao(p);
-   if(!mx)w.push(p.nome+' · máximo de aplicações por confirmar');
-   const il=isLinha(p),lp=isP.find(l=>l.p===p);
-   if(!il.certo)w.push(p.nome+' · intervalo de segurança por confirmar'+(il.epoca?' (só dispensado na época autorizada)':''));
-   if(lp?.motivo&&CAT)w.push(`${p.nome} · IS por validar: ${lp.motivo}. Fica registado como escreveu, mas a parcela não aparece pronta a colher.`);
-   if(mx&&n===mx)w.push(p.nome+' · '+(rever?'confirmar parcelas · ':'')+'limite atingido · '+n+' de '+mx);
-   if(mx&&n>mx)w.push(`${p.nome} · ${rever?'possível excesso, confirmar as parcelas':'limite ultrapassado'} · ${n} de ${mx} em ${ano}`);
-  }
-  if(comparar&&!CAT&&P_.some(p=>!p.tp&&p.nome))w.push('Catálogo da DGAV não disponível: não foi possível ver se a dose, o IS ou a autorização mudaram.');
-  for(const p of P_){const k=catCheck(p,E.alvo.value);if(k&&k.n)w.push(k.t)}
-  const avisos=[...new Set(w)];
-  $('#arAvisos').innerHTML=avisos.map(t=>`<p>${esc(t)}</p>`).join('');
-  $('#fs').textContent=avisos.length?'Guardar mesmo assim':'Guardar tratamento';
-  $('#arAvisos').dataset.lista=JSON.stringify(avisos);
+  // os mesmos alertas que ficam no registo (conformidade.js). Informam; o botão de guardar funciona sempre
+  L_=P_.some(p=>p.nome)?alertasTrat({id:rec.id,hist:rec.hist,data:dt_,hora:E.hora.value,estado:E.plan.checked?'Planeado':'Realizado',alvo:E.alvo.value,parcelas:parcSel(),area,calda,caldaTotal:litros(),meteo:{v:num(E.mv.value)},equip:E.equip.value,produtos:P_},{conta:previsao}):[];
+  if(E.totalL.value&&!(litros()>0))L_.push({n:'conf',k:'volume',t:'Volume por confirmar: «'+E.totalL.value+'» não é um número de litros.',m:'',o:'Registo',p:'',em:today()});
+  for(const m of mudou||[]){const p=P_.find(p=>daLinha(m,p));if(p)for(const l of m.L)if(l.k!=='autorizacao'&&!(l.k==='is'&&num(p.is)===lerUsos(m.us).dias))L_.push({n:'info',k:'mudou',t:`${p.nome}: mudou no catálogo desde a ficha anterior · ${l.t}`,m:'',o:'DGAV',p:p.nome,em:today()})}
+  const aberta=!!$('#arAvisos details')?.open,inc=L_.filter(a=>a.n==='inc');
+  $('#arAvisos').innerHTML=(aberta?'':inc.slice(0,2).map(a=>`<p>${esc(a.t)}</p>`).join(''))+caixa(L_,{aberta});
+  $('#fs').textContent=L_.some(a=>a.n!=='info')?'Guardar mesmo assim':'Guardar tratamento';
 
   cbAll(F);P_.forEach((p,i)=>{const el=F.querySelector(`[data-info="${i}"]`);if(!el)return;let h=pinfo(p);
    if(!p.tp&&p.nome){
@@ -750,12 +744,12 @@ function openTrat(rec={},copy=false){
     h+=`<div class="pcnt">Campanha ${ano} · maior contagem com esta passagem · <b>${rever?'até ':''}${n}${mx?' de '+mx:''}</b>${rever?' · confirmar parcelas':''}</div>`;
    }
    el.innerHTML=h+isPedido(p)});const pc=$('#pcount');if(pc)pc.textContent=P_.filter(p=>p.nome).length||P_.length;
-  let custo=0,hasC=false;
+  let custo=0,hasC=false,ate=0;
   const ar=$('#tarea');if(ar)ar.textContent=area?fn(area,2)+' ha':'';
-  const pl=P_.filter(p=>p.nome),rows=pl.map(p=>{const q=qtyOf(p,areaProduto(atual,p),calda),l=libOf(p);const qd=cap&&calda?qtyOf(p,cap/calda,calda):null;const cc=q&&l&&num(l.preco)!=null?q.v*num(l.preco):null;if(cc!=null){custo+=cc;hasC=true}
-    return `<tr><td>${esc(p.nome)}${tpTag(p)}</td><td>${fq_(q)}</td><td>${fq_(qd)}</td><td>${cc!=null?fn(cc,2)+' €':'–'}</td></tr>`}).join('');
+  const pl=P_.filter(p=>p.nome),rows=pl.map(p=>{const q=qtyOf(p,areaProduto(atual,p),calda),l=libOf(p);const qd=cap&&calda?qtyOf(p,cap/calda,calda):null;const cc=q&&l&&num(l.preco)!=null?q.v*num(l.preco):null;const pa=porApurar(atual,p)?'até ':'';if(cc!=null){if(pa)ate+=cc;else{custo+=cc;hasC=true}}
+    return `<tr><td>${esc(p.nome)}${tpTag(p)}</td><td>${q?pa:''}${fq_(q)}</td><td>${fq_(qd)}</td><td>${cc!=null?pa+fn(cc,2)+' €':'–'}</td></tr>`}).join('');
   $('#tcalc').innerHTML=`<div class="tsum">${[tot?`<span><b>${fn(tot,0)} L</b> de calda${dep?` · <b>${dep}</b> depósito${dep>1?'s':''}`:''}</span>`:area?'':'<span class="note" style="margin:0">Escolha as parcelas para calcular as quantidades</span>',
-    isF?`<span>Fim do maior IS conhecido em <b>${fdate(isF)}</b></span>`:'',isP.some(l=>l.falta)?`<span>${isFalta(isP.filter(l=>l.falta))}: <b>${esc(isNomes(isP.filter(l=>l.falta)))}</b></span>`:'',hasC?`<span>Custo <b>${fn(custo,0)} €</b></span>`:''].filter(Boolean).join('')}</div>
+    isF?`<span>Fim do maior IS conhecido em <b>${fdate(isF)}</b></span>`:'',isP.some(l=>l.falta)?`<span>${isFalta(isP.filter(l=>l.falta))}: <b>${esc(isNomes(isP.filter(l=>l.falta)))}</b></span>`:'',hasC?`<span>Custo <b>${fn(custo,0)} €</b></span>`:'',ate?`<span>Custo por confirmar: até <b>${fn(ate,0)} €</b></span>`:''].filter(Boolean).join('')}</div>
    ${pl.length&&area?`<details><summary>Quantidades a pôr no pulverizador</summary><div class="scroll"><table style="margin-top:6px"><thead><tr><th>Produto</th><th>Total</th><th>Por depósito cheio</th><th>Custo</th></tr></thead><tbody>${rows}</tbody></table></div></details>`:''}
 
 `};
@@ -766,12 +760,12 @@ function openTrat(rec={},copy=false){
   if(!comparar||!CAT||mudou)return;
   mudou=antigos.map(p=>{if(p.tp||!p.nome)return null;
    const sid=sidDe(p),c=catByName(p.nome,sid),us=c&&p.ini?usosPorAlvo(c,p.ini):[],v=c?null:catHist(p.nome,sid);
-   const L=mudancas(p,{c,us,retirado:v?.retirado||'',fora:foraDe(v),dose:doseDe(us,p.ini),hoje:today()});return L.length?{p,L,us,sid}:null}).filter(Boolean);
-  if(!mudou.length)return;
+   const L=mudancas(p,{c,us,retirado:v?.retirado||'',fora:foraDe(v),dose:doseDe(us,p.ini),hoje:E.data.value||today()});return L.length?{p,L,us,sid}:null}).filter(Boolean);
+  if(!mudou.length)return;const temIS=mudou.some(m=>m.us.length&&m.L.some(l=>l.k==='is'));
   $('#tmud').innerHTML=`<div class="card isMud"><h3>O catálogo da DGAV não diz o mesmo que esta ficha</h3>${mudou.map(m=>`<p><b>${esc(m.p.nome)}</b>${m.sid?' <span class="note">'+esc(m.sid.replace('-',' '))+'</span>':''}</p><ul>${m.L.map(l=>`<li>${esc(l.t)}</li>`).join('')}</ul>`).join('')}
-   <p class="note">A ficha ${copy?'antiga fica como está. Nesta, ':''}${copy?'o':'O'} IS passa ao do catálogo atual quando confirmar; a dose fica a que escrever.</p>
-   <label class="chip"><input type="checkbox" id="tmudOk">Vi as diferenças e confirmo</label></div>`;
-  $('#tmudOk').onchange=e=>{aceite=e.target.checked;if(!aceite)return;
+   <p class="note">${copy?'A ficha antiga fica como está. ':''}Pode guardar assim: as diferenças ficam como avisos no registo.</p>
+   ${temIS?'<button type="button" class="btn sm" id="tmudOk">Usar o IS do catálogo atual</button>':''}</div>`;calc();
+  if(temIS)$('#tmudOk').onclick=()=>{
    F.querySelectorAll('.prow:not(.ins)').forEach(r=>{const g=k=>r.querySelector(`[data-k=${k}]`),m=mudou.find(m=>daLinha(m,{lin:g('lin').value,nome:g('nome').value,ini:g('ini').value,sid:g('sid').value}));
     if(m&&m.us.length&&m.L.some(l=>l.k==='is'))porIS(r,lerUsos(m.us))});calc()}};
  window._tcat=()=>{readP();redraw();verMudancas()};
@@ -853,7 +847,7 @@ function openTrat(rec={},copy=false){
   if(e.target.name==='calda')byTotal=false;
   if(e.target.matches('[data-amb]'))e.target.closest('.amb-prod').dataset.modo='escolha';
   if(e.target.name==='parc')sumArea();else{if(['mt','mhr','mv'].includes(e.target.name))metAuto=false;calc()}});
- escutar('change',e=>{if(e.target.name==='data'){E.plan.checked=E.data.value>today();autoMet();calc()}if(e.target.name==='hora')autoMet()});
+ escutar('change',e=>{if(e.target.name==='data'){E.plan.checked=E.data.value>today();autoMet();if(mudou){mudou=null;$('#tmud').innerHTML='';verMudancas()}calc()}if(e.target.name==='hora')autoMet()});
  escutar('change',e=>{const k=e.target.dataset.k,row=e.target.closest('.prow');
   if(k==='tp'){readP();const i=+row.dataset.i;P_[i]={tp:e.target.value};redraw();F.querySelector(`.prow[data-i="${i}"] [data-k=${e.target.value?'lib':'sa'}]`)?.focus();return}
   if(k==='lib')onLib(row);else if(k==='sa')onSA(row);else if(k==='prod')onProd(row);else if(k==='nome')onNome(row);
@@ -890,23 +884,17 @@ const rt=e.target.closest('[data-rt]');if(rt){const x=tratAll().find(t=>t.id===r
   E.mt.value=x.t??'';E.mhr.value=x.hr??'';E.mv.value=x.v??'';$('#tmetn').textContent='Valores de '+x.src+' às '+(E.hora.value||'10:00');calc()};
  const close=()=>{$('#dlg').close();render()};$('#fx').onclick=close;$('#fc').onclick=close;
  F.onsubmit=async e=>{e.preventDefault();if(!F.reportValidity())return;calc();
-  if(mudou?.length&&!aceite&&mudou.some(m=>P_.some(p=>daLinha(m,p)))){$('#tmud').scrollIntoView({block:'center'});$('#tmudOk').focus();toast('Confirme as diferenças do catálogo antes de guardar');return}
-  const semParc=P_.findIndex(p=>p.nome&&p.parcelas&&!p.parcelas.length);
-  if(semParc>=0){
-   const b=F.querySelectorAll('.amb-prod')[semParc];b.closest('.prow').classList.add('arOpen');b.open=true;b.querySelector('summary').focus();
-   toast('Escolha as parcelas de '+P_[semParc].nome);return;
-  }
-  const ausente=parcSel().find(id=>!P_.some(p=>p.nome&&(!p.parcelas||p.parcelas.includes(id))));
-  if(ausente&&P_.some(p=>p.nome)){toast('Nenhum produto atribuído a '+pname(ausente)+'. Reveja a seleção.');return}
+  // nenhuma parcela marcada num produto: fica por confirmar, com alerta
+  for(const p of P_)if(p.parcelas&&!p.parcelas.length){p.porConfirmar=true;if(parcSel().length>1)delete p.parcelas}
   if(original?.produtos?.length===P_.length&&estadoFicha()===inicial){
    const produtos=original.produtos.map((p,i)=>{
     const novo={...p},a=P_[i];
-    if(a.parcelas){novo.parcelas=a.parcelas;delete novo.porConfirmar}
+    if(a.parcelas?.length){novo.parcelas=a.parcelas;delete novo.porConfirmar}
     else if(a.porConfirmar){delete novo.parcelas;if(!original.hist)novo.porConfirmar=true}
     return novo;
    });
    if(JSON.stringify(produtos)!==JSON.stringify(original.produtos)){
-    $('#dlg').close();await put('tratamentos',{...original,produtos});toast('Parcelas dos produtos guardadas');return;
+    $('#dlg').close();await put('tratamentos',carimbar({...original,produtos},{antes:original}));toast('Parcelas dos produtos guardadas');return;
    }
   }
   for(const p of P_.filter(p=>p.tp&&p.nome&&!p.pid)){const ex=insLib().find(l=>fold(l.nome)===fold(p.nome));if(ex){p.pid=ex.id;continue}
@@ -916,33 +904,33 @@ const rt=e.target.closest('[data-rt]');if(rt){const x=tratAll().find(t=>t.id===r
    if(p.hist)o.hist=p.hist;
    if(p.nota!=null)o.nota=p.nota;
    if(p.parcelas)o.parcelas=p.parcelas;
-   else if(p.porConfirmar)o.porConfirmar=true;
-   if(p.tp){o.tp=p.tp;if(p.comp)o.comp=p.comp}if(p.pid)o.pid=p.pid;if(p.sid)o.sid=p.sid;if(p.ini)o.ini=p.ini;if(p.subst)o.subst=p.subst;if(p.dose!=='')o.dose=num(p.dose)??p.dose;if(p.un)o.un=p.un;if(p.is!=='')o.is=num(p.is);if(!p.tp){for(const k of ['isTipo','isTxt','isNota'])if(p[k])o[k]=p[k];if(p.isOk&&(p.isTipo==='condicionado'||num(p.is)!=null))o.isOk=1;const k=CAT&&catByName(p.nome,p.sid),us=k&&p.ini?usosDe(k,p.ini):[],mesma=rec.id&&rec.produtos.some(q=>q.nome===p.nome&&(q.ini||'')===(p.ini||'')&&(!q.sid||!p.sid||q.sid===p.sid)),feito=original?.estado!=='Planeado'&&mesma;/* num tratamento já feito, o catálogo de hoje não passa por ser o da altura */if(feito||!us.length){if(p.dgav&&mesma)o.dgav=p.dgav}else o.dgav={ed:CAT.meta?.ed||CAT.meta?.atualizado||'',usos:copiaUsos(us)}}const lg=p.tp?null:libOf(p),g=p.tp?'':p.grupo||(mesmaAut(lg,p)&&lg.grupo);if(g)o.grupo=g;return o});
+   if(p.porConfirmar)o.porConfirmar=true;
+   if(p.tp){o.tp=p.tp;if(p.comp)o.comp=p.comp}if(p.pid)o.pid=p.pid;if(p.sid)o.sid=p.sid;if(p.ini)o.ini=p.ini;if(p.subst)o.subst=p.subst;if(p.dose!=='')o.dose=num(p.dose)??p.dose;if(p.un)o.un=p.un;if(p.is!=='')o.is=num(p.is);if(!p.tp){for(const k of ['isTipo','isTxt','isNota'])if(p[k])o[k]=p[k];if(p.isOk&&(p.isTipo==='condicionado'||num(p.is)!=null))o.isOk=1;const k=CAT&&catByName(p.nome,p.sid),us=k&&p.ini?usosDe(k,p.ini):[],mesma=rec.id&&rec.produtos.some(q=>q.nome===p.nome&&(q.ini||'')===(p.ini||'')&&(!q.sid||!p.sid||q.sid===p.sid)),feito=original?.estado!=='Planeado'&&mesma;/* num tratamento já feito, o catálogo de hoje não passa por ser o da altura */if(feito||!us.length){if(p.dgav&&mesma)o.dgav=p.dgav}else o.dgav={ed:CAT.meta?.ed||CAT.meta?.atualizado||'',lu:k.lu||'',val:k.val||'',usos:copiaUsos(us)}}const lg=p.tp?null:libOf(p),g=p.tp?'':p.grupo||(mesmaAut(lg,p)&&lg.grupo);if(g)o.grupo=g;return o});
   if(!ps.length){toast('Indique pelo menos um produto');return}
   if(!E.alvo.value){const p0=ps.find(isFito);if(p0){const c=catHist(p0.nome,p0.sid);E.alvo.value=p0.ini?ALVOS.find(a=>a!=='Outro'&&alvoMatch(a,p0.ini,c?.func))||'Outro':'Outro'}else E.alvo.value=ps[0].ini||(ps[0].tp==='adj'?'Adjuvante':'Nutrição foliar')}
   const parcs=parcSel();try{const a=JSON.parse(localStorage.getItem('ar_ult')||'{}');a.tratamentos={_parcs:parcs};localStorage.setItem('ar_ult',JSON.stringify(a))}catch(e){}
   const o={...(copy?{}:rec)};delete o.substancia;delete o.dose;delete o.condicoes;
   Object.assign(o,{data:E.data.value,hora:E.hora.value,estado:E.plan.checked?'Planeado':'Realizado',alvo:E.alvo.value,estadoFen:E.estadoFen.value,just:E.just.value,
-   parcelas:parcs,parcela:parcs[0]||'',area:num(E.area.value),calda:num(E.calda.value),caldaTotal:litros(),avisos:JSON.parse($('#arAvisos').dataset.lista),cap:num(E.cap.value),produtos:ps,
+   parcelas:parcs,parcela:parcs[0]||'',area:num(E.area.value),calda:num(E.calda.value),caldaTotal:litros(),cap:num(E.cap.value),produtos:ps,
    produto:ps.map(p=>p.nome).join(' + '),is:Math.max(0,...ps.map(p=>+p.is||0))||null,
    operador:E.operador.value.trim(),habil:E.habil.value.trim(),equip:E.equip.value.trim(),notas:E.notas.value.trim()});
   const mt={t:num(E.mt.value),hr:num(E.mhr.value),v:num(E.mv.value)};o.meteo=Object.values(mt).some(v=>v!=null)?mt:null;
   {const nc={...c,id:'geral'};let ch=false;for(const[k,v]of[['pulvCap',num(E.cap.value)],['caldaDef',byTotal?null:num(E.calda.value)],['operador',E.operador.value.trim()],['habil',E.habil.value.trim()],['equip',E.equip.value.trim()]])if(v!=null&&v!==''&&nc[k]!==v){nc[k]=v;ch=true}if(ch)put('config',nc)}
-  $('#dlg').close();await put('tratamentos',o);toast('Tratamento guardado')};
+  $('#dlg').close();await put('tratamentos',carimbar(o,{L:L_,antes:copy?null:original}));toast('Tratamento guardado')};
  $('#dlg').showModal();if(rec.area==null)sumArea();autoMet();calc();verMudancas();
  const inicial=estadoFicha();
 }
 function linhasCaderno(x){
  return x.produtos.filter(p=>abrange(x,p,tf.parcela)).map(p=>{
   const a=ambito(x,p),ids=tf.parcela?[tf.parcela]:a.ids;
-  return {p,onde:ids.map(pname).join(', ')+(a.pendente?' (por confirmar)':''),area:areaProduto(x,p,tf.parcela)};
+  return {p,onde:ids.map(pname).join(', ')+(a.pendente?' (por confirmar)':''),area:areaProduto(x,p,tf.parcela),ate:porApurar(x,p)?'até ':''};
  });
 }
 function csvTrat(){
  const q=v=>{v=v==null?'':typeof v==='number'?String(v).replace('.',','):String(v);return /[;"\n]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v};
- const H=['N.º','Campanha','Data','Hora','Estado','Parcelas','Área (ha)','Inimigo / finalidade','Estado fenológico','Justificação','Tipo','Produto','Substância ativa / composição','Finalidade do produto','Dose','Unidade','Quantidade total','IS (dias)','Fim do IS','Calda (L/ha)','Operador','Habilitação','Equipamento','Temp. (°C)','HR (%)','Vento (km/h)','Notas','Condições do IS'];
+ const H=['N.º','Campanha','Data','Hora','Estado','Parcelas','Área (ha)','Inimigo / finalidade','Estado fenológico','Justificação','Tipo','Produto','Substância ativa / composição','Finalidade do produto','Dose','Unidade','Quantidade total','IS (dias)','Fim do IS','Calda (L/ha)','Operador','Habilitação','Equipamento','Temp. (°C)','HR (%)','Vento (km/h)','Notas','Condições do IS','Incumprimentos','Por confirmar','Avisos','Verificado em'];
  const L=[H.join(';')];
- const NU=tratNums(tf.parcela||'');for(const x of tratRows())for(const {p,onde,area} of linhasCaderno(x))L.push([NU[x.id],campLbl(campOf(x.data)),x.data,x.hora,x.estado,onde,area,x.alvo,x.estadoFen,x.just,TPN[p.tp||''],p.nome,p.tp?p.comp:p.subst,p.ini,p.dose,p.un,fq_(qtyOf(p,area,+x.calda||0)),isCelula(x,p).t,isCelula(x,p).fim,x.calda,x.operador,x.habil,x.equip||x.condicoes,x.meteo?.t,x.meteo?.hr,x.meteo?.v,x.notas,isCelula(x,p).nota].map(q).join(';'));
+ const NU=tratNums(tf.parcela||'');for(const x of tratRows()){const AL=alertasTrat(x);for(const {p,onde,area,ate} of linhasCaderno(x)){const al=AL.filter(a=>!a.p||a.p===p.nome),q_=qtyOf(p,area,+x.calda||0);L.push([NU[x.id],campLbl(campOf(x.data)),x.data,x.hora,x.estado,onde,area,x.alvo,x.estadoFen,x.just,TPN[p.tp||''],p.nome,p.tp?p.comp:p.subst,p.ini,p.dose,p.un,(q_?ate:'')+fq_(q_),isCelula(x,p).t,isCelula(x,p).fim,x.calda,x.operador,x.habil,x.equip||x.condicoes,x.meteo?.t,x.meteo?.hr,x.meteo?.v,x.notas,isCelula(x,p).nota,alertasTxt(al,'inc'),alertasTxt(al,'conf'),alertasTxt(al,'info'),[...new Set(al.map(a=>a.em))].join(' | ')].map(q).join(';'))}}
  return L.join('\n');
 }
 function cadernoHtml(){
@@ -952,13 +940,13 @@ function cadernoHtml(){
  <style>body{font:12px/1.4 Arial,sans-serif;margin:18mm 12mm;color:#111}h1{font-size:18px;margin:0}p{margin:4px 0}table{border-collapse:collapse;width:100%;margin-top:10px}th,td{border:1px solid #888;padding:4px 5px;vertical-align:top;text-align:left}th{background:#eef2e4}@page{size:A4 landscape;margin:12mm}.s{color:#555}</style></head><body>
  <h1>Caderno de campo — tratamentos fitossanitários${ano?' · '+e(ano):''}</h1>
  <p>${e(c.nome||'Exploração')} · Cultura: pereira (pera Rocha) · Emitido em ${fdate(today())}</p>
- <table><thead><tr><th>N.º</th><th>Data / hora</th><th>Parcela(s)</th><th>Área (ha)</th><th>Inimigo / finalidade</th><th>Estado fen.</th><th>Produto comercial</th><th>Substância ativa / composição</th><th>Dose</th><th>Qtd. total</th><th>Calda (L/ha)</th><th>IS (dias) / fim</th><th>Aplicador (n.º hab.)</th><th>Condições</th></tr></thead><tbody>
- ${r.map(x=>linhasCaderno(x).map(({p,onde,area})=>`<tr>
+ <table><thead><tr><th>N.º</th><th>Data / hora</th><th>Parcela(s)</th><th>Área (ha)</th><th>Inimigo / finalidade</th><th>Estado fen.</th><th>Produto comercial</th><th>Substância ativa / composição</th><th>Dose</th><th>Qtd. total</th><th>Calda (L/ha)</th><th>IS (dias) / fim</th><th>Aplicador (n.º hab.)</th><th>Condições</th><th>Alertas</th></tr></thead><tbody>
+ ${r.map(x=>{const AL=alertasTrat(x);return linhasCaderno(x).map(({p,onde,area,ate})=>`<tr>
   <td><b>${NU[x.id]}</b></td><td>${fdate(x.data)} ${e(x.hora)}</td><td>${e(onde)}</td><td>${area?fn(area,2):''}</td>
   <td>${e(x.alvo)}${x.just?'<br><span class="s">'+e(x.just)+'</span>':''}</td><td>${e((x.estadoFen||'').split(' (')[0])}</td>
-  <td>${e(p.nome)}${p.tp?' <span class="s">('+(p.tp==='adj'?'adjuvante':'adubo')+')</span>':''}</td><td>${e(p.tp?p.comp:p.subst)}</td><td>${e(fdz(p.dose))} ${e(p.un)}</td><td>${fq_(qtyOf(p,area,+x.calda||0))}</td>
-  <td>${x.calda?fn(x.calda,0):''}</td><td>${(c=>e(c.t)+(c.fim?' / '+fdate(c.fim):'')+(c.nota?'<br><span class="s">'+e(c.nota)+'</span>':''))(isCelula(x,p))}</td><td>${e(x.operador)}${x.habil?' ('+e(x.habil)+')':''}</td><td>${x.meteo?[x.meteo.t!=null?fn(x.meteo.t)+' °C':'',x.meteo.hr!=null?fn(x.meteo.hr,0)+' %':'',x.meteo.v!=null?fn(x.meteo.v,0)+' km/h':''].filter(Boolean).join(' · '):''}${x.equip?'<br><span class="s">'+e(x.equip)+'</span>':''}</td></tr>`).join('')).join('')}
- </tbody></table><p class="s" style="margin-top:14px">Total: ${r.length} tratamentos. Abra este ficheiro no navegador e use Imprimir (ou Guardar como PDF).</p></body></html>`;
+  <td>${e(p.nome)}${p.tp?' <span class="s">('+(p.tp==='adj'?'adjuvante':'adubo')+')</span>':''}</td><td>${e(p.tp?p.comp:p.subst)}</td><td>${e(fdz(p.dose))} ${e(p.un)}</td><td>${qtyOf(p,area,+x.calda||0)?ate:''}${fq_(qtyOf(p,area,+x.calda||0))}</td>
+  <td>${x.calda?fn(x.calda,0):''}</td><td>${(c=>e(c.t)+(c.fim?' / '+fdate(c.fim):'')+(c.nota?'<br><span class="s">'+e(c.nota)+'</span>':''))(isCelula(x,p))}</td><td>${e(x.operador)}${x.habil?' ('+e(x.habil)+')':''}</td><td>${x.meteo?[x.meteo.t!=null?fn(x.meteo.t)+' °C':'',x.meteo.hr!=null?fn(x.meteo.hr,0)+' %':'',x.meteo.v!=null?fn(x.meteo.v,0)+' km/h':''].filter(Boolean).join(' · '):''}${x.equip?'<br><span class="s">'+e(x.equip)+'</span>':''}</td><td>${[['inc','Incumprimento'],['conf','Por confirmar'],['info','Aviso']].map(([n,t])=>{const s=AL.filter(a=>a.n===n&&(!a.p||a.p===p.nome));return s.length?`<b>${t}:</b> ${e(s.map(a=>a.t).join('; '))}`:''}).filter(Boolean).join('<br>')}</td></tr>`).join('')}).join('')}
+ </tbody></table><p class="s" style="margin-top:14px">Os alertas comparam cada registo com o catálogo da DGAV e com os outros registos. A falta de alertas não certifica a conformidade.</p><p class="s">Total: ${r.length} tratamentos. Abra este ficheiro no navegador e use Imprimir (ou Guardar como PDF).</p></body></html>`;
 }
 /* ---------- Fertirrega ---------- */
 const FUN=['kg/ha','L/ha','kg (total)','L (total)'];
@@ -996,7 +984,7 @@ function nutParc(ano){const out={};const add=(pid,src,a)=>{const o=(out[pid]=out
  for(const x of all('fertirrega').map(FN))if(x.estado==='Realizado'&&year(x.data)===ano){const a=fertNut(x);for(const p of x.parcelas)add(p,'fr',a)}
  for(const x of all('adubacoes'))if(year(x.data)===ano&&x.parcela)add(x.parcela,x.tipo==='Fertirrega'?'fr':'ad',unidadesAdubacao(x));
  for(const x of tratAll())if(x.estado==='Realizado'&&year(x.data)===ano){
-  for(const p of x.produtos.filter(p=>p.tp==='adubo')){const a={};const l=insOf(p);let kh=null;if(/\/ha$/.test(p.un||''))kh=kgHa(p.dose,p.un,0);else{const q=qtyOf(p,1,+x.calda||0);if(q)kh={g:q.u==='L'?'volume':'massa',v:q.v}}nutAdd(a,l,kh);for(const id of ambito(x,p).ids)add(id,'fo',a)}}
+  for(const p of x.produtos.filter(p=>p.tp==='adubo')){const a={};const l=insOf(p);let kh=null;if(/\/ha$/.test(p.un||''))kh=kgHa(p.dose,p.un,0);else{const q=qtyOf(p,1,+x.calda||0);if(q)kh={g:q.u==='L'?'volume':'massa',v:q.v}}nutAdd(a,l,kh);if(!porApurar(x,p))for(const id of ambito(x,p).ids)add(id,'fo',a)}}
  return out}
 function fertRows(todas=fertConsulta()){let r=todas;
  if(tf.q){const q=tf.q.toLowerCase();r=r.filter(x=>[x.notas,...x.adubos.map(a=>a.nome),...x.parcelas.map(pname)].join(' ').toLowerCase().includes(q))}
@@ -1034,9 +1022,9 @@ function vFert(){
   :`<div class="empty"><h3>${T.length?'Nenhum resultado com estes filtros':'Ainda não há fertirregas'}</h3><p>${T.length?'Altere a pesquisa ou os filtros.':'Clique em «+ Nova fertirrega». Os adubos que escrever ficam guardados para as próximas vezes.'}</p></div>`}</div>`;
 }
 function csvFert(){const q=v=>{v=v==null?'':typeof v==='number'?String(v).replace('.',','):String(v);return /[;"\n]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v};
- const L=[['Data','Estado','Parcelas','Área (ha)','Adubo','Quantidade','Unidade','Total','N (kg/ha)','P₂O₅ (kg/ha)','K₂O (kg/ha)','CaO (kg/ha)','MgO (kg/ha)','Água (m³)','Duração (h)','pH','CE (mS/cm)','Notas'].join(';')];
+ const L=[['Data','Estado','Parcelas','Área (ha)','Adubo','Quantidade','Unidade','Total','N (kg/ha)','P₂O₅ (kg/ha)','K₂O (kg/ha)','CaO (kg/ha)','MgO (kg/ha)','Água (m³)','Duração (h)','pH','CE (mS/cm)','Notas','Alertas'].join(';')];
  for(const x of fertRows())for(const d of (x.adubos.length?x.adubos:[{}])){const xa=aOfT(x)||0,l=insOf(d),a=x.origemAdubacao?fertNut(x):nutAdd({},l,kgHa(d.q,d.un,xa)),t=fertTot(d,xa);
-  L.push([x.data,x.estado,x.parcelas.map(pname).join(', '),xa||'',d.nome,d.q,d.un,t?fn(t.v,2)+' '+t.u:'',...NUT.map(([k])=>a[k]!=null?+a[k].toFixed(2):''),x.agua,x.horas,x.ph,x.ce,x.notas].map(q).join(';'))}
+  L.push([x.data,x.estado,x.parcelas.map(pname).join(', '),xa||'',d.nome,d.q,d.un,t?fn(t.v,2)+' '+t.u:'',...NUT.map(([k])=>a[k]!=null?+a[k].toFixed(2):''),x.agua,x.horas,x.ph,x.ce,x.notas,alertasTxt(alertas('fertirrega',x))].map(q).join(';'))}
  return L.join('\n')}
 function afterFert(){$('#bCsv').onclick=()=>saveFile('fertirrega-'+today()+'.csv','﻿'+csvFert(),'text/csv')}
 function openFert(rec={},copy=false){
@@ -1226,19 +1214,4 @@ function afterCat(){
  document.querySelectorAll('[data-catadd]').forEach(b=>b.onclick=async()=>{const c=CAT.by.get(b.dataset.catadd);if(!c)return;
   const alvo=CF.i?ALVOS.find(a=>alvoMatch(a,CF.i))||'':'';await put('produtos',libFromCat(c,alvo));toast(c.nome+' adicionado à sua lista de produtos')});
 }
-// verificação na ficha de tratamento
-function catCheck(p,alvo){
- if(p.tp)return null;const c=catOf(p);if(!CAT||!p.nome)return null;
- const v=!c&&catHist(p.nome,sidDe(p));if(foraDe(v))return{n:2,t:`${p.nome}: sem uso autorizado em pereira (na DGAV só em ${foraDe(v)})`};if(v?.retirado)return{n:1,t:`${p.nome}: retirado do catálogo DGAV para pereira (desde a edição de ${fdate(v.retirado)}) — confirme se ainda o pode usar`};
- if(!c&&!p.sid&&mesmoNome(p.nome).length>1)return{n:1,t:`${p.nome}: ${variasTxt(p.nome)}`};
- if(!c)return{n:1,t:`${p.nome}: não consta do catálogo DGAV para pereira — confirme se está autorizado`};
- const us=p.ini?usosPorAlvo(c,p.ini):c.usos.filter(u=>alvoMatch(alvo,u.i,c.func));
- if(!us.length&&!p.ini&&!alvo)return null;
- if(!us.length)return{n:2,t:`${c.nome}: sem uso autorizado em pereira para ${String(alvo).split(' (')[0]} (autorizado para: ${[...new Set(c.usos.map(u=>u.i))].slice(0,6).join(', ')})`};
- const u=us[0],d=doseOfU(u),dv=num(p.dose);
- let t=`${c.nome} · ${u.i}: ${usoTxt(u)}`,n=0;
- if(d&&dv!=null&&p.un===d.un&&dv>d.dose*1.0001){t=`${c.nome}: a dose indicada (${fdz(dv)} ${p.un}) é superior à máxima autorizada para ${u.i} (${fdz(d.dose)} ${d.un})`;n=2}
- if(c.lu&&c.lu<today()){t+=' — prazo de utilização terminado em '+fdate(c.lu);n=2}
- return{n,t};
-}
-export {alvoDe,openConfirmar,areaProduto,UNID,JUST,TEST,tf,TN,tratAll,prodLib,insLib,libOf,TPN,tpTag,isFito,isEnd,substs,qtyOf,fdz,fq_,custoOf,campStart,campOf,campLbl,campNow,tratNums,tfCamp,tratStats,parcIS,tratRows,vTrat,janTag,meteoAt,catByName,catHist,libFito,prodKey,maxOf,splitSA,subsList,prodsOfSA,fold,prodSearch,prodOpts,cbSync,combo,cbAll,pinfo,openTrat,csvTrat,cadernoHtml,FUN,NUT,aduLib,insOf,kgHa,nutAdd,FN,fertNut,fertTot,fertCost,parseNPK,nutTxt,nutParc,fertRows,vFert,csvFert,afterFert,openFert,afterTrat,CAT,catSub,CF,loadCat,nrm,alvoMatch,catOf,isAtivos,isDe,isFalta,isTags,foraDe,dgavDe,doseDe,usosPorAlvo,precisaCat,isNomes,usosDe,nums,isOfU,nOfU,intOfU,nTxt,maxIni,prodOrd,doseOfU,usoTxt,libFromCat,vCat,afterCat,catCheck};
+export {alvoDe,openConfirmar,areaProduto,UNID,JUST,TEST,tf,TN,tratAll,prodLib,insLib,libOf,TPN,tpTag,isFito,isEnd,substs,qtyOf,fdz,fq_,custoOf,campStart,campOf,campLbl,campNow,tratNums,tfCamp,tratStats,parcIS,tratRows,vTrat,janTag,meteoAt,catByName,catHist,libFito,prodKey,maxOf,splitSA,subsList,prodsOfSA,fold,prodSearch,prodOpts,cbSync,combo,cbAll,pinfo,openTrat,csvTrat,cadernoHtml,FUN,NUT,aduLib,insOf,kgHa,nutAdd,FN,fertNut,fertTot,fertCost,parseNPK,nutTxt,nutParc,fertRows,vFert,csvFert,afterFert,openFert,afterTrat,CAT,catSub,CF,loadCat,nrm,alvoMatch,catOf,isAtivos,isDe,isFalta,isTags,foraDe,dgavDe,doseDe,usosPorAlvo,precisaCat,isNomes,usosDe,nums,isOfU,porApurar,custos,sidDe,variasTxt,mesmoNome,nOfU,intOfU,nTxt,maxIni,prodOrd,doseOfU,usoTxt,libFromCat,vCat,afterCat};

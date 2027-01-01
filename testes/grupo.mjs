@@ -18,7 +18,7 @@ export const GRUPOS={
  // painel, navegação, ditado, sessão simulada, troca de estação e aspeto
  painel:['rapido.js {db}','rapido.js --supabase {db}','rapido.js {maio} 2026-05-15','ditado-app.cjs','troca-app.cjs','leituras.mjs?','ecras.cjs'],
  // tratamentos, produtos e autorizações, folha molhada, rótulos, rega, aplicações, balanços e observações
- campo:['revisao-app.cjs','revisao-apv.mjs','intervalo-app.mjs','catalogo-app.mjs','folha-app.cjs','rotulo-app.cjs','alertas-app.cjs'],
+ campo:['revisao-app.cjs','revisao-apv.mjs','intervalo-app.mjs','informar-app.mjs','catalogo-app.mjs','folha-app.cjs','rotulo-app.cjs','alertas-app.cjs'],
  // cópias e restauro, sincronização entre aparelhos e funcionamento sem rede
  dados:['copia-app.cjs','restauro-app.mjs','sincronizar-app.cjs','offline-app.cjs','revisao-codex.mjs?']
 };

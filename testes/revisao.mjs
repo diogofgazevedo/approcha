@@ -21,7 +21,7 @@ test('Repetição, linhas duplicadas e planeamentos',()=>{
  const l=[item(1,ids,[X,X]),item(2,['a'],[X]),item(3,['b'],[X],{estado:'Planeado'})];
  assert.equal(resumo(l).n,2);
  assert.equal(resumo(l,'b').n,1);
- assert.deepEqual(anteriores(resumo(l),['b']),{n:1,pendente:false});
+ assert.deepEqual(anteriores(resumo(l),['b']),{n:1,certas:1,pendente:false});
  assert.equal(resumo(l).confirmadas,2);
 });
 test('Uma nota não elimina a advertência enquanto a atribuição for incerta',()=>{

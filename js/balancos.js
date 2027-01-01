@@ -19,24 +19,28 @@ export function receita(lotes){
 
 // Conta a área uma vez por parcela e ano. Uma parcela sem área conhecida
 // impede o cálculo de uma produtividade fiável, mesmo com quilos registados.
+// Uma entrega sem quilos também: o que não se sabe não vale zero. O ano fica `parcial` (`semKg` entregas, `falta` as parcelas),
+// sem t/ha nem comparação com outros anos, e `kg` é só a soma do que se conhece (null se não se conhece nada).
 export function porAno(lotes,areaDe){
  const anos=new Map();
  for(const x of lotes){
   const a=year(x.data);
   if(!a)continue;
-  if(!anos.has(a))anos.set(a,{ano:a,kg:0,n:0,ent:0,tot:0,parc:new Map()});
-  const o=anos.get(a),kg=num(x.kg)||0;
-  o.kg+=kg;o.n++;
+  if(!anos.has(a))anos.set(a,{ano:a,kg:null,n:0,ent:0,tot:0,semKg:0,falta:new Set(),parc:new Map()});
+  const o=anos.get(a),kg=num(x.kg);
+  if(kg==null){o.semKg++;o.falta.add(x.parcela)}else o.kg=(o.kg||0)+kg;
+  o.n++;
   if(x.tot||/^Produção total/.test(x.notas||''))o.tot++;else o.ent++;
-  o.parc.set(x.parcela,(o.parc.get(x.parcela)||0)+kg);
+  const antes=o.parc.get(x.parcela)??null;o.parc.set(x.parcela,kg==null?antes:(antes||0)+kg);
  }
  const serie=[...anos.values()].sort((a,b)=>a.ano.localeCompare(b.ano));
  for(const [i,o] of serie.entries()){
   const areas=[...o.parc.keys()].map(areaDe);
   o.area=areas.every(v=>v>0)?areas.reduce((a,b)=>a+b,0):null;
-  o.tha=o.area?o.kg/1000/o.area:null;
+  o.parcial=o.semKg>0;
+  o.tha=o.area&&!o.parcial&&o.kg!=null?o.kg/1000/o.area:null;
   const anterior=serie[i-1];
-  if(anterior?.kg&&+o.ano===+anterior.ano+1)o.var=(o.kg-anterior.kg)/anterior.kg;
+  if(anterior?.kg&&!o.parcial&&!anterior.parcial&&+o.ano===+anterior.ano+1)o.var=(o.kg-anterior.kg)/anterior.kg;
  }
  return serie;
 }

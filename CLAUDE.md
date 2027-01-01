@@ -10,7 +10,7 @@ App de gestão de um pomar de pera Rocha (Póvoa/Lamas, Cadaval, 5,46 ha, nove p
 
 ## Estrutura
 
-- `index.html` (esqueleto) · `css/estilo.css` · `js/*.js` (`main` navegação/render, `util`, `dados`, `bd`+`config` Supabase/offline, `modelos`, `alertas`, `painel`, `meteo`, `registos`, `tratamentos`, `parcelas`, `graficos`, `stock`, `orcamentos`, `frase`, `historico`, …) · `sw.js` · `sync/` (Python + `alertas.js`) · `worker-tempo/` (Worker à parte: tempo atual e vigia) · `testes/` · `.github/workflows/`.
+- `index.html` (esqueleto) · `css/estilo.css` · `js/*.js` (`main` navegação/render, `util`, `dados`, `bd`+`config` Supabase/offline, `modelos`, `alertas`, `conformidade` (alertas dos registos), `painel`, `meteo`, `registos`, `tratamentos`, `parcelas`, `graficos`, `stock`, `orcamentos`, `frase`, `historico`, …) · `sw.js` · `sync/` (Python + `alertas.js`) · `worker-tempo/` (Worker à parte: tempo atual e vigia) · `testes/` · `.github/workflows/`.
 - Menu = temas de `HUBS` (main.js); rotas (as separadas por + partilham um separador, com filtro por tipo): painel · parcelas+mapa · meteo/previsao/frio+comparar · modelos · tratamentos/produtos+insumos+catalogo · stock/orcamentos · caderno/trabalhos+registos/regas+fertirrega+adubacoes · producoes/calibres · definicoes/estado/estacoes/equipamentos. `#meteorologia` **não** é rota (mostra o Painel).
 - Variáveis de outro módulo não se atribuem: usar o setter exportado (`setCurMod`, `setMode`, `setMetEst`, `setMetDia`, …).
 - Tabelas de valores diários vão dentro de `det(id,titulo,html,sub)` (util.js): gráfico à vista, números atrás de um clique.
@@ -21,6 +21,7 @@ App de gestão de um pomar de pera Rocha (Póvoa/Lamas, Cadaval, 5,46 ha, nove p
 - `node testes/rapido.js` → imprime `OK`. Variantes: `… sync/db`, `… --supabase sync/db`, `… sync/db 2026-05-15`. Sem rede ao jsdelivr: `CHART_JS=<chart.umd.js local>`.
 - Humectação foliar: `python3 testes/test_folha.py` e `node testes/folha-app.cjs`.
 - Revisão e épocas: `node --test testes/revisao.mjs testes/epocas.mjs testes/feridas.mjs` e `node testes/revisao-app.cjs`. Alertas por alvo/parcela, regas e importação: `node --test testes/alertas-regas.mjs testes/parcelas-pendentes.mjs testes/intervalo.mjs testes/culturas.mjs testes/intervalo-app.mjs` e `node testes/alertas-app.cjs`.
+- Informar sem impedir (alertas, stock, produção, campanhas, prazos): `node --test testes/informar-app.mjs` (`RAIZ_APP=<pasta>` corre-o noutra versão da app).
 - Aspeto: `node testes/ecras.cjs [pasta]` (26 ecrãs, telemóvel e computador, claro e escuro, dados inventados; `ecras.cjs - - - regressoes`: só os erros já corrigidos, de 320 a 430 px) e `node testes/offline-app.cjs`.
 - Dados inventados para o `rapido.js`: `node testes/dados.mjs PASTA [dia]`. Catálogo DGAV: `python3 testes/test_catalogo.py` e `node --test testes/catalogo-app.mjs`.
 - **Tudo de uma vez:** `node testes/grupo.mjs` (~1 min; quatro grupos ao mesmo tempo: `servicos`, `painel`, `campo`, `dados`). Só um grupo: `node testes/grupo.mjs campo`; só um teste: `… --so rotulo`. Um teste novo tem de entrar num grupo (`GRUPOS`), senão `testes/grupos.mjs` falha.

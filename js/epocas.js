@@ -122,14 +122,14 @@ export function destaques(ctx,e=fasePainel(ctx.hoje,ctx.marcos,ctx.producoes)){
  }else if(e.id===2){
   linhas=[ult(regas,'Última rega','regas','Última data com rega registada este ano e número de parcelas abrangidas nesse dia.'),ult(calibres,'Medição de calibre','calibres','Data da última medição de calibre e número de parcelas com medições nesse dia.'),ch];
  }else{
-  const P=e.lotes, D=P.filter(r=>r.data===hoje);
-  const total=card('Fruta registada',P.length?kg(soma(P,'kg')):'—',P.length?contagem(P.length,'lote','lotes'):vazio,'producoes','Soma dos quilogramas das colheitas registadas neste ano, de junho até à data selecionada.');
+  const P=e.lotes, D=P.filter(r=>r.data===hoje),sp=ctx.producoes.filter(r=>diaValido(r.data,ano)&&r.data>=ano+'-06-01'&&r.data<=hoje&&!r.tot&&(r.kg==null||r.kg==='')).length;
+  const total=card('Fruta registada',P.length?kg(soma(P,'kg')):'—',[P.length?contagem(P.length,'lote','lotes'):sp?'':vazio,sp?'parcial, '+contagem(sp,'entrega','entregas')+' sem peso':''].filter(Boolean).join(' · '),'producoes','Soma dos quilogramas das colheitas registadas neste ano, de junho até à data selecionada.');
   const cont=parcelas(P);
   const loc=card('Parcelas com fruta',cont?String(cont):'—',cont&&ctx.nParcelas?'de '+ctx.nParcelas+' parcelas':cont?'Com registo':vazio,'producoes','Parcelas distintas com colheitas registadas. Uma entrada parcial não significa que a parcela já esteja colhida por inteiro.');
   if(e.id===3){
    linhas=[card('Colhido hoje',D.length?kg(soma(D,'kg')):'—',D.length?nParc(parcelas(D)):vazio,'producoes','Quantidade registada com a data de hoje. Sem registos, o total do dia fica em aberto.'),total,loc];
   }else{
-   const V=P.filter(r=>valido(r.preco)), parcial=V.length!==P.length;
+   const V=P.filter(r=>valido(r.preco)), parcial=V.length!==P.length||sp>0;
    linhas=[total,loc,card(!V.length?'Receita':parcial?'Receita parcial':'Receita registada',V.length?nf(V.reduce((s,r)=>s+valor(r.kg)*valor(r.preco),0),2)+' €':'—',P.length?V.length+' de '+P.length+' lotes com preço':vazio,'producoes','Quantidade multiplicada pelo preço por kg de cada lote que tem preço registado. '+(V.length?'Os custos não foram deduzidos.':semPrecos+'.'))];
   }
  }

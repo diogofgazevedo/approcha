@@ -24,7 +24,7 @@ export function revisaoCatalogo(){
  for(const l of prodLib()){const L=daLista(l),r=st.get('produtos:'+l.id);if(L.length)out.push({nome:l.nome,onde:['lista habitual',r?`em stock (${fn(r.q,1)} ${r.u})`:''].filter(Boolean),L})}
  for(const x of tratAll().filter(x=>x.estado==='Planeado'))for(const p of x.produtos){
   if(p.tp||!p.nome)continue;const sid=p.sid||libOf(p)?.sid||'',c=catByName(p.nome,sid),us=c&&p.ini?usosPorAlvo(c,p.ini):[];
-  const v=c?null:catHist(p.nome,sid),L=mudancas(p,{c,us,retirado:v?.retirado||'',fora:foraDe(v),dose:doseDe(us,p.ini),hoje:today()});
+  const v=c?null:catHist(p.nome,sid),L=mudancas(p,{c,us,retirado:v?.retirado||'',fora:foraDe(v),dose:doseDe(us,p.ini),hoje:x.data||today()});
   if(L.length)out.push({nome:p.nome,onde:['planeado para '+fdate(x.data)],L:L.map(l=>l.t)})}
  return out}
 

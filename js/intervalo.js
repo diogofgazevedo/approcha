@@ -74,9 +74,10 @@ export const isRelevante=(data,hoje)=>!data||hoje<colheitaDe(data)+'-11-01';
 // A fruta que apanhou o produto já foi toda colhida? Só quando o utilizador disse que a colheita dessa parcela acabou, num dia
 // posterior ao do tratamento. Nem a data, nem uma entrega, nem os quilos chegam: pode haver fruta por apanhar.
 export const isColhida=(data,hoje,concluidas)=>!!data&&(concluidas||[]).some(c=>c.data>data&&c.data<=hoje&&+c.ano>=colheitaDe(data));
-// O que está dito na parcela ({ano: dia}). Não vale um dia futuro ou de outro ano, nem se houver entregas com fruta depois dele.
-export const conclusoes=(colhida,entregas,hoje)=>Object.entries(colhida||{}).map(([ano,data])=>({ano:+ano,data:String(data),
- vale:/^\d{4}-\d\d-\d\d$/.test(data)&&data.startsWith(ano+'-')&&data<=hoje&&!(entregas||[]).some(d=>d>data&&d.startsWith(ano+'-'))}));
+// O que está dito na parcela ({ano: dia}). Não vale um dia futuro ou de outro ano, nem se houver apanhas depois dele. Uma entrega
+// posterior não a desfaz: a fruta pode ter ficado guardada.
+export const conclusoes=(colhida,apanhas,hoje)=>Object.entries(colhida||{}).map(([ano,data])=>({ano:+ano,data:String(data),
+ vale:/^\d{4}-\d\d-\d\d$/.test(data)&&data.startsWith(ano+'-')&&data<=hoje&&!(apanhas||[]).some(d=>d>data&&d.startsWith(ano+'-'))}));
 
 // O que ficou escrito contraria o que a DGAV manda? `d` é o que ela diz desse uso (lerUsos, com todos os usos possíveis em
 // `todos`); 'sem' se o catálogo ainda não está disponível; 'nada' se está, mas o produto não se encontra; ou null se não há
@@ -97,7 +98,7 @@ function contraUso(e,d){
  return d.tipo==='desconhecido'&&e.dias===0&&!/^[-–\s|]*$/.test(String(d.txt||'').split('/')[0])?{t:`registado ${esc}, mas ${diz}, sem explicar`,dias:null}:null}
 
 // Cada fitofármaco de um tratamento, com as parcelas que o levaram (todas as da passagem, se ainda não estiver confirmado).
-//  falta: impede de dizer «Pode colher» · motivo: o registo contraria a DGAV · sazonal: é desta época e dá aviso
+//  falta: impede de dizer «IS cumprido» · motivo: o registo contraria a DGAV · sazonal: é desta época e dá aviso
 export function isProdutos(x,hoje,parcela='',dgav=()=>null){
  const ps=(x.produtos||[]).filter(p=>!p.tp&&p.nome),sabe=Math.max(0,...ps.map(p=>isLinha(p).dias||0)),geral=numero(x.is)||0;
  return ps.filter(p=>abrange(x,p,parcela)).map(p=>{
@@ -107,7 +108,7 @@ export function isProdutos(x,hoje,parcela='',dgav=()=>null){
   const sazonal=isRelevante(x.data,hoje),k=contra(q,dgav(p)),motivo=k?.t||'';
   // com um IS abaixo do da DGAV, a parcela espera pelos dias dela
   const dias=Math.max(e.dias||0,k?.min||0),fim=dias&&x.data?mais(x.data,dias):'',aDecorrer=!!fim&&fim>=hoje;
-  return {x,p,e,ids:parcela?[parcela]:ambito(x,p).ids,fim,corre:aDecorrer,sazonal,motivo,falta:!e.certo||!!k&&(k.dias==null||!x.data||aDecorrer)}})}
+  return {x,p,e,ids:parcela?[parcela]:ambito(x,p).ids,fim,corre:aDecorrer,sazonal,motivo,grave:!!k&&k.dias!=null,falta:!e.certo||!!k&&(k.dias==null||!x.data||aDecorrer)}})}
 // Resumo de uma passagem ou de uma parcela: o último dia de IS e o que está por confirmar
 export const isResumo=L=>({fim:L.map(l=>l.fim).filter(Boolean).sort().pop()||'',falta:L.filter(l=>l.falta),corre:L.filter(l=>l.corre),contra:L.filter(l=>l.motivo)});
 // O que já foi aplicado numa parcela. Uma passagem sem parcelas escritas pode ter sido em qualquer uma.
@@ -123,13 +124,13 @@ const CAMPOS=['c','is','dose','conc','n','vol','ep','cond','lu'];
 export const copiaUsos=us=>us.map(u=>Object.fromEntries(CAMPOS.filter(k=>u[k]).map(k=>[k,u[k]])));
 const junta=(us,ks)=>[...new Set((us||[]).map(u=>ks.map(k=>limpo(u[k])).filter(Boolean).join(' · ')))].sort().join('; ');
 const igualIS=(a,b)=>a.dias===b.dias&&(a.dias!=null||a.tipo===b.tipo);
-// `o`: {c, us, retirado, dose:{dose,un}|null, hoje}. Devolve [{k,t}] com o que mudou; vazio = nada que se veja.
+// `o`: {c, us, retirado, dose:{dose,un}|null, hoje: a data do tratamento}. Devolve [{k,t}] com o que mudou; vazio = nada que se veja.
 export function mudancas(p,{c,us=[],retirado='',fora='',dose=null,hoje=''}){
  if(!c)return [{k:'autorizacao',t:fora?'sem uso autorizado em pereira (só em '+fora+')':retirado?'retirado do catálogo da DGAV para pereira':'não consta do catálogo da DGAV para pereira'}];
  const out=[];
  if(p.ini&&!us.length)return [{k:'autorizacao',t:'já não tem uso autorizado em pereira para '+p.ini}];
- const fimU=us.length&&us.every(u=>u.lu&&u.lu<hoje),fim=c.lu&&c.lu<hoje?c.lu:fimU?us[0].lu:'';
- if(fim)out.push({k:'autorizacao',t:'prazo de utilização terminado em '+fim.split('-').reverse().join('-')});
+ const fimU=us.length&&us.every(u=>u.lu&&u.lu<hoje),fim=c.lu&&c.lu<hoje?c.lu:fimU?us.map(u=>u.lu).sort().pop():'';
+ if(fim)out.push({k:'autorizacao',t:'prazo de utilização terminado em '+fim.split('-').reverse().join('-')+', antes da data do tratamento'});
  if(!us.length)return out;
  const v=p.dgav?.usos,antes=isLinha(p),agora=lerUsos(us);
  if(!igualIS(antes,agora)||(v&&junta(v,['is'])!==junta(us,['is'])))out.push({k:'is',t:`IS: na ficha antiga ${isTexto(antes)}; agora ${isTexto(agora)}${agora.txt?'. A DGAV escreve «'+agora.txt+'»'+(agora.nota?': '+agora.nota:''):''}`});

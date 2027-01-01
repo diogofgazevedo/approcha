@@ -192,7 +192,8 @@ function umRegisto(txt,inteira,partida,hData,hIds){
   if(q.qtd!=null)campos.qtd=q.qtd;if(q.un)campos.un=q.un;if(q.pedir)falta.push(q.pedir);
   falta.push('adubo')}
  if(mid==='fertirrega')falta.push('adubo e quantidade');
- if(mid==='producoes'){campos.kg=N.kg;}
+ // «colhi hoje» diz o dia da apanha; «entreguei» não
+ if(mid==='producoes'){campos.kg=N.kg;campos.apanha=/\bentreg/.test(fold(t))?'':data}
  if(mid==='registos'){if(N.pc!=null)campos.nivel=N.pc;
   if(alvo)campos.alvo=alvo;else falta.push('praga ou doença')}
  const multi=['regas','adubacoes','trabalhos','registos','producoes','fertirrega'].includes(mid);
@@ -202,13 +203,14 @@ function umRegisto(txt,inteira,partida,hData,hIds){
  return lista.map(r=>({...r,todas}));
 }
 
+import {carimbar} from './conformidade.js';
 // ---- guardar ----------------------------------------------------------------
 async function guardar(lista){
  let n=0;
  for(const r of lista){
   const o={...r.campos,id:uid(),frase:r.campos.notas};
   if(r.falta.length)o.rev=1;          // só fica marcado se faltar mesmo alguma coisa
-  await put(r.mid,o);n++}
+  await put(r.mid,r.mid==='tratamentos'?carimbar(o):o);n++}
  return n;
 }
 // Registos que entraram por frase e ainda não foram completados.

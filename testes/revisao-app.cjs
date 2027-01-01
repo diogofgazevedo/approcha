@@ -137,7 +137,7 @@ const db={
   assert.equal(await stock('produtos:x'),46);
   const alterados=await p.evaluate(async()=>{
    const {S}=await import('./js/dados.js');
-   return ['x1','x2'].map(id=>{const {_upd,...r}=S.tratamentos.get(id);return r});
+   return ['x1','x2'].map(id=>{const {_upd,alertas,avisos,...r}=S.tratamentos.get(id);if(!alertas?.em||!Array.isArray(avisos))throw Error('sem alertas');return r});
   });
   assert.deepEqual(alterados,db.tratamentos.map((x,i)=>({...x,produtos:[{...x.produtos[0],parcelas:[i?'b':'a']},x.produtos[1]]})));
   const conta=await p.evaluate(async()=>{
@@ -159,8 +159,8 @@ const db={
   assert.equal(await amb.locator('[data-amb][value="b"]').isChecked(),false);
   await amb.locator('[data-amb][value="a"]').uncheck();
   await p.click('#fs');
-  assert.equal(await p.locator('#dlg').isVisible(),true);
-  await p.click('#fc');
+  await p.locator('#dlg').waitFor({state:'hidden'});
+  await p.waitForFunction(async()=>(await import('./js/dados.js')).S.tratamentos.get('x1').produtos[0].porConfirmar===true);
   console.log('OK · Âmbito por produto, avisos, quantidades, CSV e caderno');
   await abrir('registos');
   for(const valor of ['Não vi sintomas','Vi sintomas','Não observado']){
@@ -172,9 +172,6 @@ const db={
    if(valor==='Não vi sintomas'){
     await foto('registo');
     await p.fill('#f_nivel','4');
-    await p.click('#fs');
-    assert.ok(await p.locator('#dlg').isVisible());
-    await p.fill('#f_nivel','');
    }
    await p.click('#fs');
    await p.locator('#dlg').waitFor({state:'hidden'});
@@ -235,6 +232,6 @@ const db={
   await p.click('#fc');
   console.log('OK · Caderno por pomar, filtros e consulta de tratamento');
   assert.deepEqual(erros,[]);
-  console.log('OK · Observações com data e parcela e validação de contradições');
+  console.log('OK · Observações com data e parcela; contradições guardadas');
  }finally{await b.close()}
 })().catch(err=>{console.error(err);process.exitCode=1});
