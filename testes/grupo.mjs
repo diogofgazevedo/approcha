@@ -14,7 +14,7 @@ const RAIZ=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'..');
 export const GRUPOS={
  // Worker e credenciais, meteorologia, modelos e cálculos, DGAV e privacidade: nada disto abre um navegador
  servicos:['test_copia.py','test_folha.py','test_passagem.py','test_catalogo.py','teste_paginas.py','test_dgav_leitura.py','test_vizinha.py',
-  'privacidade.mjs','grupos.mjs','tempo.mjs','credenciais.mjs','copia.mjs','estado.mjs','alertas-regas.mjs','parcelas-pendentes.mjs','revisao.mjs','epocas.mjs','unidades.mjs','rotulo.mjs','catalogo.mjs','ia.mjs','cruzar.mjs','mista.mjs?'],
+  'privacidade.mjs','grupos.mjs','tempo.mjs','credenciais.mjs','copia.mjs','estado.mjs','alertas-regas.mjs','parcelas-pendentes.mjs','revisao.mjs','epocas.mjs','feridas.mjs','unidades.mjs','rotulo.mjs','catalogo.mjs','ia.mjs','cruzar.mjs','mista.mjs?'],
  // painel, navegação, ditado, sessão simulada, troca de estação e aspeto
  painel:['rapido.js {db}','rapido.js --supabase {db}','rapido.js {maio} 2026-05-15','ditado-app.cjs','troca-app.cjs','leituras.mjs?','ecras.cjs'],
  // tratamentos, produtos e autorizações, folha molhada, rótulos, rega, aplicações, balanços e observações

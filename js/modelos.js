@@ -259,11 +259,15 @@ const FASET={flor:'floração',veg:'rebentos e feridas',repouso:'cancros (repous
 // nas medidas (campo `g`) usa-se esse limiar; nas estações que só guardam a velocidade média horária
 // usa-se um limiar mais baixo (`ventoObs`), porque a média de uma hora fica muito abaixo da rajada:
 // em Lamas o máximo horário medido em 2 anos foi 32 km/h e o percentil 99 foi 21 km/h.
-const traumaDia=(o,pv)=>{const f=P.fogo;
- if(pv&&((pv.g||0)>=f.vento||[96,99].includes(pv.wc)))return true;// 96/99: trovoada com granizo
- if(!o)return false;
- if(o.gmax)return o.gmax>=f.vento;
- const v=o.vmax!=null?o.vmax:Math.max(0,...(o.h||[]).map(x=>x&&x.v||0));return v>=f.ventoObs};
+// Vento medido num dia, hora a hora, a partir das horas e de mais nada: o Calendário, os Modelos e os Episódios
+// recebem o dia em formas diferentes e têm de chegar ao mesmo. Cada hora vale pela rajada, se foi medida (um zero é uma
+// medição), e só pela média quando a rajada falta. Dia completo: 18 h com vento, como `okDay` no calendário de risco.
+const ventoDia=o=>{const f=P.fogo,med=v=>typeof v==='number'&&Number.isFinite(v)&&v>=0,w={raj:null,media:null,nRaj:0,nMedia:0};
+ for(const x of o?.h||[]){if(!x||x.t==null)continue;
+  if(med(x.g)){w.nRaj++;w.raj=Math.max(w.raj??0,x.g)}else if(med(x.v)){w.nMedia++;w.media=Math.max(w.media??0,x.v)}}
+ w.n=w.nRaj+w.nMedia;w.completo=w.n>=18;
+ w.ferida=(w.raj!=null&&w.raj>=f.vento)||(w.media!=null&&w.media>=f.ventoObs);return w};
+const traumaDia=(o,pv)=>!!pv&&((pv.g||0)>=P.fogo.vento||[96,99].includes(pv.wc))||ventoDia(o).ferida;// 96/99: trovoada com granizo
 function mbDay(get,d,ctx){const o=get(d),f=P.fogo;if(!o)return null;let dh=0;for(let j=0;j<f.dias;j++){const x=get(addD(d,-j));if(x)dh+=dhDay(x)}
  const v=get(addD(d,-1)),eip=dh/f.eip*100,H=eip>=100,W=(o.chuva||0)>=f.chuva||(o.molh||0)>=f.molha||(v?.chuva||0)>=f.chuvaV,T=o.tmed!=null&&o.tmed>=f.tmed,n=H+W+T;
  const fase=faseFogo(d),tr=ctx?.trauma?.[d]||false,trJan=ctx?.traumaJan?.[d]||false,quente=(ctx?.dhPV?.[d]??f.traumaDH)>=f.traumaDH;
@@ -278,7 +282,7 @@ function mbDay(get,d,ctx){const o=get(d),f=P.fogo;if(!o)return null;let dh=0;for
  // Fire4CAST, feito para este período. Fica em atenção, nunca em risco alto: não há tratamento a
  // fazer, há vigilância e poda sanitária.
  else lv=f4&&f4.n>=P.f4c.a?1:0;
- return{d,eip,dh,H,W,T,n,tmed:o.tmed,fase,trauma:tr,traumaJan:trJan,fav,f4,flor,lv}}
+ return{d,eip,dh,H,W,T,n,tmed:o.tmed,fase,vento:ventoDia(o),trauma:tr,traumaJan:trJan,fav,f4,flor,lv}}
 const mbTxt=z=>{if(!z)return 'Sem dados.';const f=P.fogo;
  const cond=`EIP ${fn(z.eip,0)} ${z.H?'✓':'(< 100)'} · molhagem ${z.W?'✓':'não'} · T média ${fn(z.tmed,1)} °C ${z.T?'✓':'(< '+fn(f.tmed,1)+')'}`;
  const sint=z.lv===2?` · procure sintomas de ${fdate(addD(z.d,4)).slice(0,5)} a ${fdate(addD(z.d,10)).slice(0,5)} (incubação de 4 a 10 dias; o Maryblyt conta ${f.ddSint} graus-dia acima de ${fn(f.ddBase,1)} °C)`:'';
@@ -288,7 +292,9 @@ const mbTxt=z=>{if(!z)return 'Sem dados.';const f=P.fogo;
   return `${base} · ${cond}${f4}`}
  if(z.fase==='veg'){if(z.lv===2)return `<b>Risco alto nos rebentos:</b> granizo ou vento forte abriram feridas e as condições juntam-se${sint}. Trate nas 24 h seguintes. · ${cond}${f4}`;
   if(z.lv===1)return `Há feridas abertas (acidente ou trabalhos nos últimos ${f.traumaJan} dias) e as condições mantêm-se favoráveis: vigie os rebentos feridos${sint}. · ${cond}${f4}`;
-  if(z.fav)return `Condições favoráveis à bactéria, mas sem flor só há infeção através de feridas (granizo, vento forte, insetos ou cortes). Não pode, não corte nem desponte com tempo húmido. · ${cond}${f4}`;
+  // sem ferida por falta de leituras não é o mesmo que sem ferida
+  const sv=!z.vento||z.vento.completo?'':z.vento.n?` Vento medido só em ${z.vento.n} h deste dia: pode ter havido rajadas que não se viram.`:' Sem medições de vento neste dia: não se sabe se houve feridas.';
+  if(z.fav)return `Condições favoráveis à bactéria, mas sem flor só há infeção através de feridas (granizo, vento forte, insetos ou cortes).${sv} Não pode, não corte nem desponte com tempo húmido. · ${cond}${f4}`;
   return `Condições pouco favoráveis nos rebentos. · ${cond}${f4}`}
  let fl='';
  if(z.flor){const a=z.flor.inf.filter(d=>d<=z.d).length,n=Math.round((Date.parse(z.d)-Date.parse(z.flor.ini))/864e5)+1;
@@ -363,7 +369,7 @@ function stemHoras(H){const dia={},s=P.stemph;let cur=null,seco=0;
    if(R>=o.R){o.R=R;o.W=cur.W;o.T=T;o.ini=cur.ini;o.fc=x.fc}}}
  return dia}
 function diasDeHoras(H){const m=new Map();for(const x of H){let o=m.get(x.d);if(!o)m.set(x.d,o={data:x.d,h:[],fc:0,nObs:0});o.h.push(x);if(x.fc)o.fc=1;else o.nObs++}
- for(const o of m.values()){const T=o.h.map(x=>x.t);o.tmax=Math.max(...T);o.tmed=sum(T)/T.length;o.chuva=sum(o.h.map(x=>x.p||0));o.molh=o.h.filter(wet).length;o.vmax=Math.max(0,...o.h.map(x=>x.v||0));o.gmax=Math.max(0,...o.h.map(x=>x.g||0))}
+ for(const o of m.values()){const T=o.h.map(x=>x.t);o.tmax=Math.max(...T);o.tmed=sum(T)/T.length;o.chuva=sum(o.h.map(x=>x.p||0));o.molh=o.h.filter(wet).length}
  return m}
 const molhado=o=>!!o&&(o.molh>=P.fogo.molha||o.chuva>=0.25);
 // Calibração local dos limiares da estenfiliose.
@@ -546,4 +552,4 @@ function confObs(est,y){
 /* ---------- Alertas de tratamento (Painel, atalho Tratar e notificações no telemóvel) ---------- */
 P.trat={epoca:['03-01','08-31'],prot:10,lavagem:20,janela:14};// dias de proteção de um tratamento; mm de chuva que o lavam; dias em que se vigia a lavagem
 const DOEN=[['ped','Pedrado',/pedrad|venturi/i],['stem','Estenfiliose',/estenf|stemph/i],['fogo','Fogo bacteriano',/fogo|erwin/i]];
-export {P,F4C,INCUB,lembretes,confObs,episodios,dataSint,florAno,florCard,fenObs,faseFogo,FASET,fogoCtx,f4cDia,f4cTxt,interp,wetPeriod,pedrado,stemR,stemIdx,stemHoras,stemLim,dhDay,gd,et0,frutoWin,models,LV,alertsFor,col,fichasDoencas,vModelos,mbDay,mbTxt,janelaCorte,FEN,fen,EPOCA,horas,hIdx,pedHoras,diasDeHoras,molhado,riskCal,RC,RCsel,riskCalCard,rcShow,rcBind,DOEN};
+export {P,F4C,INCUB,lembretes,confObs,episodios,dataSint,florAno,florCard,fenObs,faseFogo,FASET,fogoCtx,traumaDia,ventoDia,f4cDia,f4cTxt,interp,wetPeriod,pedrado,stemR,stemIdx,stemHoras,stemLim,dhDay,gd,et0,frutoWin,models,LV,alertsFor,col,fichasDoencas,vModelos,mbDay,mbTxt,janelaCorte,FEN,fen,EPOCA,horas,hIdx,pedHoras,diasDeHoras,molhado,riskCal,RC,RCsel,riskCalCard,rcShow,rcBind,DOEN};
