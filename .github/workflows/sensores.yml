@@ -20,10 +20,7 @@ jobs:
       SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
     steps:
       - uses: actions/checkout@v4
-      - name: Dados da app (para ver se o que o sensor mede já lá chega)
-        run: python3 sync/supabase.py baixar meteo config
-      - name: Vento das duas estações (ensaio, só leitura; não integrar na main)
-        env: { WU_KEY: '${{ secrets.WU_KEY }}' }
+      - name: Catálogo na base (só leitura; não integrar na main)
         run: |
-          python3 -m venv /tmp/v && /tmp/v/bin/pip install -q numpy
-          /tmp/v/bin/python testes/ensaios/vento_placebo.py
+          python3 sync/supabase.py baixar sifito
+          python3 testes/ensaios/catalogo_ver.py sync/db/sifito.jsonl
