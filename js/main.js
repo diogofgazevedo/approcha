@@ -1,4 +1,4 @@
-import {caderno,ligarCaderno,recentes,pomares,selecionarPomar} from './caderno.js';
+import {caderno,hoje,ligarCaderno,recentes,pomares,selecionarPomar} from './caderno.js';
 import {openFrase} from './frase.js';
 import {vEstado} from './estado.js';
 import {afterAvisos,desligar,rever,vAvisos} from './avisos.js';
@@ -43,8 +43,8 @@ const HUBS=[
  ['tempo','Meteorologia',[['meteo','Meteorologia'],['previsao','Previsão'],['frio','Histórico do tempo',[['frio','Horas de frio'],['comparar','Comparar anos']]]]],
  ['riscos','Riscos',[['modelos','Modelos de risco']]],
  ['tratar','Tratamentos',[['tratamentos','Tratamentos'],['produtos','Produtos',[['produtos','Fitofármacos'],['insumos','Adubos e adjuvantes'],['catalogo','Catálogo DGAV']]]]],
- ['armazem','Stock',[['stock','Stock'],['orcamentos','Orçamentos'],['despesas','Custos']]],
- ['caderno','Caderno de campo',[['caderno','Cronologia'],['trabalhos','Trabalhos e observações',[['trabalhos','Trabalhos'],['registos','Observações']]],['regas','Rega e adubação',[['regas','Regas'],['fertirrega','Fertirrega'],['adubacoes','Adubações']]]]],
+ ['armazem','Stock',[['stock','Stock'],['orcamentos','Orçamentos'],['despesas','Custos',[['despesas','Despesas'],['maquinas','Máquinas']]]]],
+ ['caderno','Caderno de campo',[['caderno','Cronologia'],['trabalhos','Trabalhos e observações',[['trabalhos','Trabalhos'],['registos','Observações'],['ocorrencias','Ocorrências']]],['regas','Rega e adubação',[['regas','Regas'],['fertirrega','Fertirrega'],['adubacoes','Adubações']]]]],
  ['colheita','Colheita',[['producoes','Produções'],['calibres','Calibres']]],
  ['definicoes','Definições',[['definicoes','Definições'],['estado','Estado do sistema'],['estacoes','Estações'],['equipamentos','Equipamentos']]]
 ];
@@ -162,7 +162,7 @@ function render(){
    h.insertAdjacentHTML('beforebegin',`<div class="diDiaHoje"><h1>${titulo}${nome?', '+esc(nome):''}</h1><p>${esc(data.textContent)}</p></div>`);
    marca.remove();data.remove();
   }
-  $('#pRec').innerHTML=recentes();
+  $('#pRec').innerHTML=recentes();$('#pHoje').innerHTML=hoje();
  }
  if(r==='parcelas'){
   m.querySelector('#pomaresAqui')?.insertAdjacentHTML('afterend',pomares());
@@ -228,8 +228,8 @@ async function saveFile(name,text,type){
 function csvOf(m){
  const r=rowsOf(m),ks=m.f.map(f=>f[0]);
  const q=v=>{v=v==null?'':String(v);return /[;"\n]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v};
- const al=['producoes','registos','regas','adubacoes','trabalhos','calibres','despesas'].includes(m.id);
- return [[...m.f.map(f=>f[1]),...(al?['Alertas']:[])].join(';'),...r.map(x=>[...ks.map(k=>{const ty=m.f.find(f=>f[0]===k)[2];return q(ty==='parcela'?ondeTxt(x)||(m.id==='despesas'?'Toda a exploração':''):ty==='estacao'?ename(x[k]):x[k])}),...(al?[q(alertasTxt(alertas(m.id,x)))]:[])].join(';'))].join('\n');
+ const al=['producoes','registos','regas','adubacoes','trabalhos','calibres','despesas','ocorrencias','maquinas'].includes(m.id);
+ return [[...m.f.map(f=>f[1]),...(al?['Alertas']:[])].join(';'),...r.map(x=>[...ks.map(k=>{const ty=m.f.find(f=>f[0]===k)[2];return q(ty==='parcela'?ondeTxt(x)||(['despesas','ocorrencias'].includes(m.id)?'Toda a exploração':''):ty==='estacao'?ename(x[k]):x[k])}),...(al?[q(alertasTxt(alertas(m.id,x)))]:[])].join(';'))].join('\n');
 }
 
 /* ---------- eventos ---------- */
@@ -297,13 +297,23 @@ document.addEventListener('click',e=>{
  if(t.dataset.new)openForm(t.dataset.new);
  else if(t.dataset.edit)openForm(curMod.id,S[curMod.id].get(t.dataset.edit));
  else if(t.dataset.copy)openForm(curMod.id,S[curMod.id].get(t.dataset.copy),true);
- else if(t.dataset.del){const x=S[curMod.id].get(t.dataset.del);del(curMod.id,t.dataset.del);if(curMod.id==='registos')limparFotos(x)}
+ else if(t.dataset.del){const x=S[curMod.id].get(t.dataset.del);del(curMod.id,t.dataset.del);limparFotos(curMod.id,x)}
  else if(t.dataset.delmet)del('meteo',t.dataset.delmet);
  else if(t.dataset.sort){const k=t.dataset.sort;if(flt.sort===k)flt.dir*=-1;else{flt.sort=k;flt.dir=-1}render()}
 });
 let lastR=null;
 window.addEventListener('hashchange',()=>{const r=route();if(r!==lastR){flt.q='';flt.sort=null;flt.dir=MOD[r]&&!MOD[r].date?1:-1;flt.estado='';lastR=r}render();window.scrollTo(0,0)});
-$('#dlg').addEventListener('close',()=>setTimeout(render,0));
+$('#dlg').addEventListener('close',()=>{SUJA=false;setTimeout(render,0)});
+// Fechar uma ficha com coisas escritas pergunta primeiro: no campo um toque ao lado apagava tudo.
+// Só o que a pessoa escreveu conta (isTrusted); guardar nunca passa por aqui.
+let SUJA=false;
+const perguntaSair=()=>{const F=$('#frm');F.querySelector('.sairQ')?.remove();F.insertAdjacentHTML('beforeend','<div class="sairQ" role="alertdialog" aria-label="Fechar sem guardar?"><b>Fechar sem guardar?</b><span class="note">O que escreveu perde-se.</span><div class="row"><button type="button" class="btn p" data-fica>Continuar a escrever</button><button type="button" class="btn x" data-sai>Fechar sem guardar</button></div></div>');F.querySelector('[data-fica]').focus()};
+for(const ev of['input','change'])$('#frm').addEventListener(ev,e=>{if(e.isTrusted&&$('#frm').querySelector('#fs'))SUJA=true},true);
+$('#frm').addEventListener('click',e=>{
+ if(e.target.closest('[data-fica]')){e.stopPropagation();$('#frm .sairQ').remove();return}
+ const sai=e.target.closest('[data-sai]');if(sai){e.stopPropagation();SUJA=false;($('#frm #fx')||$('#frm #fc')).click();return}
+ if(SUJA&&e.target.closest('#fx,#fc')){e.preventDefault();e.stopPropagation();perguntaSair()}},true);
+$('#dlg').addEventListener('cancel',e=>{if(SUJA){e.preventDefault();perguntaSair()}},true);
 const REDE={n:0,offline:false};
 let tT;function toast(msg,btn,fnc){if(REDE.offline&&/guardad|apagad/i.test(msg))msg+=' no telemóvel · vai ser enviado quando houver rede';$('#tmsg').textContent=msg;const b=$('#tbtn');b.textContent=btn||'';b.style.display=btn?'':'none';b.onclick=()=>{fnc&&fnc();$('#toast').style.display='none'};$('#toast').style.display='flex';clearTimeout(tT);tT=setTimeout(()=>$('#toast').style.display='none',btn?7000:3000)}
 matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change',render);

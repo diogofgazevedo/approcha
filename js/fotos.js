@@ -36,5 +36,5 @@ export function blocoFotos(rec){
    if(L.length)o.fotos=L.map(f=>f.id);else delete o.fotos}
  }}
 // Apagada a observação, as fotografias só saem passado o tempo de a repor com «Anular».
-export function limparFotos(x){if(!DB||!x?.fotos?.length)return;
- setTimeout(async()=>{if(S.registos.has(x.id))return;for(const id of x.fotos)try{await col(x.id).doc(id).delete()}catch(e){}},30000)}
+export function limparFotos(mid,x){if(!DB||!x?.fotos?.length)return;
+ setTimeout(async()=>{if(S[mid]?.has(x.id))return;for(const id of x.fotos)try{await col(x.id).doc(id).delete()}catch(e){}},30000)}

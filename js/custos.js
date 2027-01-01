@@ -12,7 +12,7 @@ export function custoAdubacao(x){
  const l=insLib().find(i=>fold(i.nome)===fold(x.adubo)),t=quantidade(x.qtd,unidadeEfetiva(x).un),a=area(x.parcela);
  if(!l||num(l.preco)==null||t.motivo||t.ha&&!a)return null;
  return (t.ha?t.v*a:t.v)*num(l.preco)}
-export const GR=[['trat','Tratamentos'],['adubo','Adubos'],['trab','Trabalhos'],['desp','Despesas']];
+export const GR=[['trat','Tratamentos'],['adubo','Adubos'],['trab','Trabalhos'],['desp','Despesas e máquinas']];
 export function custosAno(ano){
  const P=all('parcelas').map(p=>p.id),R=new Map(P.map(p=>[p,{trat:0,adubo:0,trab:0,desp:0}])),tot={trat:0,adubo:0,trab:0,desp:0},falta={trat:0,adubo:0,trab:0,desp:0};let porRepartir=0;
  // v: custo do registo todo; reparte-se pela área das parcelas a que pertence
@@ -26,6 +26,8 @@ export function custosAno(ano){
  for(const x of all('adubacoes'))if(doAno(x))junta('adubo',x,custoAdubacao(x));
  for(const x of all('trabalhos'))if(x.estado!=='Planeado'&&doAno(x))junta('trab',x,num(x.custo));
  for(const x of all('despesas'))if(doAno(x))junta('desp',x,num(x.valor));
+ // só quando tem custo: uma leitura do contador não é uma despesa por confirmar
+ for(const x of all('maquinas'))if(doAno(x)&&num(x.custo)!=null)junta('desp',x,num(x.custo));
  // quilos: só valem para o €/kg se não faltar o peso de nenhuma entrega
  const kg=new Map(),sem=new Set();let K=0,semK=false;
  for(const y of all('producoes'))if(String(anoColhido(y))===String(ano)){const v=num(y.kg);if(v==null){sem.add(y.parcela);semK=true}else{kg.set(y.parcela,(kg.get(y.parcela)||0)+v);K+=v}}
@@ -41,4 +43,13 @@ export function vCustos(){
   ${C.nFalta?`<p class="note">${C.nFalta} ${C.nFalta===1?'registo não tem':'registos não têm'} preço ou custo e por isso o total está incompleto. Os preços dos produtos põem-se em Produtos e em Adubos, ou ao dar entrada de uma fatura.</p>`:''}
   ${C.porRepartir>.005?`<p class="note">${eur(C.porRepartir)} não se repartem por parcela: falta a área ou a parcela.</p>`:''}
   ${det('tbCustos','Ver por parcela',`<div class="scroll"><table><thead><tr><th>Parcela</th>${GR.map(g=>`<th class="n">${g[1]}</th>`).join('')}<th class="n">Total</th><th class="n">€/ha</th><th class="n">€/kg</th></tr></thead><tbody>${ps.map(({p,c,t,k})=>`<tr><td>${esc(p.nome)}</td>${GR.map(g=>`<td class="n">${eur(c[g[0]])}</td>`).join('')}<td class="n"><b>${eur(t)}</b></td><td class="n">${area(p.id)?eur(t/area(p.id)):'—'}</td><td class="n">${k?fn(t/k,3)+' €':'—'}</td></tr>`).join('')}</tbody></table></div>`,ps.length+' parcelas')}
-  <p class="note">Ano civil. O que é de várias parcelas divide-se pela área. Não ponha o mesmo gasto em Trabalhos e em Despesas, senão conta duas vezes.</p></div>`}
+  <p class="note">Ano civil. O que é de várias parcelas divide-se pela área. Não ponha o mesmo gasto em dois sítios (Trabalhos, Despesas ou Máquinas), senão conta duas vezes.</p></div>`}
+// Gasóleo por hora de cada máquina: o que se meteu depois da primeira leitura, a dividir pelas horas entre leituras.
+// Só com duas leituras do contador em abastecimentos, e a subir; senão não se diz.
+export function consumo(L){
+ const A=L.filter(x=>x.tipo==='Abastecimento'&&num(x.horas)!=null).sort((a,b)=>num(a.horas)-num(b.horas)),h=A.length>1?num(A.at(-1).horas)-num(A[0].horas):0;
+ const ini=A[0]?.data,fim=A.at(-1)?.data,M=L.filter(x=>x.tipo==='Abastecimento'&&x.data>=ini&&x.data<=fim&&x!==A[0]);
+ return h>0&&M.length&&M.every(x=>num(x.litros)!=null)?sum(M.map(x=>num(x.litros)))/h:null}
+export function vMaquinas(){
+ const M=new Map();for(const x of all('maquinas')){const k=x.maquina||'Por confirmar';M.has(k)?M.get(k).push(x):M.set(k,[x])}if(!M.size)return '';
+ return `<div class="card" style="margin-bottom:16px"><h2>Por máquina</h2><div class="scroll"><table><thead><tr><th>Máquina</th><th class="n">Contador</th><th class="n">Gasóleo</th><th class="n">L por hora</th><th class="n">Custo</th></tr></thead><tbody>${[...M].map(([k,L])=>{const h=L.map(x=>num(x.horas)).filter(v=>v!=null),c=consumo(L);return `<tr><td>${esc(k)}</td><td class="n">${h.length?fn(Math.max(...h),0)+' h':'—'}</td><td class="n">${fn(sum(L.map(x=>num(x.litros)||0)),0)} L</td><td class="n">${c==null?'—':fn(c,1)}</td><td class="n">${eur(sum(L.map(x=>num(x.custo)||0)))}</td></tr>`}).join('')}</tbody></table></div><p class="note">Os litros por hora aparecem com dois abastecimentos em que se apontou o contador, com o depósito cheio das duas vezes.</p></div>`}

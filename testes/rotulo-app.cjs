@@ -56,7 +56,8 @@ const db={parcelas:[{id:'a',nome:'N',area:1}],config:[{id:'geral',estacao:'e'}],
  assert.equal(await p.inputValue('[data-c=zn]'),'0,085');assert.match(await p.inputValue('[data-c=nome]'),/duramon liquido unica/i);   // o nome lido no rótulo manda; o catálogo não o substitui
  assert.match(await p.locator('.rt-row:has([data-c=zn])').innerText(),/confirmar/);
  assert.match(await p.locator('.rt-cmp').innerText(),/igual/);
- await p.click('#fc');await p.waitForTimeout(100);
+ await p.click('#fc');await p.click('[data-sai]');   // com escolhas feitas, pergunta antes de fechar
+ await p.waitForTimeout(100);
  assert.equal(await p.evaluate(async()=>(await import('./js/dados.js')).S.insumos.size),antes);               // cancelar não grava
  await p.evaluate(()=>{window.__reset(2)});await p.click('#bRot');
  await p.setInputFiles('#rtGal',[{name:'c.png',mimeType:'image/png',buffer:png}]);await p.click('#rtLer');await p.waitForSelector('#rtProd',{timeout:15000});

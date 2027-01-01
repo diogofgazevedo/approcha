@@ -1,5 +1,7 @@
 # Estado do projeto — 31-12-2026
 
+**Por publicar (ramo `claude/registo-diario-2`, cache `approcha-v12`): segunda revisão do registo.** Cada quantidade fica com a sua parcela, «menos na…» exclui, nada do que se dita se perde (nota), Ocorrências e Máquinas, colheita por linhas, aviso ao fechar sem guardar, registos iguais, «Apontou hoje» no Painel.
+
 **Publicado a 1-1-2027 (cache `approcha-v11`): registo do dia a dia.** Versão anterior, para reverter: `ef7386c`. Frases corrigidas, um só registo para várias parcelas, rega pelo débito, «Já fiz» e «Falta completar», modelo DGAV em Excel, custos e fotografias. Detalhe em `docs/REFERENCIA.md`. Os trabalhos antigos repetidos por parcela só levam um alerta: corrigi-los na base real precisa de autorização.
 
 **Publicadas a 1-1-2027 (cache `approcha-v10`): notificações da própria app** (`docs/NOTIFICACOES.md`). Desligadas até o dono criar o segredo `PUSH_SEGREDO`; falta depois provar a entrega no telemóvel dele.

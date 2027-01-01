@@ -9,28 +9,29 @@ import {aOfT} from './parcelas.js';
 import {carimbar} from './conformidade.js';
 const onde=x=>ondeTxt(x)||'sem parcela';
 // por fazer: o que já devia estar feito e os próximos 7 dias
-export const porFazer=()=>[...tratAll().filter(x=>x.estado==='Planeado').map(x=>['tratamentos',x]),...all('trabalhos').filter(x=>x.estado==='Planeado').map(x=>['trabalhos',x])]
+export const porFazer=()=>[...tratAll().filter(x=>x.estado==='Planeado').map(x=>['tratamentos',x]),...['trabalhos','fertirrega'].flatMap(m=>all(m).filter(x=>x.estado==='Planeado').map(x=>[m,x]))]
  .filter(([,x])=>!x.data||x.data<=addD(today(),7)).sort((a,b)=>(a[1].data||'').localeCompare(b[1].data||''));
 // por completar: o que entrou por frase com algo em falta, e a fruta entregue há pouco ainda sem os quilos do recibo
 export function aCompletar(){
  const L=porCompletar().map(([mid,x])=>[mid,x,(x.faltam||[]).join(', ')||'dados']),ja=new Set(L.map(l=>l[1].id)),d=addD(today(),-60);
  for(const x of all('producoes'))if(!ja.has(x.id)&&!x.tot&&num(x.kg)==null&&x.data>=d)L.push(['producoes',x,'quilos do recibo']);
  return L.sort((a,b)=>(b[1].data||'').localeCompare(a[1].data||''))}
-const nome=(mid,x)=>mid==='tratamentos'?x.produto||'Tratamento':mid==='trabalhos'||mid==='despesas'?x.tipo||MOD[mid].sing:mid==='producoes'?'Colheita'+(num(x.palotes)!=null?' · '+fn(x.palotes,Number.isInteger(num(x.palotes))?0:1)+' palotes':''):MOD[mid].sing[0].toUpperCase()+MOD[mid].sing.slice(1);
+const nome=(mid,x)=>mid==='tratamentos'?x.produto||'Tratamento':mid==='fertirrega'?x.adubo||'Fertirrega':['trabalhos','despesas','ocorrencias','maquinas'].includes(mid)?x.tipo||MOD[mid].sing:mid==='producoes'?'Colheita'+(num(x.palotes)!=null?' · '+fn(x.palotes,Number.isInteger(num(x.palotes))?0:1)+' palotes':''):MOD[mid].sing[0].toUpperCase()+MOD[mid].sing.slice(1);
 const lista=(L,f)=>L.slice(0,5).map(f).join('')+(L.length>5?`<details class="diMais"><summary>Mais ${L.length-5}</summary><div class="steps">${L.slice(5).map(f).join('')}</div></details>`:'');
 export function diaCard(){
  const F=porFazer(),C=aCompletar();if(!F.length&&!C.length)return '';
- return `<div class="card sec" id="diaCard">${F.length?`<h2>Por fazer</h2><div class="steps" style="margin-top:12px">${lista(F,([mid,x])=>`<div class="step"><button type="button" class="diN" data-ficha="${mid}:${esc(x.id)}"><b>${esc(nome(mid,x))}</b><span class="note">${esc(onde(x))} · ${x.data?fdate(x.data):'sem data'}${x.data&&x.data<today()?' · em atraso':''}</span></button><button type="button" class="btn sm p" data-feito="${mid}:${esc(x.id)}">Já fiz</button></div>`)}</div>`:''}
-  ${C.length?`<h2${F.length?' style="margin-top:18px"':''}>Falta completar</h2><div class="steps" style="margin-top:12px">${lista(C,([mid,x,q])=>`<div class="step"><button type="button" class="diN" data-ficha="${mid}:${esc(x.id)}"><b>${esc(nome(mid,x))}</b><span class="note">${esc(onde(x))} · ${fdate(x.data)} · falta ${esc(q)}</span></button><button type="button" class="btn sm" data-ficha="${mid}:${esc(x.id)}">Completar</button></div>`)}</div>`:''}</div>`}
+ return `<div class="card sec" id="diaCard">${F.length?`<h2>Por fazer</h2><div class="steps" style="margin-top:12px">${lista(F,([mid,x])=>`<div class="step"><button type="button" class="diN" data-abrir="${mid}:${esc(x.id)}"><b>${esc(nome(mid,x))}</b><span class="note">${esc(onde(x))} · ${x.data?fdate(x.data):'sem data'}${x.data&&x.data<today()?' · em atraso':''}</span></button><button type="button" class="btn sm p" data-feito="${mid}:${esc(x.id)}">Já fiz</button></div>`)}</div>`:''}
+  ${C.length?`<h2${F.length?' style="margin-top:18px"':''}>Falta completar</h2><div class="steps" style="margin-top:12px">${lista(C,([mid,x,q])=>`<div class="step"><button type="button" class="diN" data-abrir="${mid}:${esc(x.id)}"><b>${esc(nome(mid,x))}</b><span class="note">${esc(onde(x))} · ${fdate(x.data)} · falta ${esc(q)}</span></button><button type="button" class="btn sm" data-abrir="${mid}:${esc(x.id)}">Completar</button></div>`)}</div>`:''}</div>`}
 // «Já fiz» pergunta só o que o plano não sabe. Nada é obrigatório além da data: o que faltar fica com alerta.
 export function openFeito(mid,id){
  const x0=S[mid]?.get(id);if(!x0){toast('Esse registo já não existe');return}
- const trat=mid==='tratamentos',x=trat?TN(x0):x0,c=cfg(),agora=new Date().toTimeString().slice(0,5),ar=trat?num(x.area)||num(aOfT(x)):null;
+ const trat=mid==='tratamentos',fert=mid==='fertirrega',x=trat?TN(x0):x0,c=cfg(),agora=new Date().toTimeString().slice(0,5),ar=trat?num(x.area)||num(aOfT(x)):null;
  const litros=trat?num(x.caldaTotal)??(num(x.calda)!=null&&ar?Math.round(num(x.calda)*ar*100)/100:null):null;
  $('#frm').innerHTML=`<div class="row" style="justify-content:space-between"><h2>Já fiz</h2><button type="button" class="btn sm" id="fx">Fechar</button></div>
  <p class="note" style="margin:0 0 10px"><b>${esc(nome(mid,x))}</b> · ${esc(onde(x))}</p>
  <div class="fg"><label>Dia<input type="date" name="data" value="${today()}" max="${today()}" required></label>
  ${trat?`<label>Hora de início<input type="time" name="hora" value="${agora}"></label><label>Litros de calda gastos<input name="litros" type="number" step="any" inputmode="decimal" value="${litros??''}"></label>${x.operador?'':`<label>Quem aplicou<input name="operador" value="${esc(c.operador||'')}"></label>`}`
+ :fert?`<label>Duração (h)<input name="horas" type="number" step="any" inputmode="decimal" value="${x.horas??''}"></label><label>Água gasta (m³)<input name="agua" type="number" step="any" inputmode="decimal" value="${x.agua??''}"></label>`
  :`<label>Horas de trabalho (somadas de todos)<input name="horas" type="number" step="any" inputmode="decimal" value="${x.horas??''}"></label>`}</div>
  <p class="note" id="fQ" aria-live="polite"></p>
  <div class="row qbt"><button type="button" class="btn" id="fcomp">Abrir a ficha</button><button class="btn p" id="fs">Guardar</button></div>`;
@@ -46,9 +47,10 @@ export function openFeito(mid,id){
    if(!x0.meteo){const m=meteoAt(o.data,o.hora);if(m)o.meteo={t:m.t??null,hr:m.hr??null,v:m.v??null}}
    if(o.faltam){o.faltam=o.faltam.filter(f=>!(f==='litros gastos'&&l!=null)&&f!=='data');if(!o.faltam.length){delete o.rev;delete o.faltam}}
    if(l==null){o.rev=1;o.faltam=[...new Set([...(o.faltam||[]),'litros gastos'])]}}
+  else if(fert)Object.assign(o,{estado:'Realizado',horas:num(E.horas.value),agua:num(E.agua.value)});
   else{o.estado='Feito';o.horas=num(E.horas.value)}
-  F.oninput=null;$('#dlg').close();await put(mid,trat?carimbar(o,{antes:x0}):o);toast(trat?'Tratamento dado como feito':'Trabalho dado como feito')};
+  F.oninput=null;$('#dlg').close();await put(mid,trat?carimbar(o,{antes:x0}):o);toast(trat?'Tratamento dado como feito':fert?'Fertirrega dada como feita':'Trabalho dado como feito')};
  $('#dlg').showModal()}
 const ficha=(mid,id)=>mid==='tratamentos'?S[mid].get(id)&&openTrat(S[mid].get(id)):abrirFicha(mid,id);
-document.addEventListener('click',e=>{const b=e.target.closest?.('[data-feito],[data-ficha]');if(!b)return;
- const[mid,...id]=(b.dataset.feito||b.dataset.ficha).split(':');b.dataset.feito?openFeito(mid,id.join(':')):ficha(mid,id.join(':'))});
+document.addEventListener('click',e=>{const b=e.target.closest?.('[data-feito],[data-abrir]');if(!b)return;
+ const[mid,...id]=(b.dataset.feito||b.dataset.abrir).split(':');b.dataset.feito?openFeito(mid,id.join(':')):ficha(mid,id.join(':'))});

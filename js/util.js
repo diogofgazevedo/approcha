@@ -24,7 +24,7 @@ const BBCH=['A – Repouso vegetativo (00)','B – Pré-abrolhamento (51)','C �
 const FEN_ANT={'A – Repouso (00)':0,'B – Gomo inchado (51)':1,'C – Ponta verde (53)':2,'C3 – Orelha de rato (54)':3,'D – Botões visíveis (55)':4,'E – Botões separados (57)':6,'E2 – Balão (59)':6,'F – Início floração (60)':7,'G – Queda de pétalas (67)':9,'H – Vingamento (69)':10,'I – Fruto jovem (71)':11,'J – Crescimento do fruto (72-79)':12,'Maturação (81-87)':13};
 const fenNorm=v=>{const s=String(v||'').trim();if(!s||BBCH.includes(s))return s;if(FEN_ANT[s]!==undefined)return BBCH[FEN_ANT[s]];const l=(s.match(/^([A-K]\d?)\s*[–-]/)||[])[1];return l?(BBCH.find(x=>x.startsWith(l+' '))||s):s};
 const EQT=['Trator','Pulverizador / atomizador','Pulverizador de barras (herbicida)','Destroçador / corta-mato','Fresa / grade / escarificador','Plataforma de poda / colheita','Reboque','Motoroçadora','Tesoura de poda elétrica','Equipamento de rega / fertirrega','Outro'];
-const TRAB=['Poda','Monda de frutos','Colheita','Mobilização do solo (gradar, fresar)','Corte de erva / destroçador','Aplicação de herbicida','Montagem de armadilhas','Manutenção da rega','Plantação / retancha','Enxertia','Atar / conduzir','Reparações','Outro'];
+const TRAB=['Poda','Monda de frutos','Colheita','Mobilização do solo (gradar, fresar)','Corte de erva / destroçador','Aplicação de herbicida','Montagem de armadilhas','Recolha de armadilhas','Manutenção da rega','Plantação / retancha','Enxertia','Atar / conduzir','Reparações','Outro'];
 
 /* Módulos de registo: para acrescentar um novo módulo basta juntar um objeto a esta lista. */
 const MODS=[
@@ -38,7 +38,7 @@ const MODS=[
  f:[['nome','Nome','text',1],['tipo','Tipo','select',1,EQT],['marca','Marca / modelo','text'],['matricula','Matrícula / n.º de série','text'],['ano','Ano','number'],['cap','Depósito (L)','number'],['potencia','Potência (cv)','number'],['horas','Horas no contador','number'],['ipp','Inspeção válida até','date'],['seguro','Seguro válido até','date'],['revisao','Próxima revisão','date'],['valor','Valor de compra (€)','number'],['notas','Notas','textarea']],
  cols:['nome','tipo','marca','matricula','ano','cap','ipp','seguro','revisao']},
 {id:'tratamentos',t:'Tratamentos',sing:'tratamento',grp:'Caderno de campo',ic:'M5 21l6-6M14 4l6 6-7 7-6-6zM16 2l6 6',date:'data',
- f:[['data','Data','date',1],['parcela','Parcela','parcela',1],['alvo','Inimigo / finalidade','select',1,ALVOS],['produto','Produto comercial','text',1],['substancia','Substância ativa','text'],['dose','Dose','text'],['calda','Volume de calda (L/ha)','number'],['area','Área tratada (ha)','number'],['is','Intervalo de segurança (dias)','number'],['estado','Estado fenológico','select',0,BBCH],['operador','Operador','text'],['condicoes','Condições / equipamento','text'],['notas','Notas','textarea']],
+ f:[['data','Data','date',1],['parcela','Parcela','parcela'],['alvo','Inimigo / finalidade','select',1,ALVOS],['produto','Produto comercial','text',1],['substancia','Substância ativa','text'],['dose','Dose','text'],['calda','Volume de calda (L/ha)','number'],['area','Área tratada (ha)','number'],['is','Intervalo de segurança (dias)','number'],['estado','Estado fenológico','select',0,BBCH],['operador','Operador','text'],['condicoes','Condições / equipamento','text'],['notas','Notas','textarea']],
  cols:['data','parcela','alvo','produto','dose','is','_isfim']},
 {id:'produtos',t:'Produtos fitofarmacêuticos',sing:'produto',grp:'Caderno de campo',ic:'M9 3h6M10 3v6l-5 9a2 2 0 0 0 2 3h10a2 2 0 0 0 2-3l-5-9V3M7 14h10',
  f:[['nome','Nome comercial','text',1],['subst','Substância(s) ativa(s)','text'],['apv','N.º de autorização (DGAV)','text'],['tipo','Tipo','select',0,['Fungicida','Inseticida','Acaricida','Bactericida','Herbicida','Regulador de crescimento','Adjuvante','Fertilizante foliar','Outro']],['grupo','Grupo FRAC / IRAC / HRAC','text'],['dose','Dose habitual','number'],['un','Unidade da dose','select',0,['L/ha','kg/ha','mL/ha','g/ha','mL/hL','g/hL','L/hL','kg/hL']],['is','Intervalo de segurança (dias)','number'],['maxap','N.º máximo de aplicações por ano','number'],['preco','Preço (€ por L ou kg)','number'],['alvos','Inimigos autorizados','text'],['notas','Notas','textarea']],
@@ -49,32 +49,38 @@ const MODS=[
 {id:'entradas',t:'Stock',sing:'entrada',grp:'Tratamentos',ic:'M3 8l9-5 9 5v10l-9 5-9-5zM3 8l9 5 9-5M12 13v10',date:'data',
  f:[['data','Data','date',1],['fornecedor','Fornecedor','text'],['fatura','N.º da fatura','text'],['notas','Notas','textarea']],cols:['data','fornecedor','fatura']},
 {id:'regas',t:'Regas',sing:'rega',grp:'Caderno de campo',ic:'M12 3s6 7 6 11a6 6 0 0 1-12 0c0-4 6-11 6-11z',date:'data',
- f:[['data','Data','date',1],['parcela','Parcela','parcela',1],['horas','Duração (h)','number'],['mm','Dotação (mm)','number'],['m3','Volume (m³)','number'],['notas','Notas','textarea']],
+ f:[['data','Data','date',1],['parcela','Parcela','parcela'],['horas','Duração (h)','number'],['mm','Dotação (mm)','number'],['m3','Volume (m³)','number'],['notas','Notas','textarea']],
  cols:['data','parcela','horas','mm','m3']},
 {id:'fertirrega',t:'Fertirrega',sing:'fertirrega',grp:'Caderno de campo',ic:'M12 3s5 6 5 10a5 5 0 0 1-10 0c0-4 5-10 5-10zM4 21h16M9 14h6',date:'data',
  f:[['data','Data','date',1],['notas','Notas','textarea']],cols:['data']},
 {id:'adubacoes',t:'Adubações',sing:'adubação',grp:'Caderno de campo',ic:'M4 20h16M6 20V10h12v10M9 10V5h6v5',date:'data',
- f:[['data','Data','date',1],['parcela','Parcela','parcela',1],['adubo','Adubo / produto','text',1],['tipo','Aplicação','select',0,['Fertirrega','Solo (a lanço)','Solo (localizada)','Foliar','Corretivo']],['qtd','Quantidade','number'],['un','Unidade da quantidade','select',0,['kg/ha','L/ha','g/ha','mL/ha','kg','L']],['n','N (kg/ha)','number'],['p','P₂O₅ (kg/ha)','number'],['k','K₂O (kg/ha)','number'],['ca','CaO (kg/ha)','number'],['notas','Notas','textarea']],
+ f:[['data','Data','date',1],['parcela','Parcela','parcela'],['adubo','Adubo / produto','text'],['tipo','Aplicação','select',0,['Fertirrega','Solo (a lanço)','Solo (localizada)','Foliar','Corretivo']],['qtd','Quantidade','number'],['un','Unidade da quantidade','select',0,['kg/ha','L/ha','g/ha','mL/ha','kg','L']],['n','N (kg/ha)','number'],['p','P₂O₅ (kg/ha)','number'],['k','K₂O (kg/ha)','number'],['ca','CaO (kg/ha)','number'],['notas','Notas','textarea']],
  cols:['data','parcela','adubo','tipo','qtd','n','p','k']},
 {id:'trabalhos',t:'Trabalhos',sing:'trabalho',grp:'Caderno de campo',ic:'M14 6l4 4M3 21l7-7M10 14l7-7 3 3-7 7z',date:'data',
- f:[['data','Data','date',1],['parcela','Parcela','parcela',1],['tipo','Trabalho','select',1,TRAB],['estado','Estado','select',0,['Feito','Planeado']],['quem','Quem fez','quem'],['pessoas','N.º de pessoas','number'],['horas','Horas de trabalho (somadas de todos)','number'],['maquina','Máquina / alfaia','equip'],['custo','Custo (€)','number'],['notas','Notas','textarea']],
+ f:[['data','Data','date',1],['parcela','Parcela','parcela'],['tipo','Trabalho','select',0,TRAB],['estado','Estado','select',0,['Feito','Planeado']],['quem','Quem fez','quem'],['pessoas','N.º de pessoas','number'],['horas','Horas de trabalho (somadas de todos)','number'],['maquina','Máquina / alfaia','equip'],['custo','Custo (€)','number'],['notas','Notas','textarea']],
  cols:['data','parcela','tipo','estado','quem','pessoas','horas','custo']},
 {id:'despesas',t:'Custos',sing:'despesa',grp:'Resultados',ic:'M4 6h16v12H4zM8 12h.01M16 12h.01M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z',date:'data',
  f:[['data','Data','date',1],['tipo','Tipo de despesa','select',0,['Combustível','Mão de obra','Peças e reparações','Energia e água','Serviços e alugueres','Seguros e impostos','Outra']],['valor','Valor (€)','number'],['fornecedor','A quem','text'],['parcela','Parcela','parcela'],['fatura','N.º da fatura ou recibo','text'],['maquina','Máquina / alfaia','equip'],['notas','Notas','textarea']],
  cols:['data','tipo','valor','fornecedor','parcela','fatura']},
 {id:'registos',t:'Observações',sing:'observação',grp:'Caderno de campo',ic:'M4 4h16v16H4zM8 9h8M8 13h8M8 17h5',date:'data',
- f:[['data','Data','date',1],['parcela','Parcela','parcela',1],['estado','Estado fenológico','select',0,BBCH],['alvo','Praga / doença observada','select',0,['—',...ALVOS]],['sintomas','Observação no campo','select',0,['Vi sintomas','Não vi sintomas','Não observado']],['nivel','Nível / % órgãos atacados','number'],['armadilha','Capturas na armadilha','number'],['limiar','Acima do nível económico?','select',0,['Não','Sim']],['notas','Notas','textarea']],
+ f:[['data','Data','date',1],['parcela','Parcela','parcela'],['estado','Estado fenológico','select',0,BBCH],['alvo','Praga / doença observada','select',0,['—',...ALVOS]],['sintomas','Observação no campo','select',0,['Vi sintomas','Não vi sintomas','Não observado']],['nivel','Nível / % órgãos atacados','number'],['armadilha','Capturas na armadilha','number'],['limiar','Acima do nível económico?','select',0,['Não','Sim']],['notas','Notas','textarea']],
  cols:['data','parcela','estado','alvo','sintomas','nivel','armadilha','limiar']},
+{id:'ocorrencias',t:'Ocorrências',sing:'ocorrência',grp:'Caderno de campo',ic:'M12 3l10 18H2zM12 10v5M12 18h.01',date:'data',
+ f:[['data','Data','date',1],['tipo','O que aconteceu','select',0,['Granizo','Geada','Vento forte','Alagamento','Roubo ou estragos','Análise de solo','Análise foliar','Análise de água','Nota']],['parcela','Parcela','parcela'],['estragos','Estragos (% dos frutos ou das árvores)','number'],['notas','Notas ou resultados','textarea']],
+ cols:['data','parcela','tipo','estragos','notas']},
+{id:'maquinas',t:'Máquinas',sing:'registo de máquina',grp:'Resultados',ic:'M3 17h11M14 17V9h4l3 4v4h-2M5 17V11h7v6M7 20a2 2 0 1 0 0-.1M18 20a2 2 0 1 0 0-.1',date:'data',
+ f:[['data','Data','date',1],['tipo','O que se fez','select',0,['Abastecimento','Revisão','Avaria ou reparação','Limpeza ou calibração','Leitura do contador']],['maquina','Máquina / alfaia','equip'],['horas','Horas no contador','number'],['litros','Litros de combustível','number'],['custo','Custo (€)','number'],['prox','Próxima revisão','date'],['notas','Notas','textarea']],
+ cols:['data','maquina','tipo','horas','litros','custo']},
 {id:'calibres',t:'Calibre dos frutos',sing:'medição',grp:'Caderno de campo',ic:'M12 4a8 8 0 1 0 0 16a8 8 0 0 0 0-16zM4 12h16M8 7v10M16 7v10',date:'data',
- f:[['data','Data','date',1],['parcela','Parcela','parcela',1],['diam','Diâmetros dos frutos (mm), separados por espaços','textarea'],['notas','Notas','textarea']],
+ f:[['data','Data','date',1],['parcela','Parcela','parcela'],['diam','Diâmetros dos frutos (mm), separados por espaços','textarea'],['notas','Notas','textarea']],
  cols:['data','parcela','_n','_dmed','_pmed']},
 {id:'producoes',t:'Produções',sing:'colheita',grp:'Resultados',ic:'M12 7c-3 0-5 3-5 7s2 7 5 7 5-3 5-7-2-7-5-7zM12 7c0-2 1-4 3-4',date:'data',
- f:[['data','Data da entrega','date',1],['apanha','Data da apanha','date'],['parcela','Parcela','parcela',1],['kg','Quantidade (kg)','number'],['calibre','Calibre dominante','select',0,['55-60','60-65','65-70','70-75','75+','Misto']],['categoria','Categoria','select',0,['Extra','I','II','Indústria']],['destino','Destino / cliente','text'],['preco','Preço (€/kg)','number'],['palotes','Palotes','number'],['rec','N.º do recibo de fruta','text'],['notas','Notas','textarea']],
+ f:[['data','Data da entrega','date',1],['apanha','Data da apanha','date'],['parcela','Parcela','parcela'],['kg','Quantidade (kg)','number'],['calibre','Calibre dominante','select',0,['55-60','60-65','65-70','70-75','75+','Misto']],['categoria','Categoria','select',0,['Extra','I','II','Indústria']],['destino','Destino / cliente','text'],['preco','Preço (€/kg)','number'],['palotes','Palotes','number'],['rec','N.º do recibo de fruta','text'],['notas','Notas','textarea']],
  cols:['data','parcela','kg','palotes','calibre','categoria','destino','preco','_receita']},
 
 ];
 const MOD=Object.fromEntries(MODS.map(m=>[m.id,m]));
-const novo=m=>(['trabalho','tratamento','produto','equipamento'].includes(m.sing)?'Novo ':'Nova ')+m.sing;
+const novo=m=>(['trabalho','tratamento','produto','equipamento','registo de máquina'].includes(m.sing)?'Novo ':'Nova ')+m.sing;
 const COLS=[...MODS.map(m=>m.id),'meteo','config','orcamentos'];
 // Tabelas de apoio atrás de um clique: nas páginas fica o gráfico, que é o que se lê de relance,
 // e os valores todos abrem-se só quando se quer conferir um número. `ABERTO` guarda o que o

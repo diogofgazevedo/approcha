@@ -96,6 +96,7 @@ function vPainel(){
  return `${heroCard()}
  ${ativos?alertCard():''}
  ${diaCard()}
+ <div id="pHoje"></div>
  ${lembCard()}
  ${ativos?'':alertCard()}
  ${pri.ordem.filter(k=>aVista(k,aviso)).map(k=>blocos[k]()).join('\n')}

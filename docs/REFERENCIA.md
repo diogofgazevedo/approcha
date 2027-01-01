@@ -37,6 +37,14 @@ Movido do CLAUDE.md a 21-12-2026 para o CLAUDE.md ficar curto; o texto é o mesm
 - `custos.js`: `custosAno` por ano civil; registos sem preço contam em `falta` e o total diz «pelo menos». As compras do Stock não entram.
 - `fotos.js`: até 3 por observação, 1000 px, uma coleção `foto:<id>` por observação, lida só ao abrir a ficha.
 
+### Segunda revisão do registo (1-1-2027)
+- `frase.js`: `reparte` separa «30 na Encosta e 20 na Laje» em frases; quantidades repetidas sem dono ficam por completar (`dubio`), nunca se escolhe a primeira. `parcelasDe` trata «menos/exceto/salvo». `notasDe`: o que não dá registo fica como Ocorrência «Nota».
+- Módulos `ocorrencias` (granizo, geada, estragos, análises, notas; fotografias) e `maquinas` (abastecimentos, contador, revisões, avarias). A revisão seguinte e as horas passam para a ficha do equipamento. `consumo` e `vMaquinas` em `custos.js`; o custo das máquinas soma às despesas.
+- Um granizo apontado conta como ferida em `fogoCtx` (modelos.js), ao lado do sensor e da previsão; limiares iguais.
+- `conformidade.js` `iguais`: dois registos com os mesmos valores, dia e parcelas levam alerta.
+- `main.js` `SUJA`/`perguntaSair`: fechar uma ficha com coisas escritas pergunta primeiro.
+- `dia.js` usa `data-abrir`; `data-ficha` é do caderno (partilhar o nome abria a ficha e dava «já não existe»).
+
 ## Tarefas agendadas — pormenor
 
 - `.github/workflows/hora.yml`: 4 vezes por hora, 24 h por dia (minutos 8, 23, 38, 53: o GitHub salta muitas execuções agendadas); o `hora.py` só faz histórico, previsão e alertas se a última sincronização (config/sync) tiver 50 min ou mais, nas outras vezes só o tempo atual. `sync/supabase.py baixar` traz as coleções do Supabase para `sync/db/`, `sync/hora.py` decide o que fazer nessa hora, `sync/supabase.py gravar` grava as escritas. No fim, sempre (mesmo com falhas), `sync/vigia.py` regista em `config/vigia` (Estado do sistema) se a tarefa falhar, um passo do hora.py der erro ou uma estação ficar 3 h sem leituras (não envia nada; testes com `VIGIA_LOCAL`).

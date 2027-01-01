@@ -5,13 +5,13 @@ import {anoColhido} from './balancos.js';
 import {alertas,contaTags} from './conformidade.js';
 import {isDe,isFalta,isNomes} from './tratamentos.js';
 
-const tipos={tratamentos:'Tratamento',trabalhos:'Trabalho',registos:'Observação',regas:'Rega',fertirrega:'Fertirrega',adubacoes:'Adubação',calibres:'Calibre',producoes:'Colheita',despesas:'Despesa'};
+const tipos={tratamentos:'Tratamento',trabalhos:'Trabalho',registos:'Observação',regas:'Rega',fertirrega:'Fertirrega',adubacoes:'Adubação',calibres:'Calibre',producoes:'Colheita',despesas:'Despesa',ocorrencias:'Ocorrência',maquinas:'Máquina'};
 const parcs=x=>x.parcelas?.length&&Array.isArray(x.parcelas)?x.parcelas:x.parcela?[x.parcela]:[];
-const nomes=x=>parcs(x).length>1&&parcs(x).length>=S.parcelas.size?'Todo o pomar':parcs(x).map(k=>S.parcelas.get(k)?.nome||'Parcela removida').join(' · ')||(x.valor!==undefined?'Toda a exploração':'');
+const nomes=x=>parcs(x).length>1&&parcs(x).length>=S.parcelas.size?'Todo o pomar':parcs(x).map(k=>S.parcelas.get(k)?.nome||'Parcela removida').join(' · ')||(x.valor!==undefined?'Toda a exploração':x.maquina&&x.litros!==undefined?x.maquina:'');
 const numero=(n,u)=>n!=null&&n!==''?fn(+n,2).replace(/,00$/,'')+' '+u:'';
 const isNota=x=>{const r=isDe(x),on=r.fim&&r.fim>=today();const s=r.falta.filter(l=>l.sazonal);return [s.length?isFalta(s)+': '+isNomes(s):r.falta.length?isFalta(r.falta):'',on?'IS até '+fdate(r.fim):''].filter(Boolean).join(' · ')};
 function detalhe(k,x){
- const medidas={regas:[numero(x.horas,'h'),numero(x.mm,'mm'),numero(x.m3,'m³')],producoes:[numero(x.palotes,'palotes'),numero(x.kg,'kg')||'quilos por confirmar'],despesas:[x.tipo,numero(x.valor,'€')||'valor por confirmar',x.fornecedor],
+ const medidas={ocorrencias:[x.tipo,numero(x.estragos,'% de estragos'),x.fotos?.length?x.fotos.length+(x.fotos.length>1?' fotografias':' fotografia'):''],maquinas:[x.tipo,x.maquina,numero(x.horas,'h no contador'),numero(x.litros,'L'),numero(x.custo,'€')],ocorrencias:[x.tipo,numero(x.estragos,'% de estragos'),x.fotos?.length?x.fotos.length+(x.fotos.length>1?' fotografias':' fotografia'):''],maquinas:[x.tipo,x.maquina,numero(x.horas,'h no contador'),numero(x.litros,'L'),numero(x.custo,'€')],regas:[numero(x.horas,'h'),numero(x.mm,'mm'),numero(x.m3,'m³')],producoes:[numero(x.palotes,'palotes'),numero(x.kg,'kg')||'quilos por confirmar'],despesas:[x.tipo,numero(x.valor,'€')||'valor por confirmar',x.fornecedor],
   tratamentos:[x.produtos?.length?x.produtos.length+' prod.':x.produto,numero(x.caldaTotal,'L'),x.alvo,k==='tratamentos'&&x.estado!=='Planeado'?isNota(x):''],
   adubacoes:[x.adubo,numero(x.qtd,x.un||'')],registos:[x.alvo==='—'?'':x.alvo,x.sintomas,x.armadilha!=null&&x.armadilha!==''?numero(x.armadilha,+x.armadilha===1?'captura':'capturas').replace(/,\d+/,''):'',x.fotos?.length?x.fotos.length+(x.fotos.length>1?' fotografias':' fotografia'):''],trabalhos:[x.tipo,x.quem,numero(x.horas,'h')],calibres:[x.diam],fertirrega:[x.adubo]};
  return [...medidas[k]||[],x.notas].filter(Boolean).join(' · ');
@@ -27,6 +27,12 @@ function linha({k,x},curta=false){
  <span><b>${tipos[k]}</b>${x.estado==='Planeado'?' <em>Planeado</em>':''} ${esc(nomes(x))}
  ${nota?'<small>'+esc(nota)+'</small>':''}${al?'<small>'+al+'</small>':''}</span>
  <time>${esc(curta&&x.data?fdate(x.data):x.hora||'')}</time><span aria-hidden="true">›</span></button>`;
+}
+export function hoje(){
+ // o que se apontou hoje, seja de que dia for: serve para rever à noite e corrigir o que ficou mal
+ const dia=t=>{const d=new Date(t);return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`},H=operacoes().filter(({x})=>x._upd&&!x.hist&&dia(x._upd)===today()).sort((a,b)=>b.x._upd-a.x._upd);
+ if(H.length)return `<section class="card diRec" id="diHoje"><div class="diHead"><h2>Apontou hoje (${H.length})</h2><a href="#caderno">Ver caderno ↗</a></div><p class="note">Confirme antes de fechar o dia. Toque para corrigir.</p>${H.slice(0,12).map(z=>linha(z,true)).join('')}${H.length>12?`<p class="note">E mais ${H.length-12} no caderno.</p>`:''}</section>`;
+ return '';
 }
 export function recentes(){
  const itens=operacoes().filter(({x})=>x.estado!=='Planeado'&&x.data&&x.data<=today()).slice(0,4);

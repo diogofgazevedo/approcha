@@ -416,7 +416,9 @@ function stemLim(est){const d={a:P.stemph.alerta,g:P.stemph.grave,local:false,n:
 // contexto do Maryblyt: granizo/vento por dia e graus-hora acumulados desde a ponta verde
 function fogoCtx(est,ds,get){const trauma={},traumaJan={},dhPV={},f4c={},pv=PV(),m={};
  if(pv)pv.d.time.forEach((dd,i)=>{m[dd]={g:pv.d.g?.[i]||0,wc:pv.d.wc?.[i]}});
- for(const d of ds)trauma[d]=traumaDia(get(d),m[d]);
+ // granizo apontado nas Ocorrências: uma ferida que se viu vale como a que o sensor ou a previsão dizem
+ const visto=new Set(all('ocorrencias').filter(x=>x.tipo==='Granizo').map(x=>x.data));
+ for(const d of ds)trauma[d]=traumaDia(get(d),m[d])||visto.has(d);
  // dias com trabalhos que deixam feridas (poda, monda, enxertia, colheita)
  const fer=new Set();try{for(const t of all('trabalhos'))if(t.data&&t.estado!=='Planeado'&&FERIDA.includes(t.tipo))fer.add(t.data)}catch(e){}
  // janela de vigilância depois do acidente ou do corte: as feridas ficam abertas alguns dias

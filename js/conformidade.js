@@ -154,11 +154,22 @@ function repetidos(x){
  if(x.parcelas||!x.parcela||num(x.horas)==null&&num(x.custo)==null)return 0;
  if(!REP){REP=new Map();setTimeout(()=>REP=null,0);for(const y of all('trabalhos'))if(!y.parcelas&&y.parcela){const k=chRep(y);REP.set(k,(REP.get(k)||new Set()).add(y.parcela))}}
  return REP.get(chRep(x))?.size||0}
+// Dois registos com os mesmos valores, no mesmo dia e nas mesmas parcelas: pode ter-se guardado duas vezes.
+const IGC={regas:['horas','mm','m3'],adubacoes:['adubo','qtd','un','tipo'],producoes:['kg','palotes','rec','apanha'],calibres:['diam'],despesas:['tipo','valor','fornecedor','fatura'],trabalhos:['tipo','estado','horas','custo','quem'],fertirrega:['adubo','horas','agua','estado'],maquinas:['tipo','maquina','horas','litros','custo'],ocorrencias:['tipo','estragos','notas']};
+let IGU={};const chIg=(mid,x)=>{const v=IGC[mid].map(k=>x[k]??'');return v.some(y=>y!=='')&&x.data&&!x.hist&&!x.tot?[x.data,(x.parcelas?.length?[...x.parcelas].sort():[x.parcela||'']).join(),...v].join('|'):''};
+function iguais(mid,x){
+ if(!IGC[mid])return 0;const k=chIg(mid,x);if(!k)return 0;
+ if(!IGU[mid]){const m=IGU[mid]=new Map();setTimeout(()=>{delete IGU[mid]},0);for(const y of all(mid)){const c=chIg(mid,y);if(c)m.set(c,(m.get(c)||0)+1)}}
+ return IGU[mid].get(k)||0}
 export function alertas(mid,x){
  if(mid==='tratamentos')return alertasTrat(x);
  const A=mid==='producoes'?alertasColheita(x):mid==='registos'?alertasObs(x):[];
  if(['producoes','registos','regas','adubacoes','trabalhos','calibres','fertirrega'].includes(mid)&&!x.parcela&&!x.parcelas?.length&&!(mid==='trabalhos'&&['Reparações','Manutenção da rega','Outro'].includes(x.tipo)))A.push({n:'conf',k:'parcelas',t:'Parcela por confirmar',m:'',o:'Registo',p:''});
  if(mid==='trabalhos'){const n=repetidos(x);if(n>1)A.push({n:'conf',k:'repetido',t:`${n} registos iguais no mesmo dia, um por parcela`,m:'Se as horas ou o custo eram o total, estão contados '+n+' vezes. Junte as parcelas num só registo e apague os outros.',o:'Registo',p:''})}
+ {const n=iguais(mid,x);if(n>1)A.push({n:'conf',k:'igual',t:`${n} registos iguais no mesmo dia`,m:'Se guardou duas vezes, apague um. Se foram mesmo '+n+', fica como está.',o:'Registo',p:''})}
+ if(['trabalhos','ocorrencias','maquinas'].includes(mid)&&!x.tipo)A.push({n:'conf',k:'tipo',t:mid==='trabalhos'?'Tipo de trabalho por confirmar':'Falta dizer o que foi',m:'',o:'Registo',p:''});
+ if(mid==='maquinas'&&!x.maquina)A.push({n:'conf',k:'maquina',t:'Máquina por confirmar',m:'',o:'Registo',p:''});
+ if(mid==='adubacoes'&&!x.adubo)A.push({n:'conf',k:'adubo',t:'Adubo por confirmar',m:'Não desconta no stock nem entra no custo.',o:'Registo',p:''});
  if(mid==='despesas'&&!x.tipo)A.push({n:'conf',k:'tipo',t:'Tipo de despesa por confirmar',m:'',o:'Registo',p:''});
  if(mid==='despesas'&&num(x.valor)==null)A.push({n:'conf',k:'valor',t:'Valor por confirmar',m:'Não entra nos custos.',o:'Registo',p:''});
  if(mid==='fertirrega')for(const a of x.adubos||[])if(a.nome&&num(a.q)==null)A.push({n:'conf',k:'quantidade',t:`${a.nome}: quantidade por confirmar`,m:'Não desconta no stock.',o:'Registo',p:a.nome});

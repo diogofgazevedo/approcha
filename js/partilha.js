@@ -2,7 +2,7 @@
 // Um total reparte-se pela área. Faltando a área de alguma não se reparte: devolve null, e quem chama diz que falta.
 export const parcsDe=x=>Array.isArray(x?.parcelas)&&x.parcelas.length?x.parcelas.filter(Boolean):x?.parcela?[x.parcela]:[];
 // um só registo para todas as parcelas escolhidas; nos outros módulos é um registo por parcela
-export const JUNTO=new Set(['trabalhos','despesas']);
+export const JUNTO=new Set(['trabalhos','despesas','ocorrencias']);
 const areasDe=(ids,areaDe)=>{const a=ids.map(i=>+areaDe(i)||0);return a.length&&a.every(v=>v>0)?a:null};
 // a soma das partes dá sempre o total: o resto do arredondamento fica na maior
 export function dividir(total,ids,areaDe,casas=2){

@@ -10,7 +10,7 @@ import {vColheita} from './colheita.js';
 import {openFrase} from './frase.js';
 import {JUNTO,contaRega,dividir,parcsDe,parteDe} from './partilha.js';
 import {blocoFotos} from './fotos.js';
-import {vCustos} from './custos.js';
+import {vCustos,vMaquinas} from './custos.js';
 import {aOf,aReal,mapCard} from './parcelas.js';
 import {ename,pname,render,toast} from './main.js';
 let curMod=null;
@@ -52,7 +52,7 @@ function cellHtml(m,r,k){
  if(!fdef)return esc(v);
  const ty=fdef[2];
  if(ty==='date')return fdate(v);
- if(ty==='parcela')return esc(ondeTxt(r)||(m.id==='despesas'?'Toda a exploração':''));
+ if(ty==='parcela')return esc(ondeTxt(r)||(['despesas','ocorrencias'].includes(m.id)?'Toda a exploração':''));
  if(ty==='estacao')return esc(ename(v));
  if(ty==='number')return v===''||v==null?'':fn(v,2);
  if(k==='estado'&&m.id==='trabalhos')return `<span class="tag ${v==='Planeado'?'t1':'t0'}">${esc(v||'Feito')}</span>`;
@@ -107,6 +107,8 @@ function summaryOf(m,r){
  // escolhida uma parcela, conta só a parte dela: um registo pode valer para várias
  const parte=c=>{const v=r.filter(x=>num(x[c])!=null).map(x=>flt.parcela?parteDe(x,c,flt.parcela,areaParcela,[...S.parcelas.keys()]):num(x[c])),f=v.filter(y=>y==null).length;return{v:sum(v.filter(y=>y!=null)),nota:f?f+' por repartir: falta a área':flt.parcela?'A parte desta parcela, pela área':''}};
  if(m.id==='despesas'){const a=parte('valor'),f=r.filter(x=>num(x.valor)==null).length;return [['Despesas',fn(a.v,2)+' €',[a.nota,f?f+' sem valor':''].filter(Boolean).join(' · ')],['Registos',r.length]]}
+ if(m.id==='maquinas')return [['Gasóleo',fn(sum(r.map(x=>num(x.litros)||0)),0)+' L'],['Custo',fn(sum(r.map(x=>num(x.custo)||0)),2)+' €'],['Registos',r.length]];
+ if(m.id==='ocorrencias')return [['Ocorrências',r.length],['Com fotografia',r.filter(x=>x.fotos?.length).length]];
  if(m.id==='trabalhos'){const h=parte('horas'),c=parte('custo');return [['Horas',fn(h.v,Number.isInteger(h.v)?0:1)+' h',h.nota],['Custo',fn(c.v,0)+' €',c.nota],['Planeados',r.filter(x=>x.estado==='Planeado').length]]}
  if(m.id==='registos')return [['Observações',r.length],['Acima do NEA',r.filter(x=>x.limiar==='Sim').length],['Capturas',fn(sum(r.map(x=>x.armadilha)),0)]];
  if(m.id==='producoes')return resumoColheita(r);
@@ -115,9 +117,9 @@ function summaryOf(m,r){
 }
 // No telemóvel cada registo ocupa duas linhas com o que identifica; a seta mostra os restantes campos e ações.
 const RES={parcelas:['nome','variedade','area'],estacoes:['nome','local'],equipamentos:['nome','tipo','marca'],produtos:['nome','subst','_dose','is'],insumos:['nome','cat','_dose'],
- regas:['data','parcela','horas','mm'],adubacoes:['data','parcela','adubo'],trabalhos:['data','parcela','tipo','estado'],despesas:['data','tipo','valor','parcela'],registos:['data','parcela','alvo','sintomas','estado'],calibres:['data','parcela','_dmed','_pmed'],producoes:['data','parcela','kg','palotes','categoria']};
+ regas:['data','parcela','horas','mm'],adubacoes:['data','parcela','adubo'],trabalhos:['data','parcela','tipo','estado'],despesas:['data','tipo','valor','parcela'],ocorrencias:['data','tipo','parcela'],maquinas:['data','maquina','tipo','custo'],registos:['data','parcela','alvo','sintomas','estado'],calibres:['data','parcela','_dmed','_pmed'],producoes:['data','parcela','kg','palotes','categoria']};
 const UNR={is:' dias de IS',horas:' h',mm:' mm',kg:' kg',palotes:' palotes',area:' ha'};
-const ALS=new Set(['producoes','registos','regas','adubacoes','trabalhos','calibres','despesas']);
+const ALS=new Set(['producoes','registos','regas','adubacoes','trabalhos','calibres','despesas','ocorrencias','maquinas']);
 const cel=(m,x,k)=>{const al=k===m.cols[0]&&ALS.has(m.id)?contaTags(alertas(m.id,x)):'',i=(RES[m.id]||m.cols.slice(0,3)).indexOf(k),h=k==='_dose'?cellHtml(m,x,k).replace(/\/hL\b/,'/100 L'):cellHtml(m,x,k),u=UNR[k]&&h!==''&&!/[a-zA-Z²³]\s*$/.test(h.replace(/<[^>]*>/g,''))?UNR[k]:'';
  return `<td${i<0||!x[k]&&!/^_/.test(k)&&x[k]!==0&&!(k==='parcela'&&parcsDe(x).length)||x[k]==='—'?'':` class="k${i?'':' k0'}"${u?` data-u="${u}"`:''}`}>${h}${al?' '+al:''}</td>`};
 function vMod(m){
@@ -128,7 +130,7 @@ function vMod(m){
  const filtros=`<div class="row" style="margin-bottom:10px"><input id="fq" type="search" placeholder="Pesquisar…" value="${esc(flt.q)}" style="flex:2 1 200px">
   ${hasP?`<select id="fp" style="flex:1 1 150px"><option value="">Todas as parcelas</option>${all('parcelas').map(p=>`<option value="${esc(p.id)}" ${p.id===flt.parcela?'selected':''}>${esc(p.nome)}</option>`).join('')}</select>`:''}
   ${anos.length?`<select id="fa" style="flex:1 1 120px"><option value="">Todos os anos</option>${anos.map(a=>`<option ${a===flt.ano?'selected':''}>${a}</option>`).join('')}</select>`:''}</div>`;
- const intro={despesas:'Gasóleo, peças, mão de obra e o resto: quanto custou cada parcela e cada quilo',calibres:'Diâmetro dos frutos ao longo do crescimento: peso estimado e previsão do calibre à colheita',parcelas:'Unidades de gestão do pomar',estacoes:'Estações meteorológicas da exploração',equipamentos:['Tratores, pulverizadores e alfaias','As datas da inspeção, do seguro e da revisão aparecem no Painel 30 dias antes de caducarem; os nomes são sugeridos nas fichas de tratamento e de trabalho.'],tratamentos:'Caderno de campo fitossanitário com intervalos de segurança',insumos:['A sua base de dados de adubos e adjuvantes','Registe aqui ou escreva um nome novo na ficha de tratamento ou de fertirrega: na primeira vez que o usar fica guardado para as próximas. Com a composição (% de N, P₂O₅, K₂O…) a aplicação calcula as unidades fertilizantes.'],produtos:'Os produtos que usa. Confirme sempre o rótulo e o SIFITO (DGAV).',regas:'Registo de regas por parcela',adubacoes:'Fertilização e unidades fertilizantes',trabalhos:'Operações culturais feitas e planeadas',registos:'Estimativa de risco, armadilhas e estados fenológicos',producoes:'Colheitas, calibres e valorização'}[m.id];
+ const intro={ocorrencias:'Granizo, geada, estragos, análises e notas, com fotografia para mostrar ao seguro ou ao técnico',maquinas:'Gasóleo, horas do contador, revisões e avarias',despesas:'Gasóleo, peças, mão de obra e o resto: quanto custou cada parcela e cada quilo',calibres:'Diâmetro dos frutos ao longo do crescimento: peso estimado e previsão do calibre à colheita',parcelas:'Unidades de gestão do pomar',estacoes:'Estações meteorológicas da exploração',equipamentos:['Tratores, pulverizadores e alfaias','As datas da inspeção, do seguro e da revisão aparecem no Painel 30 dias antes de caducarem; os nomes são sugeridos nas fichas de tratamento e de trabalho.'],tratamentos:'Caderno de campo fitossanitário com intervalos de segurança',insumos:['A sua base de dados de adubos e adjuvantes','Registe aqui ou escreva um nome novo na ficha de tratamento ou de fertirrega: na primeira vez que o usar fica guardado para as próximas. Com a composição (% de N, P₂O₅, K₂O…) a aplicação calcula as unidades fertilizantes.'],produtos:'Os produtos que usa. Confirme sempre o rótulo e o SIFITO (DGAV).',regas:'Registo de regas por parcela',adubacoes:'Fertilização e unidades fertilizantes',trabalhos:'Operações culturais feitas e planeadas',registos:'Estimativa de risco, armadilhas e estados fenológicos',producoes:'Colheitas, calibres e valorização'}[m.id];
  const corpo=`${m.id==='producoes'?'':filtros}
   ${r.length?`<div class="scroll"><table class="stack lst"><thead><tr>${m.cols.map((k,i)=>`<th data-sort="${k}">${heads[i]}${(flt.sort||m.date||m.cols[0])===k?(flt.dir<0?' ↓':' ↑'):''}</th>`).join('')}<th></th></tr></thead>
   <tbody>${r.map(x=>`<tr>${m.cols.map(k=>cel(m,x,k)).join('')}<td class="acoes"><button class="btn sm" data-edit="${esc(x.id)}">Editar</button> <button class="btn sm" data-copy="${esc(x.id)}" title="Duplicar" aria-label="Duplicar"><span>Duplicar</span></button> <button class="btn sm x" data-del="${esc(x.id)}" title="Apagar" aria-label="Apagar"><span>Apagar</span></button> <button class="btn sm lm" data-abre aria-expanded="false" aria-label="Ver todos os campos"></button></td></tr>`).join('')}</tbody></table></div>`
@@ -137,7 +139,7 @@ function vMod(m){
  ${m.id==='producoes'?filtros:''}
  ${m.id==='parcelas'?mapCard()+'<i id="pomaresAqui" hidden></i>':''}
  ${sm.length?`<div class="grid k4${['adubacoes','producoes'].includes(m.id)?' resumo-registos':''}" style="margin-bottom:16px">${sm.map(([l,v,nota])=>`<div class="card kpi"><div class="l">${esc(l)}</div><div class="v">${esc(v)}</div>${nota?`<div class="s">${esc(nota)}</div>`:''}</div>`).join('')}</div>`:''}
- ${m.id==='producoes'?vColheita()+prodCards():m.id==='despesas'?vCustos():''}
+ ${m.id==='producoes'?vColheita()+prodCards():m.id==='despesas'?vCustos():m.id==='maquinas'?vMaquinas():''}
  ${m.id==='parcelas'?`<div class="card">${det('tbParc','Ver as parcelas em tabela',corpo,r.length+' parcelas')}</div>`:`<div class="card">${corpo}</div>`}
  ${m.id==='parcelas'&&all('producoes').length?prodParc():''}
  ${m.id==='calibres'?calibreCard():''}
@@ -284,9 +286,9 @@ function field(f,rec){
 // tamanho das amostras para estimar o risco (Clemente, 2001, proteção integrada da pereira Rocha no Oeste)
 const AMOST=[[/psila/i,'Psila: observar 100 lançamentos e fazer a técnica das pancadas em 50 ramos.'],[/bichado/i,'Bichado: armadilha sexual (contar pelo menos 1 vez por semana) e observar 1000 frutos.'],[/afíd/i,'Afídeos: observar 100 lançamentos.'],[/aranhiço/i,'Aranhiço vermelho: observar 100 folhas.'],[/cochonilha/i,'Cochonilha de S. José: observação dirigida.'],[/hoplocampa/i,'Hoplocampa: observar 100 corimbos e usar armadilha cromotrópica.'],[/mosca/i,'Mosca do Mediterrâneo: armadilha sexual.'],[/zeuzera/i,'Zeuzera (broca): observar 100 árvores.']];
 // registo rápido: campos essenciais à vista, o resto em "Mais detalhes"; lembra os últimos valores
-const QUICK={regas:['horas','mm'],adubacoes:['adubo','tipo','qtd'],trabalhos:['tipo','estado','quem','pessoas','horas'],despesas:['tipo','valor','fornecedor'],registos:['estado','alvo','sintomas','nivel'],calibres:['diam'],producoes:['palotes','kg','calibre','categoria']};
-const MULTI=new Set(['regas','adubacoes','registos']); // um registo por parcela escolhida; trabalhos e despesas são um só (JUNTO)
-const NOMEM=new Set(['data','notas','diam','kg','nivel','sintomas','limiar','armadilha','mm','m3','qtd','palotes','rec','valor','fatura','custo','horas','fotos']);
+const QUICK={regas:['horas','mm'],adubacoes:['adubo','tipo','qtd'],trabalhos:['tipo','estado','quem','pessoas','horas'],despesas:['tipo','valor','fornecedor'],ocorrencias:['tipo','estragos','notas'],maquinas:['tipo','maquina','horas','litros','custo'],registos:['estado','alvo','sintomas','nivel'],calibres:['diam'],producoes:['palotes','kg','calibre','categoria']};
+const MULTI=new Set(['regas','adubacoes','registos','producoes']); // um registo por parcela escolhida; trabalhos e despesas são um só (JUNTO)
+const NOMEM=new Set(['data','notas','diam','kg','nivel','sintomas','limiar','armadilha','mm','m3','qtd','palotes','rec','valor','fatura','custo','horas','fotos','estragos','litros','prox']);
 const ultGet=mid=>{try{return JSON.parse(localStorage.getItem('ar_ult')||'{}')[mid]||{}}catch(e){return {}}};
 const ultSet=(mid,o)=>{try{const a=JSON.parse(localStorage.getItem('ar_ult')||'{}');a[mid]=o;localStorage.setItem('ar_ult',JSON.stringify(a))}catch(e){}};
 function qField(f,rec,multi){
@@ -304,7 +306,7 @@ function openForm(mid,rec={},copy=false){
  if(mid==='fertirrega')return openFert(rec||{},copy);
  const m=MOD[mid],novoR=!rec?.id||copy;rec=rec||{};
  if(copy){rec={...rec};delete rec.id;delete rec.geo;delete rec.colhida;delete rec.areaSig;delete rec.apanha;for(const k of['alertas','rev','faltam','frase','kgTot','palotesTot','fotos','deb'])delete rec[k];if(m.date)rec[m.date]=today()}
- const junto=JUNTO.has(mid),multi=junto?mid==='despesas'?'geral':true:novoR&&MULTI.has(mid)&&m.f.some(f=>f[2]==='parcela');
+ const junto=JUNTO.has(mid),multi=junto?['despesas','ocorrencias'].includes(mid)?'geral':true:novoR&&MULTI.has(mid)&&m.f.some(f=>f[2]==='parcela');
  if(!rec.id&&!copy&&!Object.keys(rec).length){const u=ultGet(mid);rec={...u};if(multi)rec._parcs=u._parcs||(u.parcela?[u.parcela]:[])}
  else if(multi)rec._parcs=parcsDe(rec);
  if(mid==='registos'){
@@ -313,13 +315,13 @@ function openForm(mid,rec={},copy=false){
   if(novoR&&!copy&&rec.nivel==null&&!rec.sintomas)delete rec.limiar;
   if(!rec.sintomas&&resultadoObservado(rec)!=null)rec.sintomas=resultadoObservado(rec)?'Vi sintomas':'Não vi sintomas';
  }
- const fotos=mid==='registos'&&blocoFotos(rec);
+ const fotos=['registos','ocorrencias','maquinas'].includes(mid)&&blocoFotos(rec);
  const q=QUICK[mid],ess=f=>!q||f[3]||f[2]==='date'||f[2]==='parcela'||q.includes(f[0]);
  const A=m.f.filter(ess),B=m.f.filter(f=>!ess(f));
  $('#frm').innerHTML=`<div class="row" style="justify-content:space-between"><h2>${rec.id?'Editar '+m.sing:novo(m)}</h2><button type="button" class="btn sm" id="fx" aria-label="Fechar">Fechar</button></div>
  <div class="fg qfg">${A.map(f=>qField(f,rec,multi)).join('')}</div>
  ${B.length?`<details class="tmore"><summary>Mais detalhes <span class="note" style="margin:0">— ${B.map(f=>f[1].split(' (')[0].toLowerCase()).join(', ')}</span></summary><div class="fg">${B.map(f=>field(f,rec)).join('')}</div></details>`:''}
- ${mid==='regas'?'<p class="note" id="regaN" aria-live="polite"></p>':''}${novoR&&(mid==='regas'||mid==='adubacoes')?'<div class="qf" id="repQ" hidden><div class="tl"></div><div class="chips"><label class="chip"><input type="radio" name="_rep" value="total" checked>No total, a repartir</label><label class="chip"><input type="radio" name="_rep" value="cada">Em cada parcela</label></div></div>':''}${fotos?fotos.html:''}
+ ${mid==='producoes'&&multi?'<div class="qf" id="colL" hidden></div>':''}${mid==='regas'?'<p class="note" id="regaN" aria-live="polite"></p>':''}${novoR&&(mid==='regas'||mid==='adubacoes')?'<div class="qf" id="repQ" hidden><div class="tl"></div><div class="chips"><label class="chip"><input type="radio" name="_rep" value="total" checked>No total, a repartir</label><label class="chip"><input type="radio" name="_rep" value="cada">Em cada parcela</label></div></div>':''}${fotos?fotos.html:''}
  ${!novoR&&rec.faltam?.length?`<p class="note">Faltava completar: <b>${esc(rec.faltam.join(', '))}</b>.</p>`:''}
  ${!novoR&&ALS.has(mid)?caixa(alertas(mid,rec)):''}
  <div class="row qbt"><button type="button" class="btn" id="fc">Cancelar</button>${novoR?'<button class="btn" id="fs2" value="mais">Guardar e registar outro</button>':''}<button class="btn p" id="fs" value="ok">Guardar</button></div>`;
@@ -345,13 +347,22 @@ function openForm(mid,rec={},copy=false){
   else if(!multi)R=[o];
   else{const k=campoTotal(mid,o),rep=k&&parcs.length>1&&F.elements._rep?.value!=='cada'?dividir(o[k],parcs,areaParcela):null;
    if(k&&parcs.length>1&&F.elements._rep?.value!=='cada'&&!rep)o.notas=[o.notas,`${fn(o[k],2)} ${k==='m3'?'m³':o.un} no total: falta a área de alguma parcela para repartir`].filter(Boolean).join(' · ');
-   R=(parcs.length?parcs:['']).map((p,i)=>({...o,parcela:p,...(k&&parcs.length>1&&F.elements._rep?.value!=='cada'?{[k]:rep?rep[i]:null}:{})}))}
+   const C=mid==='producoes'&&parcs.length>1;
+   R=(parcs.length?parcs:['']).map((p,i)=>({...o,parcela:p,...(C?{kg:num(F.elements['_kg_'+p]?.value),palotes:num(F.elements['_pal_'+p]?.value)}:{}),...(k&&parcs.length>1&&F.elements._rep?.value!=='cada'?{[k]:rep?rep[i]:null}:{})}))}
   if(mid==='regas')R=R.map(x=>regaDe(x,rec.id&&!copy?rec:null));
   $('#dlg').close();
   for(const x of R)await put(mid,x);
+  // a revisão seguinte e as horas passam para a ficha da máquina, de onde saem os avisos do Painel
+  if(mid==='maquinas'&&o.maquina){const e=all('equipamentos').filter(y=>y.nome===o.maquina),n=e.length===1&&{...e[0]};
+   if(n){if(o.prox&&o.prox!==rec.prox)n.revisao=o.prox;if(num(o.horas)>(num(n.horas)||0))n.horas=num(o.horas);if(n.revisao!==e[0].revisao||n.horas!==e[0].horas)await put('equipamentos',n)}}
   {const al=alertas(mid,R[0]);toast((R.length>1?parcs.length+' registos guardados (um por parcela)':'Registo guardado')+(al.length?' · '+al[0].t:''))}
   if(mais)setTimeout(()=>openForm(mid),60)};
  if(fotos)fotos.ligar(F);
+ // colheita em várias parcelas: uma linha de palotes e quilos para cada uma
+ if(mid==='producoes'&&multi){const C=$('#colL');F.querySelector('input[name=parcela]')?.closest('.qf').after(C);C.classList.add('w');const um=['kg','palotes'].map(k=>$('#f_'+k)?.closest('label')).filter(Boolean),V={};
+  const ver=()=>{C.querySelectorAll('input').forEach(i=>V[i.name]=i.value);const ids=[...F.querySelectorAll('input[name=parcela]:checked')].map(x=>x.value),v=ids.length>1;C.hidden=!v;um.forEach(l=>l.hidden=v);
+   C.innerHTML=v?`<div class="tl">Quanto em cada uma? <span class="note" style="margin:0">os quilos podem vir depois, com o recibo</span></div>${ids.map(p=>`<div class="colP"><b>${esc(pname(p))}</b>${[['pal','Palotes'],['kg','Quilos']].map(([k,t])=>`<label>${t}<input name="_${k}_${esc(p)}" type="number" step="any" inputmode="decimal" value="${esc(V[`_${k}_${p}`]||'')}"></label>`).join('')}</div>`).join('')}`:''};
+  F.querySelectorAll('input[name=parcela]').forEach(c=>c.addEventListener('change',ver));F.querySelector('.qall')?.addEventListener('click',()=>setTimeout(ver,0));ver()}
  if(mid==='regas'||mid==='adubacoes'){const ver=()=>{const v=k=>num(F.elements[k]?.value),ids=multi?[...F.querySelectorAll('input[name=parcela]:checked')].map(x=>x.value):[F.querySelector('input[name=parcela]:checked')?.value].filter(Boolean);
   const o={un:F.elements.un?.value,qtd:v('qtd'),m3:v('m3')},k=campoTotal(mid,o),q=$('#repQ');
   if(q){q.hidden=!(k&&ids.length>1);if(k)q.querySelector('.tl').textContent=`${fn(o[k],2)} ${k==='m3'?'m³':o.un} é…`}
@@ -377,11 +388,11 @@ export function regaDe(x,antes=null){
 // Abre a ficha certa de um registo, seja de que tipo for
 export function abrirFicha(mid,id){const x=S[mid]?.get(id);if(x)openForm(mid,x);else toast('Esse registo já não existe')}
 // folha "Registar": um toque para cada tipo de atividade + repetir as últimas
-const QK=[['tratamentos','Tratamento','tratar'],['trabalhos','Trabalho','caderno'],['registos','Observação','riscos'],['calibres','Calibre','colheita'],['regas','Rega','tempo'],['adubacoes','Adubação','caderno'],['fertirrega','Fertirrega','caderno'],['producoes','Colheita','colheita'],['despesas','Despesa','armazem']];
+const QK=[['tratamentos','Tratamento','tratar'],['trabalhos','Trabalho','caderno'],['registos','Observação','riscos'],['calibres','Calibre','colheita'],['regas','Rega','tempo'],['adubacoes','Adubação','caderno'],['fertirrega','Fertirrega','caderno'],['producoes','Colheita','colheita'],['despesas','Despesa','armazem'],['ocorrencias','Ocorrência','riscos'],['maquinas','Máquina','armazem']];
 function openQuick(NIC){
  const rec=[];for(const[mid]of QK){if(!S[mid])continue;const L=all(mid).filter(x=>x.data&&(mid!=='tratamentos'||x.estado!=='Planeado')).sort((a,b)=>(b.data||'').localeCompare(a.data||''));if(L[0])rec.push([mid,L[0]])}
  rec.sort((a,b)=>(b[1].data||'').localeCompare(a[1].data||''));
- const desc=(mid,x)=>mid==='tratamentos'?(x.produto||x.produtos?.map(p=>p.nome).join(' + ')||'Tratamento'):mid==='trabalhos'?x.tipo||'Trabalho':mid==='adubacoes'?x.adubo||'Adubação':mid==='despesas'?x.tipo||'Despesa':mid==='registos'?(x.alvo&&x.alvo!=='—'?x.alvo.split(' (')[0]:x.estado||'Observação'):MOD[mid].sing[0].toUpperCase()+MOD[mid].sing.slice(1);
+ const desc=(mid,x)=>mid==='tratamentos'?(x.produto||x.produtos?.map(p=>p.nome).join(' + ')||'Tratamento'):mid==='trabalhos'?x.tipo||'Trabalho':mid==='adubacoes'?x.adubo||'Adubação':mid==='despesas'?x.tipo||'Despesa':mid==='ocorrencias'?x.tipo||'Ocorrência':mid==='maquinas'?[x.tipo,x.maquina].filter(Boolean).join(' · ')||'Máquina':mid==='registos'?(x.alvo&&x.alvo!=='—'?x.alvo.split(' (')[0]:x.estado||'Observação'):MOD[mid].sing[0].toUpperCase()+MOD[mid].sing.slice(1);
  const onde=x=>(x.parcelas?.length?x.parcelas:x.parcela?[x.parcela]:[]).map(pname).join(', ');
  $('#frm').innerHTML=`<div class="row" style="justify-content:space-between"><h2>O que fez hoje?</h2><button type="button" class="btn sm" id="fx" aria-label="Fechar">Fechar</button></div>
  <button type="button" class="qbtn qfat" id="qfz" style="margin-bottom:12px"><svg viewBox="0 0 24 24"><path d="M4 5h16v11H9l-5 4z"/></svg><span>Escrever numa frase — "hoje andei a gradar nas parcelas todas"</span></button>
