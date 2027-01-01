@@ -5,15 +5,15 @@ import {anoColhido} from './balancos.js';
 import {alertas,contaTags} from './conformidade.js';
 import {isDe,isFalta,isNomes} from './tratamentos.js';
 
-const tipos={tratamentos:'Tratamento',trabalhos:'Trabalho',registos:'Observação',regas:'Rega',fertirrega:'Fertirrega',adubacoes:'Adubação',calibres:'Calibre',producoes:'Colheita'};
+const tipos={tratamentos:'Tratamento',trabalhos:'Trabalho',registos:'Observação',regas:'Rega',fertirrega:'Fertirrega',adubacoes:'Adubação',calibres:'Calibre',producoes:'Colheita',despesas:'Despesa'};
 const parcs=x=>x.parcelas?.length&&Array.isArray(x.parcelas)?x.parcelas:x.parcela?[x.parcela]:[];
-const nomes=x=>parcs(x).length>1&&parcs(x).length>=S.parcelas.size?'Todo o pomar':parcs(x).map(k=>S.parcelas.get(k)?.nome||'Parcela removida').join(' · ');
+const nomes=x=>parcs(x).length>1&&parcs(x).length>=S.parcelas.size?'Todo o pomar':parcs(x).map(k=>S.parcelas.get(k)?.nome||'Parcela removida').join(' · ')||(x.valor!==undefined?'Toda a exploração':'');
 const numero=(n,u)=>n!=null&&n!==''?fn(+n,2).replace(/,00$/,'')+' '+u:'';
 const isNota=x=>{const r=isDe(x),on=r.fim&&r.fim>=today();const s=r.falta.filter(l=>l.sazonal);return [s.length?isFalta(s)+': '+isNomes(s):r.falta.length?isFalta(r.falta):'',on?'IS até '+fdate(r.fim):''].filter(Boolean).join(' · ')};
 function detalhe(k,x){
- const medidas={regas:[numero(x.horas,'h'),numero(x.mm,'mm'),numero(x.m3,'m³')],producoes:[numero(x.kg,'kg')||'quilos por confirmar'],
+ const medidas={regas:[numero(x.horas,'h'),numero(x.mm,'mm'),numero(x.m3,'m³')],producoes:[numero(x.palotes,'palotes'),numero(x.kg,'kg')||'quilos por confirmar'],despesas:[x.tipo,numero(x.valor,'€')||'valor por confirmar',x.fornecedor],
   tratamentos:[x.produtos?.length?x.produtos.length+' prod.':x.produto,numero(x.caldaTotal,'L'),x.alvo,k==='tratamentos'&&x.estado!=='Planeado'?isNota(x):''],
-  adubacoes:[x.adubo,numero(x.qtd,x.un||'')],registos:[x.alvo==='—'?'':x.alvo,x.sintomas],trabalhos:[x.tipo],calibres:[x.diam],fertirrega:[x.adubo]};
+  adubacoes:[x.adubo,numero(x.qtd,x.un||'')],registos:[x.alvo==='—'?'':x.alvo,x.sintomas,x.armadilha!=null&&x.armadilha!==''?numero(x.armadilha,+x.armadilha===1?'captura':'capturas').replace(/,\d+/,''):'',x.fotos?.length?x.fotos.length+(x.fotos.length>1?' fotografias':' fotografia'):''],trabalhos:[x.tipo,x.quem,numero(x.horas,'h')],calibres:[x.diam],fertirrega:[x.adubo]};
  return [...medidas[k]||[],x.notas].filter(Boolean).join(' · ');
 }
 function operacoes(){

@@ -110,7 +110,7 @@ export function destaques(ctx,e=fasePainel(ctx.hoje,ctx.marcos,ctx.producoes)){
   const progresso=val&&meta>0?Math.min(100,n*100/meta):null;
   const detalhe=delta===null?'Sem média comparável':delta===0?'Igual à média':nf(Math.abs(delta))+' h '+(delta>0?'acima':'abaixo')+' da média';
   linhas=[card('Horas de frio',val?nf(n)+' h':'—',val?(meta>0?'Meta de '+nf(meta)+' h':'Sem meta definida'):'Sem leituras','frio','Acumulação entre 0 e 7,2 °C desde o início da época de frio. '+(val?detalhe+' para a mesma altura.':'Sem dados desta época.'),progresso),
-   ch,card('Próxima poda',poda?curta(poda.data):'—',poda?(ctx.parcela?.(poda.parcela)||'Planeada'):'Sem data marcada','trabalhos','Primeiro trabalho de poda planeado, de hoje em diante. As intervenções já concluídas ficam no caderno.')];
+   ch,card('Próxima poda',poda?curta(poda.data):'—',poda?((poda.parcelas?.length>1?poda.parcelas.length+' parcelas':ctx.parcela?.(poda.parcela||poda.parcelas?.[0]))||'Planeada'):'Sem data marcada','trabalhos','Primeiro trabalho de poda planeado, de hoje em diante. As intervenções já concluídas ficam no caderno.')];
   if(val&&delta!==null)linhas[0].nota=(meta>0?'Meta de '+nf(meta)+' h · ':'')+detalhe.toLowerCase();
   if(val&&ctx.frioParcial)linhas[0].nota='Parcial · até '+curta(ctx.frioParcial);
  }else if(e.id===1){

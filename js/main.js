@@ -7,7 +7,8 @@ import {sessao,entrar,sair,abrirBD} from './bd.js';
 import {DB,DES,S,all,cfg,del,expandMeteo,flt,loadLocal,mode,put,putMany,saveLocal,setDB,setMode} from './dados.js';
 import {FEN,P,rcBind,vModelos} from './modelos.js';
 import {treatAlerts} from './alertas.js';
-import {curMod,openForm,openQuick,rowsOf,vMod} from './registos.js';
+import {curMod,ondeTxt,openForm,openQuick,rowsOf,vMod} from './registos.js';
+import {limparFotos} from './fotos.js';
 import {vStock,afterStock} from './stock.js';
 import {vRevisao} from './revisao.js';
 import {alertas,alertasTxt} from './conformidade.js';
@@ -42,7 +43,7 @@ const HUBS=[
  ['tempo','Meteorologia',[['meteo','Meteorologia'],['previsao','Previsão'],['frio','Histórico do tempo',[['frio','Horas de frio'],['comparar','Comparar anos']]]]],
  ['riscos','Riscos',[['modelos','Modelos de risco']]],
  ['tratar','Tratamentos',[['tratamentos','Tratamentos'],['produtos','Produtos',[['produtos','Fitofármacos'],['insumos','Adubos e adjuvantes'],['catalogo','Catálogo DGAV']]]]],
- ['armazem','Stock',[['stock','Stock'],['orcamentos','Orçamentos']]],
+ ['armazem','Stock',[['stock','Stock'],['orcamentos','Orçamentos'],['despesas','Custos']]],
  ['caderno','Caderno de campo',[['caderno','Cronologia'],['trabalhos','Trabalhos e observações',[['trabalhos','Trabalhos'],['registos','Observações']]],['regas','Rega e adubação',[['regas','Regas'],['fertirrega','Fertirrega'],['adubacoes','Adubações']]]]],
  ['colheita','Colheita',[['producoes','Produções'],['calibres','Calibres']]],
  ['definicoes','Definições',[['definicoes','Definições'],['estado','Estado do sistema'],['estacoes','Estações'],['equipamentos','Equipamentos']]]
@@ -227,8 +228,8 @@ async function saveFile(name,text,type){
 function csvOf(m){
  const r=rowsOf(m),ks=m.f.map(f=>f[0]);
  const q=v=>{v=v==null?'':String(v);return /[;"\n]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v};
- const al=['producoes','registos','regas','adubacoes','trabalhos','calibres'].includes(m.id);
- return [[...m.f.map(f=>f[1]),...(al?['Alertas']:[])].join(';'),...r.map(x=>[...ks.map(k=>{const ty=m.f.find(f=>f[0]===k)[2];return q(ty==='parcela'?pname(x[k]):ty==='estacao'?ename(x[k]):x[k])}),...(al?[q(alertasTxt(alertas(m.id,x)))]:[])].join(';'))].join('\n');
+ const al=['producoes','registos','regas','adubacoes','trabalhos','calibres','despesas'].includes(m.id);
+ return [[...m.f.map(f=>f[1]),...(al?['Alertas']:[])].join(';'),...r.map(x=>[...ks.map(k=>{const ty=m.f.find(f=>f[0]===k)[2];return q(ty==='parcela'?ondeTxt(x)||(m.id==='despesas'?'Toda a exploração':''):ty==='estacao'?ename(x[k]):x[k])}),...(al?[q(alertasTxt(alertas(m.id,x)))]:[])].join(';'))].join('\n');
 }
 
 /* ---------- eventos ---------- */
@@ -296,7 +297,7 @@ document.addEventListener('click',e=>{
  if(t.dataset.new)openForm(t.dataset.new);
  else if(t.dataset.edit)openForm(curMod.id,S[curMod.id].get(t.dataset.edit));
  else if(t.dataset.copy)openForm(curMod.id,S[curMod.id].get(t.dataset.copy),true);
- else if(t.dataset.del)del(curMod.id,t.dataset.del);
+ else if(t.dataset.del){const x=S[curMod.id].get(t.dataset.del);del(curMod.id,t.dataset.del);if(curMod.id==='registos')limparFotos(x)}
  else if(t.dataset.delmet)del('meteo',t.dataset.delmet);
  else if(t.dataset.sort){const k=t.dataset.sort;if(flt.sort===k)flt.dir*=-1;else{flt.sort=k;flt.dir=-1}render()}
 });

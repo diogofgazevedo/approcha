@@ -134,6 +134,7 @@ function alertasColheita(x){
  if(x.apanha&&x.apanha>x.data)add('conf','apanha',`Data da apanha (${fdate(x.apanha)}) depois da entrega (${fdate(x.data)})`);
  const d=x.apanha&&x.apanha<=x.data?x.apanha:x.data;
  if(Object.hasOwn(x,'apanha')&&!x.apanha)add('conf','apanha','Data da apanha por confirmar','Sem ela não se confirma o intervalo de segurança; viu-se só pela data da entrega.');
+ if(x.kgTot!=null&&num(x.kg)!=null)add('conf','kg',`Quilos repartidos pela área: ${fn(x.kgTot,0)} kg no total`,'Corrija se souber o que deu cada parcela.');
  if(!x.parcela)return A;
  const r=isParcela(tratAll().filter(t=>!t.data||t.data>=addD(d,-400)),x.parcela,d,{dgav:dgavDe,concluidas:concluidas(x.parcela).filter(c=>c.data<d)});
  // só o dia da apanha prova um incumprimento: a fruta entregue podia já estar colhida antes do tratamento
@@ -147,10 +148,19 @@ function alertasObs(x){
  if(s==='Não observado'&&(n!=null||x.limiar==='Sim')||s==='Não vi sintomas'&&(n>0||x.limiar==='Sim')||s==='Vi sintomas'&&n===0)
   add('A observação, o nível e o limiar não batem certo',`«${s}»${n!=null?', nível '+fn(n,1).replace(/,0$/,''):''}${x.limiar?', limiar atingido: '+x.limiar:''}. Não conta como observação limpa.`);
  return A}
+// Trabalhos antigos feitos em várias parcelas: ficava um registo por parcela, cada um com as horas e o custo todos.
+let REP=null;const chRep=x=>[x.data,x.tipo,x.estado||'',num(x.horas)??'',num(x.custo)??'',num(x.pessoas)??'',x.notas||''].join('|');
+function repetidos(x){
+ if(x.parcelas||!x.parcela||num(x.horas)==null&&num(x.custo)==null)return 0;
+ if(!REP){REP=new Map();setTimeout(()=>REP=null,0);for(const y of all('trabalhos'))if(!y.parcelas&&y.parcela){const k=chRep(y);REP.set(k,(REP.get(k)||new Set()).add(y.parcela))}}
+ return REP.get(chRep(x))?.size||0}
 export function alertas(mid,x){
  if(mid==='tratamentos')return alertasTrat(x);
  const A=mid==='producoes'?alertasColheita(x):mid==='registos'?alertasObs(x):[];
- if(['producoes','registos','regas','adubacoes','trabalhos','calibres','fertirrega'].includes(mid)&&!x.parcela&&!x.parcelas?.length)A.push({n:'conf',k:'parcelas',t:'Parcela por confirmar',m:'',o:'Registo',p:''});
+ if(['producoes','registos','regas','adubacoes','trabalhos','calibres','fertirrega'].includes(mid)&&!x.parcela&&!x.parcelas?.length&&!(mid==='trabalhos'&&['Reparações','Manutenção da rega','Outro'].includes(x.tipo)))A.push({n:'conf',k:'parcelas',t:'Parcela por confirmar',m:'',o:'Registo',p:''});
+ if(mid==='trabalhos'){const n=repetidos(x);if(n>1)A.push({n:'conf',k:'repetido',t:`${n} registos iguais no mesmo dia, um por parcela`,m:'Se as horas ou o custo eram o total, estão contados '+n+' vezes. Junte as parcelas num só registo e apague os outros.',o:'Registo',p:''})}
+ if(mid==='despesas'&&!x.tipo)A.push({n:'conf',k:'tipo',t:'Tipo de despesa por confirmar',m:'',o:'Registo',p:''});
+ if(mid==='despesas'&&num(x.valor)==null)A.push({n:'conf',k:'valor',t:'Valor por confirmar',m:'Não entra nos custos.',o:'Registo',p:''});
  if(mid==='fertirrega')for(const a of x.adubos||[])if(a.nome&&num(a.q)==null)A.push({n:'conf',k:'quantidade',t:`${a.nome}: quantidade por confirmar`,m:'Não desconta no stock.',o:'Registo',p:a.nome});
  return arruma(A)}
 // O que pesa na próxima colheita de uma parcela, tirando o IS, que tem etiqueta própria

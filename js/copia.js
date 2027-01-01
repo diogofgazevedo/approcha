@@ -3,7 +3,7 @@
 
 // Coleções de apoio: os registos apontam para elas pelo id. As restantes são registos com data.
 const APOIO=new Set(['parcelas','estacoes','produtos','insumos','equipamentos']);
-const NOMES={parcelas:'Parcelas',estacoes:'Estações',produtos:'Fitofármacos',insumos:'Adubos e adjuvantes',equipamentos:'Equipamentos',tratamentos:'Tratamentos',calibres:'Calibres',producoes:'Produções',adubacoes:'Adubações',fertirrega:'Fertirrega',regas:'Regas',trabalhos:'Trabalhos',registos:'Observações',entradas:'Stock',orcamentos:'Orçamentos',meteo:'Meteorologia',config:'Definições',sifito:'Catálogo DGAV'};
+const NOMES={parcelas:'Parcelas',estacoes:'Estações',produtos:'Fitofármacos',insumos:'Adubos e adjuvantes',equipamentos:'Equipamentos',tratamentos:'Tratamentos',calibres:'Calibres',producoes:'Produções',adubacoes:'Adubações',fertirrega:'Fertirrega',regas:'Regas',trabalhos:'Trabalhos',despesas:'Despesas',fotos:'Fotografias',registos:'Observações',entradas:'Stock',orcamentos:'Orçamentos',meteo:'Meteorologia',config:'Definições',sifito:'Catálogo DGAV'};
 const DIA=/^\d{4}-\d{2}-\d{2}$/,obj=x=>!!x&&typeof x==='object'&&!Array.isArray(x);
 
 // texto igual para conteúdo igual, seja qual for a ordem dos campos; _upd é a hora da última gravação e o id está na chave: não são conteúdo
@@ -17,7 +17,7 @@ export async function soma(docs){
  const h=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(JSON.stringify(docs)));
  return[...new Uint8Array(h)].map(b=>b.toString(16).padStart(2,'0')).join('');
 }
-const contas=docs=>{const n={};for(const d of docs)n[d.colecao]=(n[d.colecao]||0)+1;return n};
+const contas=docs=>{const n={};for(const d of docs){const c=d.colecao.startsWith('foto:')?'fotos':d.colecao;n[c]=(n[c]||0)+1};return n};
 export async function empacotar(docs,aviso){
  docs=docs.map(({colecao,id,dados})=>({colecao,id,dados}));
  return{_formato:'approcha-docs',v:2,criada:new Date().toISOString(),documentos:docs.length,colecoes:contas(docs),...(aviso?{aviso}:{}),sha256:await soma(docs),docs};

@@ -9,6 +9,8 @@ import {colheitaLinha,concluidas,diasApanha} from './colheita.js';
 import {alertas,alertasParcela,alertasTrat,alertasTxt,caixa,carimbar,contaTags} from './conformidade.js';
 import {copiaUsos,isColhida,isLinha,isParcela,isProdutos,isResumo,isTexto,lerUsos,mudancas} from './intervalo.js';
 import {baseTeor,nutriente,porHectare} from './unidades.js';
+import {livroDgav} from './dgav.js';
+import {compraDe} from './stock.js';
 import {PV,prevAnalysis} from './meteo.js';
 import {emptyBox,pname,render,renderCalmo,route,saveFile,toast} from './main.js';
 /* ---------- Tratamentos: caderno fitossanitário ---------- */
@@ -192,7 +194,7 @@ function vTrat(){
  </div>
  <button class="btn p bignew" data-new="tratamentos">+ Novo tratamento</button>
  ${alvoCard}${voltasCard}
- <div class="row" style="margin-bottom:16px"><button class="btn sm" id="bCad">Caderno para imprimir</button><button class="btn sm" id="bCsv">Exportar CSV</button></div>
+ <div class="row" style="margin-bottom:16px"><button class="btn sm" id="bDgav">Exportar modelo DGAV</button><button class="btn sm" id="bCad">Caderno para imprimir</button><button class="btn sm" id="bCsv">Exportar CSV</button></div>
  <div class="card" style="margin-bottom:16px">
   <h2 style="margin-bottom:4px">Tratamentos da campanha ${tfCamp()!=null?campLbl(tfCamp()):'(todas)'}</h2><details class="diComo"><summary>Como são contadas as voltas?</summary><p class="note">Numerados por parcela: o n.º é a volta que esse pomar levou na campanha${tf.parcela?' em '+esc(pname(tf.parcela)):', e aparece como intervalo quando os pomares não vão a par — escolha uma parcela para ver a numeração dela'}${tfCamp()!=null?' (campanha de '+fdate(campStart(tfCamp()))+' até à colheita de '+(tfCamp()+1)+')':''}. Conta a data da apanha (Produções) ou a «Colheita concluída»; uma entrega tardia não a muda. Sem data da apanha, conta a partir de 1 de setembro.</p></details>
   <div class="row" style="margin-bottom:10px"><input id="fq" type="search" placeholder="Pesquisar produto, inimigo, parcela…" value="${esc(tf.q)}" style="flex:2 1 200px">
@@ -909,7 +911,7 @@ const rt=e.target.closest('[data-rt]');if(rt){const x=tratAll().find(t=>t.id===r
   if(!ps.length){toast('Indique pelo menos um produto');return}
   if(!E.alvo.value){const p0=ps.find(isFito);if(p0){const c=catHist(p0.nome,p0.sid);E.alvo.value=p0.ini?ALVOS.find(a=>a!=='Outro'&&alvoMatch(a,p0.ini,c?.func))||'Outro':'Outro'}else E.alvo.value=ps[0].ini||(ps[0].tp==='adj'?'Adjuvante':'Nutrição foliar')}
   const parcs=parcSel();try{const a=JSON.parse(localStorage.getItem('ar_ult')||'{}');a.tratamentos={_parcs:parcs};localStorage.setItem('ar_ult',JSON.stringify(a))}catch(e){}
-  const o={...(copy?{}:rec)};delete o.substancia;delete o.dose;delete o.condicoes;
+  const o={...(copy?{}:rec)};delete o.rev;delete o.faltam;delete o.substancia;delete o.dose;delete o.condicoes;
   Object.assign(o,{data:E.data.value,hora:E.hora.value,estado:E.plan.checked?'Planeado':'Realizado',alvo:E.alvo.value,estadoFen:E.estadoFen.value,just:E.just.value,
    parcelas:parcs,parcela:parcs[0]||'',area:num(E.area.value),calda:num(E.calda.value),caldaTotal:litros(),cap:num(E.cap.value),produtos:ps,
    produto:ps.map(p=>p.nome).join(' + '),is:Math.max(0,...ps.map(p=>+p.is||0))||null,
@@ -948,6 +950,22 @@ function cadernoHtml(){
   <td>${x.calda?fn(x.calda,0):''}</td><td>${(c=>e(c.t)+(c.fim?' / '+fdate(c.fim):'')+(c.nota?'<br><span class="s">'+e(c.nota)+'</span>':''))(isCelula(x,p))}</td><td>${e(x.operador)}${x.habil?' ('+e(x.habil)+')':''}</td><td>${x.meteo?[x.meteo.t!=null?fn(x.meteo.t)+' °C':'',x.meteo.hr!=null?fn(x.meteo.hr,0)+' %':'',x.meteo.v!=null?fn(x.meteo.v,0)+' km/h':''].filter(Boolean).join(' · '):''}${x.equip?'<br><span class="s">'+e(x.equip)+'</span>':''}</td><td>${[['inc','Incumprimento'],['conf','Por confirmar'],['info','Aviso']].map(([n,t])=>{const s=AL.filter(a=>a.n===n&&(!a.p||a.p===p.nome));return s.length?`<b>${t}:</b> ${e(s.map(a=>a.t).join('; '))}`:''}).filter(Boolean).join('<br>')}</td></tr>`).join('')}).join('')}
  </tbody></table><p class="s" style="margin-top:14px">Os alertas comparam cada registo com o catálogo da DGAV e com os outros registos. A falta de alertas não certifica a conformidade.</p><p class="s">Total: ${r.length} tratamentos. Abra este ficheiro no navegador e use Imprimir (ou Guardar como PDF).</p></body></html>`;
 }
+// Uma linha por fitofármaco, com os filtros da página. Adubos e adjuvantes não são fitofármacos: ficam no caderno e no CSV.
+function linhasDgav(){
+ return tratRows().filter(x=>x.estado==='Realizado').sort((a,b)=>(a.data+(a.hora||'')).localeCompare(b.data+(b.hora||''))).flatMap(x=>linhasCaderno(x).filter(l=>isFito(l.p)).map(({p,area,ate})=>{
+  const a=ambito(x,p),ids=(tf.parcela?[tf.parcela]:a.ids).filter(Boolean),lib=libOf(p),sid=p.sid||lib?.sid,c=CAT&&(CAT.by.get(sid)||CAT.old.get(sid)||CAT.fora.get(sid)||(!sid&&catByName(p.nome,''))),q=qtyOf(p,area,num(x.calda)||0),v=lib&&compraDe('produtos:'+lib.id,x.data);
+  const total=num(x.caldaTotal)??(num(x.calda)!=null&&num(x.area)?num(x.calda)*num(x.area):null),toda=aOfT(x),calda=area==null?null:toda&&total!=null&&area<toda?total*area/toda:total;
+  return {data:x.data,hora:x.hora,onde:ids.map(i=>{const s=S.parcelas.get(i);return pname(i)+(s?.numParcelario?' ('+s.numParcelario+')':'')}).join(', '),fen:x.estadoFen?fenNorm(x.estadoFen):'',alvo:x.alvo&&x.alvo!=='Outro'?x.alvo:p.ini||'',area:area?Math.round(area*1e4)/1e4:null,
+   aplicador:x.habil,nome:p.nome,aut:c?.apv||lib?.apv||'',venda:v?.venda,autVenda:v?.aut,quant:q?fq_(q):p.dose!==''&&p.dose!=null&&p.un?fdz(p.dose)+' '+p.un:'',calda:calda==null?null:Math.round(calda*10)/10,duvida:ate?'parcelas do produto por confirmar':''}}))}
+async function exportarDgav(){
+ const L=linhasDgav();if(!L.length){toast('Não há tratamentos realizados com estes filtros');return}
+ const r=livroDgav(L,{nome:cfg().nome||'',hoje:today()}),n=new Map();for(const f of r.falta)for(const k of f.falta)n.set(k,(n.get(k)||0)+1);
+ $('#frm').innerHTML=`<h2>Modelo DGAV</h2><p>${r.n} ${r.n===1?'linha':'linhas'}, uma por fitofármaco, nas colunas do modelo Excel da DGAV para tratamento de superfícies.</p>
+ ${n.size?`<p><b>${r.falta.length} ${r.falta.length===1?'linha tem dados':'linhas têm dados'} em falta.</b> O ficheiro sai na mesma, com esses espaços em branco e uma segunda folha a dizer o que completar.</p><ul>${[...n].sort((a,b)=>b[1]-a[1]).map(([k,v])=>`<li>${esc(k)}: ${v}</li>`).join('')}</ul>${CAT?'':'<p class="note">O catálogo da DGAV ainda não carregou: sem ele faltam números de autorização.</p>'}`:'<p>As colunas estão todas preenchidas. Isto não certifica que os tratamentos cumprem as regras: veja os alertas de cada um.</p>'}
+ <div class="row qbt"><button type="button" class="btn" id="fc">Fechar</button><button class="btn p" id="fs">Exportar Excel</button></div>`;
+ $('#fc').onclick=()=>$('#dlg').close();
+ $('#frm').onsubmit=e=>{e.preventDefault();$('#dlg').close();saveFile('tratamentos-DGAV-'+today()+'.xlsx',r.bytes,'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')};
+ $('#dlg').showModal()}
 /* ---------- Fertirrega ---------- */
 const FUN=['kg/ha','L/ha','kg (total)','L (total)'];
 const NUT=[['n','N'],['p','P₂O₅'],['k','K₂O'],['ca','CaO'],['mg','MgO']];
@@ -1091,6 +1109,7 @@ function afterTrat(){
  $('#fe')&&($('#fe').onchange=e=>{tf.estado=e.target.value;render()});
  $('#fcamp')&&($('#fcamp').onchange=e=>{tf.camp=e.target.value;render()});
  $('#bCsv').onclick=()=>saveFile('tratamentos-'+today()+'.csv','﻿'+csvTrat(),'text/csv');
+ $('#bDgav').onclick=exportarDgav;
  $('#bCad').onclick=()=>saveFile('caderno-tratamentos-'+(tfCamp()!=null?campLbl(tfCamp()).replace('/','-'):today())+'.html',cadernoHtml(),'text/html');
  $('#tAlvo')&&($('#tAlvo').onclick=openAlvos);
 }
@@ -1118,6 +1137,7 @@ function loadCat(){
   L.sort((a,b)=>a.nome.localeCompare(b.nome,'pt'));
   CAT={list:L,idx:IX,meta,by:new Map(L.map(x=>[x.id,x])),nomes:porNomeCom(L),
    idxBy:new Map(IX.map(x=>[x.id,x])),old:new Map(R.map(x=>[x.id,x])),oldNomes:porNomeCom(R),fora:new Map(fora.map(x=>[x.id,x])),foraNomes:porNomeCom(fora)};
+  window.dispatchEvent(new Event('approcha-catalogo'));
   if(document.querySelector('dialog[open]')){const f=document.getElementById('prows');if(f&&window._tcat)window._tcat()}else if(['catalogo','tratamentos','produtos','painel','caderno'].includes(route()))renderCalmo()},()=>{catSub=null})}catch(e){catSub=null}
 }
 const nrm=s=>String(s||'').replace(/\(.*?\)/g,'').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'').split(/[^a-z0-9]+/).filter(Boolean);

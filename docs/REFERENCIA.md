@@ -29,6 +29,14 @@ Movido do CLAUDE.md a 21-12-2026 para o CLAUDE.md ficar curto; o texto é o mesm
 - `sync/alertas.js` abre a app num endereço local fictício (módulos não carregam por `file://`).
 - Teste rápido depois de cada alteração: `node testes/rapido.js` (imprime `OK` ou os erros; `node testes/rapido.js sync/db 2026-05-15` testa alertas em época; `--supabase` testa o modo site com um Supabase falso (`testes/supabase_falso.js`); sem rede para o jsdelivr, definir `CHART_JS` com uma cópia local de `chart.umd.js`).
 
+### Registo do dia a dia (1-1-2027)
+- `partilha.js` (sem DOM): `parcsDe`, `JUNTO` (módulos com um registo para várias parcelas), `dividir`, `parteDe`, `contaRega`. `ondeTxt`, `regaDe` (`deb`: débito usado na conta) e `abrirFicha` em `registos.js`.
+- `frase.js`: `ehPlano`, `horasDe`, `dosesDe`, `aduboDe`, `quemDe`, `dicaDe`. Guarda `rev`/`faltam`; a ficha limpa-os ao guardar. `kgTot`/`palotesTot`: total dito que foi repartido.
+- `dia.js`: cartões «Por fazer» (`openFeito`) e «Falta completar» (inclui entregas dos últimos 60 dias sem quilos).
+- `dgav.js` (sem DOM): livro Excel nas colunas do modelo da DGAV para superfícies, com uma segunda folha «Por completar». `linhasDgav` em `tratamentos.js`; vendedor e autorização vêm da última entrada no stock (`compraDe`, `autForn`). O código OEPP da pereira (PYUCO) não foi confirmado em fonte oficial.
+- `custos.js`: `custosAno` por ano civil; registos sem preço contam em `falta` e o total diz «pelo menos». As compras do Stock não entram.
+- `fotos.js`: até 3 por observação, 1000 px, uma coleção `foto:<id>` por observação, lida só ao abrir a ficha.
+
 ## Tarefas agendadas — pormenor
 
 - `.github/workflows/hora.yml`: 4 vezes por hora, 24 h por dia (minutos 8, 23, 38, 53: o GitHub salta muitas execuções agendadas); o `hora.py` só faz histórico, previsão e alertas se a última sincronização (config/sync) tiver 50 min ou mais, nas outras vezes só o tempo atual. `sync/supabase.py baixar` traz as coleções do Supabase para `sync/db/`, `sync/hora.py` decide o que fazer nessa hora, `sync/supabase.py gravar` grava as escritas. No fim, sempre (mesmo com falhas), `sync/vigia.py` regista em `config/vigia` (Estado do sistema) se a tarefa falhar, um passo do hora.py der erro ou uma estação ficar 3 h sem leituras (não envia nada; testes com `VIGIA_LOCAL`).

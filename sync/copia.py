@@ -23,7 +23,7 @@ def soma(linhas):
         h.update(json.dumps([l['colecao'], l['id'], l['dados'], l['versao']], ensure_ascii=False).encode() + b'\n')
     return h.hexdigest()
 
-def contas(linhas): return dict(sorted(collections.Counter(l['colecao'] for l in linhas).items()))
+def contas(linhas): return dict(sorted(collections.Counter('fotos' if l['colecao'].startswith('foto:') else l['colecao'] for l in linhas).items()))
 
 def ler_base():
     import supabase

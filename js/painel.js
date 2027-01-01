@@ -5,9 +5,11 @@ import {fen,fenObs,INCUB,LV,P,alertsFor,col,confObs,dhDay,et0,lembretes,models,r
 import {alertCard,alertOn} from './alertas.js';
 import {MPP,ORTO,aReal,geoOf,mCol,mParcs,mapBounds,o2px,polys} from './parcelas.js';
 import {seasonStart,setMetEst,setMetDia,setFrEst,setFrMod,PV,WTXT,fcTxt,frioData,necOf,prevAlerts,prevAnalysis,prevStrip,updTxt} from './meteo.js';
-import {openFrase,porCompletar} from './frase.js';
+import {openFrase} from './frase.js';
+import {diaCard} from './dia.js';
 import {emptyBox,pname,render} from './main.js';
 import {stockBaixo} from './stock.js';
+import {ondeTxt} from './registos.js';
 import {isAtivos,isFalta} from './tratamentos.js';
 /* ---------- Painel ---------- */
 // equipamentos com inspeção, seguro ou revisão a caducar nos próximos 30 dias (ou já caducados)
@@ -60,7 +62,7 @@ function vPainel(){
  const kg=sum(all('producoes').filter(p=>year(p.data)===y).map(p=>p.kg));
  const al=alertsFor(M);
  const dia=new Date().toLocaleDateString('pt-PT',{weekday:'long',day:'numeric',month:'long'});
- const plan=all('trabalhos').filter(t=>t.estado==='Planeado').sort((a,b)=>a.data<b.data?-1:1).slice(0,5);
+ const plan=all('trabalhos').filter(t=>t.estado==='Planeado').sort((a,b)=>a.data<b.data?-1:1);
  const isAt=isAtivos(),isPor=isAt.filter(l=>l.falta),isCo=isAt.filter(l=>!l.falta),ondeIS=l=>l.ids.length&&l.ids.length<all('parcelas').length?' · '+esc(l.ids.map(pname).join(', ')):'';
  const recent=[...all('tratamentos').map(x=>({...x,_m:'Tratamento',_d:x.produto})),...all('fertirrega').map(x=>({...x,_m:'Fertirrega',_d:x.adubo})),...all('regas').map(x=>({...x,_m:'Rega',_d:(x.mm?fn(x.mm)+' mm':fn(x.horas)+' h')})),...all('adubacoes').map(x=>({...x,_m:'Adubação',_d:x.adubo})),...all('trabalhos').filter(t=>t.estado!=='Planeado').map(x=>({...x,_m:'Trabalho',_d:x.tipo})),...all('registos').map(x=>({...x,_m:'Observação',_d:x.alvo&&x.alvo!=='—'?x.alvo:x.estado}))].sort((a,b)=>a.data<b.data?1:-1).slice(0,6);
  const RK=riscos(M),dn=d=>d===today()?'Hoje':d===addD(today(),1)?'Amanhã':pd(d).toLocaleDateString('pt-PT',{weekday:'short'}).replace('.','');
@@ -71,15 +73,12 @@ function vPainel(){
  // riscos: os mesmos estados da página Modelos (alertsFor), com uma frase curta
  const curta=t=>{t=String(t||'').split(/\s[·(]|\.\s/)[0];return t.length>70?t.slice(0,68)+'…':t};
  const rk=al.map(a=>['modelos',a.t,a.n===9?'Inativo':a.n>=2?'Risco alto':a.n===1?'Atenção':'Baixo',a.n===9?'Fora de época · '+((String(a.s).match(/\(([^)]*)\)/)||[])[1]||'').replace(/^conta-se /,''):curta(a.s),a.n===9?9:Math.min(a.n,2)]);
- const prox=[...plan.slice(0,3).map(t=>[`<b>${esc(t.tipo)}</b> · ${esc(pname(t.parcela))}`,fdate(t.data),'trabalhos','t1']),
+ const prox=[...plan.filter(t=>t.data>addD(today(),7)).slice(0,3).map(t=>[`<b>${esc(t.tipo)}</b> · ${esc(ondeTxt(t))}`,fdate(t.data),'trabalhos','t1']),
   ...isPor.slice(0,3).map(l=>[`<b>${esc(l.p.nome)}</b> · intervalo de segurança${ondeIS(l)}`,isFalta([l]),'tratamentos','t2']),
   ...(isPor.length>3?[[`<b>Mais ${isPor.length-3}</b> com o intervalo de segurança por confirmar`,'ver','tratamentos','t2']]:[]),
   ...isCo.slice(0,3).map(l=>[`<b>${esc(l.p.nome)}</b> · intervalo de segurança${ondeIS(l)}`,'até '+fdate(l.fim),'tratamentos','t2']),
   ...estAviso(),
   ...eqAvisos().slice(0,3).map(([x,l,d])=>[`<b>${esc(x.nome)}</b> · ${l} ${d<today()?'caducou':'caduca'}`,fdate(d),'equipamentos',d<today()?'t2':'t1']),
-  ...(()=>{const pc=porCompletar();if(!pc.length)return[];
-   const q=[...new Set(pc.map(([mid])=>MOD[mid]?.t||mid))].slice(0,3).join(', ');
-   return[[`<b>${pc.length} ${pc.length===1?'registo rápido':'registos rápidos'} por completar</b> · ${esc(q)}`,'completar',pc[0][0],'t1']]})(),
   ...stockBaixo().slice(0,3).map(r=>[`<b>${esc(r.nome)}</b> · stock ${r.estado===2?'acabou':'baixo'} (${fn(Math.max(0,r.q),1)} ${r.u})`,r.estado===2?'comprar':'pouco','stock',r.estado===2?'t2':'t1'])];
  const ativos=alertOn();
  const fase=seguro(faseHoje,'prioridades')?.id??0,pri=PRIORIDADES[fase];
@@ -96,6 +95,7 @@ function vPainel(){
   <div class="row" style="margin-top:12px;gap:6px">${pri.novos.map(k=>`<button class="btn sm" data-new="${k}">+ ${MOD[k].sing}</button>`).join('')}<a class="btn sm" href="#stock">Ver stock</a></div></div>`};
  return `${heroCard()}
  ${ativos?alertCard():''}
+ ${diaCard()}
  ${lembCard()}
  ${ativos?'':alertCard()}
  ${pri.ordem.filter(k=>aVista(k,aviso)).map(k=>blocos[k]()).join('\n')}

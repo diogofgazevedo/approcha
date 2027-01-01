@@ -1,5 +1,7 @@
 # Estado do projeto — 31-12-2026
 
+**Por publicar (ramo `claude/registo-diario`, cache `approcha-v11`): registo do dia a dia.** Frases corrigidas, um só registo para várias parcelas, rega pelo débito, «Já fiz» e «Falta completar», modelo DGAV em Excel, custos e fotografias. Detalhe em `docs/REFERENCIA.md`. Os trabalhos antigos repetidos por parcela só levam um alerta: corrigi-los na base real precisa de autorização.
+
 **Publicadas a 1-1-2027 (cache `approcha-v10`): notificações da própria app** (`docs/NOTIFICACOES.md`). Desligadas até o dono criar o segredo `PUSH_SEGREDO`; falta depois provar a entrega no telemóvel dele.
 
 **31-12: publicada a renovação visual** com as nove fotografias, o menu em 19 separadores, o Painel reduzido, a cronologia do caderno e o painel `#estado` (cache `approcha-v9`). Versão anterior, para reverter: `7ba4dc5`. Worker `approcha-tempo` em modo sombra, com verificação das credenciais e avisos de validade. Primeira cópia cifrada guardada e recuperada (`docs/COPIAS.md`).

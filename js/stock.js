@@ -19,6 +19,10 @@ const libDe=k=>{const[t,id]=k.split(':');return t==='produtos'?S.produtos.get(id
 // Sem densidade na ficha não se passa de L a kg (nem ao contrário): devolve null, nunca assume 1 kg/L.
 function conv(v,de,para,k){if(de===para||!para)return v;const d=num(libDe(k)?.dens);if(!(d>0)){return (de==='L'&&para==='kg')||(de==='kg'&&para==='L')?null:v}if(de==='L'&&para==='kg')return v*d;if(de==='kg'&&para==='L')return v/d;return v}
 
+// Autorização de venda já escrita noutra fatura do mesmo fornecedor; e onde se comprou um produto antes de o aplicar.
+export const autDe=f=>f?all('entradas').filter(e=>e.autForn&&fold(e.fornecedor)===fold(f)).sort((a,b)=>String(b.data).localeCompare(String(a.data)))[0]?.autForn||'':'';
+export function compraDe(ref,ate){const L=all('entradas').filter(e=>e.tipo!=='acerto'&&e.fornecedor&&e.data<=ate&&(e.linhas||[]).some(l=>l.ref===ref)).sort((a,b)=>b.data.localeCompare(a.data));
+ return L.length?{venda:L[0].fornecedor,aut:L[0].autForn||autDe(L[0].fornecedor)}:null}
 /* ---------- movimentos ---------- */
 function movimentos(){
  const M=[];
@@ -274,7 +278,8 @@ function openEntrada(rec,txt){
    <button type="button" class="btn sm x" data-rml="${i}" aria-label="Tirar linha">✕</button></div>`};
  const desenha=()=>{$('#stls').innerHTML=Ls.map(linha).join('')};
  $('#frm').innerHTML=`<div class="row" style="justify-content:space-between"><h2>${rec.id?'Editar entrada':'Dar entrada no stock'}</h2><button type="button" class="btn sm" id="fx">Fechar</button></div>
- <div class="fg"><label>Data<input type="date" name="data" value="${esc(rec.data||today())}" required></label><label>Fornecedor<input name="fornecedor" value="${esc(rec.fornecedor||'')}"></label><label>N.º da fatura<input name="fatura" value="${esc(rec.fatura||'')}"></label></div>
+ <div class="fg"><label>Data<input type="date" name="data" value="${esc(rec.data||today())}" required></label><label>Fornecedor<input name="fornecedor" value="${esc(rec.fornecedor||'')}"></label><label>N.º da fatura<input name="fatura" value="${esc(rec.fatura||'')}"></label><label>N.º de autorização do vendedor<input name="autForn" value="${esc(rec.autForn||autDe(rec.fornecedor))}"></label></div>
+ <p class="note">O número de autorização de quem vende fitofármacos vem na fatura ou na loja. Serve para o registo da DGAV e a app lembra-se dele.</p>
  <div class="tq1"><div class="tl">Produtos ${txt?'<span class="note" style="margin:0">— confirme o que foi lido</span>':''}</div><div id="stls"></div>
   <button type="button" class="btn sm" id="stAdd" style="margin-top:8px">+ Linha</button></div>
  <label class="chip" style="margin-top:12px"><input type="checkbox" name="atPreco" checked>Atualizar o preço dos produtos com os desta fatura</label>
@@ -283,6 +288,7 @@ function openEntrada(rec,txt){
  desenha();
  const F=$('#frm'),ler=()=>{Ls=[...F.querySelectorAll('.stl')].map(r=>{const o={};r.querySelectorAll('[data-k]').forEach(e=>o[e.dataset.k]=e.value.trim());const old=Ls[+r.dataset.i]||{};if(old.raw)o.raw=old.raw;if(/^(cat|trat):/.test(o.ref||''))o.nome=old.nome;return o})};
  $('#fx').onclick=$('#fc').onclick=()=>$('#dlg').close();
+ F.elements.fornecedor.onchange=e=>{const a=F.elements.autForn;if(!a.value)a.value=autDe(e.target.value)};
  $('#stAdd').onclick=()=>{ler();Ls.push({});desenha()};
  F.addEventListener('click',e=>{const b=e.target.closest('[data-rml]');if(b){ler();Ls.splice(+b.dataset.rml,1);if(!Ls.length)Ls.push({});desenha()}});
  F.addEventListener('change',e=>{if(e.target.dataset.k==='ref'){const r=e.target.closest('.stl'),n=r.querySelector('[data-k=nome]');n.hidden=!e.target.value.startsWith('novo:');if(!n.hidden)n.focus();
@@ -297,7 +303,7 @@ function openEntrada(rec,txt){
     if(t==='mat')ref='mat:'+l.nome;else{const L=t==='produtos'?prodLib():insLib(),ex=L.find(p=>fold(p.nome)===fold(l.nome));ref=t+':'+(ex?ex.id:(await put(t,t==='produtos'?{nome:l.nome}:{nome:l.nome,cat:'Outro'})).id)}}
    out.push({ref,q:num(l.q),u:l.u,preco:num(l.preco),lote:l.lote||''})}
   if(!out.length){toast('Indique pelo menos um produto');return}
-  const o={...rec,data:F.elements.data.value,fornecedor:F.elements.fornecedor.value.trim(),fatura:F.elements.fatura.value.trim(),linhas:out,tipo:'entrada'};
+  const o={...rec,data:F.elements.data.value,fornecedor:F.elements.fornecedor.value.trim(),fatura:F.elements.fatura.value.trim(),autForn:F.elements.autForn.value.trim(),linhas:out,tipo:'entrada'};
   if(F.elements.atPreco.checked)for(const l of out){const lib=libDe(l.ref),[t]=l.ref.split(':');if(lib&&l.preco!=null&&num(lib.preco)!==l.preco)await put(t,{...lib,preco:l.preco})}
   $('#dlg').close();await put('entradas',o);{const f=out.filter(l=>l.q==null);toast(f.length?'Guardado. Quantidade por confirmar: '+f.map(l=>keyNome(l.ref)||'produto').join(', '):out.length+(out.length>1?' produtos':' produto')+' com entrada no stock')}
   if(location.hash!=='#stock')location.hash='stock'};

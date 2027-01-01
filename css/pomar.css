@@ -8,7 +8,10 @@ main{margin-inline:auto;padding-top:18px}
 #main h2,#frm h2{letter-spacing:-.03em}
 #main .top p,.diDiaHoje p{font-size:14px;color:var(--mute);margin:5px 0 0}
 #main .btn,#frm .btn{border-radius:11px;font-weight:600}
-#main :is(select,input:not([type=checkbox],[type=radio]),textarea){border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--ink)}
+#dlg .chip{border-color:var(--line)}
+.fotos{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:8px}.foto{position:relative}.foto img{width:96px;height:96px;object-fit:cover;border-radius:10px;display:block}.foto .btn{position:absolute;top:4px;right:4px}.foto.grande{flex:1 1 100%}.foto.grande img{width:100%;height:auto}
+.step .diN{flex:1;min-width:0;min-height:44px;text-align:left;background:none;border:0;padding:0;font:inherit;color:inherit;cursor:pointer}.diN .note{display:block;margin:2px 0 0}.diMais summary{min-height:44px;display:flex;align-items:center;cursor:pointer}
+:is(#main,#dlg) :is(select,input:not([type=checkbox],[type=radio]),textarea){border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--ink)}
 #main .subnav{display:flex;gap:5px;border:0;padding:2px;flex-wrap:wrap;margin-bottom:20px}
 #main .subnav a{font-size:14px;font-weight:550;padding:9px 14px;border-radius:11px}
 #main .subnav a:hover{border-color:var(--arG)}
