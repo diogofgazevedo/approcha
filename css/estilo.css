@@ -791,6 +791,5 @@ canvas{max-width:100%}.c2e{grid-template-columns:repeat(auto-fit,minmax(min(320p
 #frm .qfat{width:100%;margin:0 0 12px;flex-direction:row;justify-content:center;min-height:52px}#frm .qout{margin-top:8px}#frm .qout .qfat{grid-column:1/-1;margin:0}
 .cost{display:flex;flex-wrap:wrap;align-items:center;gap:8px;grid-column:1/-1;margin-top:-4px}.cost .note{margin:0}.cost .chip{min-height:44px;padding:8px 14px}
 .parcGr .chip{min-height:52px;font-size:17px}
-@media(max-width:345px){.q6 .qbtn{font-size:14px}}
 .parcAt>span,.ativasN>span{min-width:0;flex:1 1 auto;overflow-wrap:anywhere}.parcAt>em,.ativasN>.btn{flex:none}
-@media(max-width:345px){#frm .q6{gap:8px}#frm .q6 .qbtn{font-size:13.5px;padding-inline:1px}}
+@media(max-width:380px){#frm .q6{grid-template-columns:repeat(2,minmax(0,1fr))}#frm .q6 .qbtn{min-height:84px;font-size:16px}}

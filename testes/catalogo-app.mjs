@@ -54,7 +54,9 @@ const N=(n,max,is,x={})=>P(n,{nome:'Marca',subst:'substância '+n,usos:[{i:'Pedr
 const linha=(sid,x={})=>({nome:'Marca',...(sid?{sid}:{}),ini:'Pedrado oficial',subst:'s',dose:1,un:'kg/ha',is:14,...x});
 const trat=(id,data,p)=>({id,data,hora:'10:00',estado:'Realizado',alvo:'Pedrado (Venturia pirina)',parcelas:['p1'],calda:1000,produtos:[].concat(p)});
 const abrir=async(p,id,copia)=>{await p.evaluate(async([id,copia])=>{const{openTrat}=await import('./js/tratamentos.js'),{S}=await import('./js/dados.js');openTrat(S.tratamentos.get(id),copia)},[id,copia]);await p.waitForSelector('#prows .prow')};
-const gravar=async p=>{await p.evaluate(()=>{window.__FALSO.escritas=0});await p.locator('dialog[open] button.p[type=submit], dialog[open] .btn.p:not([type=button])').last().click();await p.waitForFunction(()=>window.__FALSO.escritas>0)};
+const gravar=async p=>{await p.evaluate(()=>{window.__FALSO.escritas=0});await p.locator('dialog[open] button.p[type=submit], dialog[open] .btn.p:not([type=button])').last().click();
+ // guardar um tratamento guarda primeiro a calda habitual (config/geral): espera-se pelo próprio tratamento, com a fila já vazia
+ await p.waitForFunction(()=>window.__FALSO.escritas>0&&!document.querySelector('#dlg').open&&/^Tratamento|guardad/i.test(document.querySelector('#tmsg').textContent)&&document.querySelector('#rede')?.hidden!==false);await p.evaluate(()=>{document.querySelector('#tmsg').textContent=''})};
 const pronta=p=>p.waitForFunction(async()=>!!(await import('./js/tratamentos.js')).CAT);
 const doc=(p,id)=>p.evaluate(id=>window.__FALSO.db.tratamentos.find(x=>x.id===id),id);
 
