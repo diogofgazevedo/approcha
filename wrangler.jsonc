@@ -14,7 +14,7 @@
     "SUPABASE_URL": "https://tyhbdpkaxyixbafcgwbn.supabase.co",
     "IA_NEURONS_DIA": "7000",
     "IA_MODELO_VISAO": "@cf/mistralai/mistral-small-3.1-24b-instruct",
-    "IA_MODELO_CONVERSA": "@cf/meta/llama-3.3-70b-instruct-fp8-fast"
+    "IA_MODELO_CONVERSA": "@cf/mistralai/mistral-small-3.1-24b-instruct"
   },
   // pré-visualizações dos ramos: variáveis e ligações próprias (não se herdam), contador próprio e Supabase de ensaio
   "previews": {
@@ -23,7 +23,7 @@
       "SUPABASE_PUBLISHABLE": "",
       "IA_NEURONS_DIA": "1000",
       "IA_MODELO_VISAO": "@cf/mistralai/mistral-small-3.1-24b-instruct",
-      "IA_MODELO_CONVERSA": "@cf/meta/llama-3.3-70b-instruct-fp8-fast"
+      "IA_MODELO_CONVERSA": "@cf/mistralai/mistral-small-3.1-24b-instruct"
     },
     "ai": { "binding": "AI" },
     "durable_objects": { "bindings": [{ "name": "CONSUMO", "class_name": "Consumo" }] }

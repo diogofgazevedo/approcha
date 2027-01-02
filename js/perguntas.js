@@ -1,4 +1,4 @@
-// ENSAIO, sem nenhum ecrã que o use (docs/IA.md). Perguntas sobre o pomar: a IA só transforma a pergunta num plano (JSON); as contas e a
+// Perguntas sobre o pomar (ecrã: perguntar.js; docs/IA.md): a IA só transforma a pergunta num plano (JSON); as contas e a
 // resposta são da app, com os registos de onde saíram. À IA vai a pergunta, a data e os nomes de parcelas e produtos; nunca os registos.
 import {TRAB,addD,fdate,fn,num,pd,sum,today} from './util.js';
 import {S,all} from './dados.js';
@@ -13,41 +13,19 @@ const CONS=['ultimo','lista','contar','soma_agua','soma_horas','custos','receita
 const TIPOS=['tratamentos','regas','fertirrega','adubacoes','trabalhos','ocorrencias','registos','despesas','maquinas','producoes'];
 const GRUPOS={tratamentos:'trat',adubos:'adubo',trabalhos:'trab',despesas:'desp'};
 const nomeP=id=>S.parcelas.get(id)?.nome||'parcela por confirmar',eur=v=>fn(v,2)+' €',ult=(a,n)=>[...new Set(a.filter(Boolean))].slice(0,n);
-export function contexto(){const T=tratAll(),seg=addD(today(),-((pd(today()).getDay()+6)%7));return{hoje:today(),semana:seg,passada:[addD(seg,-7),addD(seg,-1)],despesas:ult(all('despesas').map(x=>x.tipo),30),campanha:campNow()+1,parcelas:all('parcelas').map(p=>p.nome),
+export function contexto(){const T=tratAll(),seg=addD(today(),-((pd(today()).getDay()+6)%7));return{hoje:today(),semana:seg,passada:[addD(seg,-7),addD(seg,-1)],trabalhos:TRAB,despesas:ult(all('despesas').map(x=>x.tipo),30),campanha:campNow()+1,parcelas:all('parcelas').map(p=>p.nome),
  produtos:ult([...T.flatMap(x=>(x.produtos||[]).map(p=>p.nome)),...all('adubacoes').map(x=>x.adubo),...all('fertirrega').flatMap(x=>FN(x).adubos.map(a=>a.nome)),...all('insumos').map(x=>x.nome),...all('produtos').map(x=>x.nome)],80)}}
-export function instrucoes(c){return `Transforma a pergunta de um agricultor (pomar de pera) num plano de consulta. Responde SÓ com um objeto JSON, sem mais texto. Não respondas à pergunta.
-Hoje é ${c.hoje}. A campanha tem o ano da colheita; a atual é ${c.campanha}. «Este ano» e «esta campanha» = ${c.campanha}; «o ano passado» e «a campanha passada» = ${c.campanha-1}.
-Esta semana começou a ${c.semana}. A semana passada foi de ${c.passada[0]} a ${c.passada[1]}.
-Parcelas: ${c.parcelas.join(', ')}.
-Produtos conhecidos: ${c.produtos.join(', ')||'nenhum'}.
-Tipos de trabalho: ${TRAB.join('; ')}.
-Tipos de despesa: ${c.despesas.join('; ')||'nenhum'}.
-Chaves:
-"consulta": uma de
- ultimo (quando foi a última vez; o que se fez por último), lista (quais, mostra, o que fiz), contar (quantas vezes),
- soma_agua (quanta água, quanto reguei), soma_horas (quantas horas de trabalho ou de rega),
- custos (quanto gastei, quanto custou), receita (quanto recebi, margem, lucro; nunca o preço de mercado, que é nao_sei), producao (quilos, toneladas, o que deu),
- intervalo (posso colher, intervalo de segurança), stock (quanto tenho de um produto, o que há em armazém), planeado (o que falta fazer, o que está marcado),
- conselho (pede que se lhe diga o que aplicar, que dose, se deve tratar, ou uma opinião técnica), nao_sei (qualquer outra coisa, incluindo tempo, chuva e previsão), ordem (manda apagar, mudar, registar ou marcar alguma coisa).
-"tipo": tratamentos | regas | fertirrega | adubacoes | trabalhos | ocorrencias | registos | despesas | maquinas | producoes | null. Poda, monda, gradar e cortar erva são trabalhos. «Apliquei», «dei», «pulverizei» ou «com que foi» são tratamentos. Ver pragas ou sintomas são registos. Granizo e geada são ocorrencias.
-"parcelas": lista de nomes, copiados da lista de parcelas; [] se não disser nenhuma. Se disser uma que não está na lista, copia-a como foi dita.
-"produto": nome do produto dito, ou null. Em custos e despesas, também o tipo de despesa dito (gasóleo, seguro…).
-"alvo": praga, doença ou finalidade dita (pedrado, psila, bichado, herbicida…), ou null.
-"trabalho": o tipo de trabalho dito, copiado da lista dos tipos de trabalho; senão null.
-"grupo": só em custos: tratamentos | adubos | trabalhos | despesas | null (tudo).
-"campanha": ano, ou null se não disser período nenhum. "comparar": o outro ano, se comparar dois anos («mais este ano ou no ano passado?»); senão null.
-"de" e "ate": datas AAAA-MM-DD, só se disser um mês, uma semana ou dias; senão null.
-"por_parcela": true se pedir por parcela, em cada parcela, ou qual das parcelas. "ordem": "maior" ou "menor" se perguntar qual deu ou gastou mais ou menos; senão null. "por_hectare": true se disser por hectare.
-Nunca inventes: o que não foi dito fica null.`}
 const ehAno=v=>/^20\d\d$/.test(String(v)),ehDia=v=>typeof v==='string'&&/^\d{4}-\d\d-\d\d$/.test(v)&&!isNaN(pd(v));
 // só passa o que a app conhece; o que não conhece fica dito em `avisos`, e nada se adivinha
-export function validar(txt){
+export function validar(txt,pergunta=''){
  let j=txt;if(typeof txt==='string'){const m=txt.match(/\{[\s\S]*\}/);try{j=JSON.parse(m?m[0]:'')}catch{return{consulta:'nao_sei',avisos:[]}}}
  if(!j||typeof j!=='object'||!CONS.includes(j.consulta))return{consulta:'nao_sei',avisos:[]};
  const avisos=[],s=v=>typeof v==='string'&&v.trim()&&v.trim().toLowerCase()!=='null'?v.trim():null,ps=[];let fora=false;
  for(const n of Array.isArray(j.parcelas)?j.parcelas.map(String):[]){const p=all('parcelas').find(p=>fold(p.nome)===fold(n));p?ps.push(p.id):(fora=true,avisos.push(`Não conheço a parcela «${n}».`))}
  const r={consulta:j.consulta,tipo:TIPOS.includes(j.tipo)?j.tipo:null,parcelas:[...new Set(ps)],fora,produto:s(j.produto),alvo:s(j.alvo),trabalho:s(j.trabalho),grupo:GRUPOS[j.grupo]?j.grupo:null,
   campanha:ehAno(j.campanha)?+j.campanha:null,comparar:ehAno(j.comparar)?+j.comparar:null,de:ehDia(j.de)?j.de:null,ate:ehDia(j.ate)?j.ate:null,porParcela:j.por_parcela===true,ordem:['maior','menor'].includes(j.ordem)?j.ordem:null,porHa:j.por_hectare===true,avisos};
+ // «reguei mais este ano?» fala de água; e a app não tem o custo da rega à parte: não se dá outro total no lugar dele
+ if(r.consulta==='custos'&&r.tipo==='regas'){if(/gast|cust|eur|€|pag|dinheiro|preco/.test(fold(pergunta))){r.consulta='nao_sei';avisos.push('O custo da rega não está separado: veja as despesas.')}else r.consulta='soma_agua'}
  // a IA junta a campanha atual por sua conta: a última vez pode ter sido noutra, e a data vai na resposta
  if(r.consulta==='ultimo'&&r.campanha===campNow()+1)r.campanha=null;
  if(r.de&&r.ate&&r.de>r.ate)[r.de,r.ate]=[r.ate,r.de];return r}
@@ -70,6 +48,8 @@ function procura(q,vazio,planeado){const T=q.tipo?[q.tipo]:q.produto?['tratament
 const linha=({t,x})=>`${fdate(x.data)}: ${desc(t,x)}${parcsDe(x).length?' · '+(parcsDe(x).length===S.parcelas.size&&S.parcelas.size>1?'todo o pomar':parcsDe(x).map(nomeP).join(', ')):''}`;
 const fontes=L=>L.map(({t,x})=>t+':'+x.id);
 // «percebi»: a pergunta como a app a entendeu, para se ver logo se entendeu mal
+// um registo usado na resposta, para se poder abrir; null se entretanto foi apagado
+export function registo(f){const i=f.indexOf(':'),t=f.slice(0,i),x0=S[t]?.get(f.slice(i+1));if(!x0)return null;const x=t==='tratamentos'?tratAll().find(z=>z.id===x0.id)||x0:t==='fertirrega'?FN(x0):x0;return{t,id:x0.id,nome:NT[t][0],txt:linha({t,x})}}
 export function percebi(q){const o={ultimo:'a última vez',lista:'os registos',contar:'quantas vezes',soma_agua:'água de rega',soma_horas:'horas',custos:'custos'+(q.grupo?' de '+q.grupo:''),receita:'receita e margem',producao:'produção',intervalo:'intervalo de segurança',stock:'stock',planeado:'o que está por fazer'}[q.consulta];
  return o?[o,q.tipo&&!['custos','receita','producao','intervalo','stock'].includes(q.consulta)?NT[q.tipo][1]:'',q.produto,q.alvo,q.trabalho,q.parcelas.map(nomeP).join(', '),q.porParcela?'por parcela':'',q.de||q.ate?periodo(q).t:q.campanha?'campanha de '+q.campanha:'',q.comparar?'comparado com '+q.comparar:''].filter(Boolean).join(' · '):''}
 export function responder(q){const r=responde(q);return{...r,linhas:r.linhas||[],fontes:r.fontes||[],percebi:percebi(q),avisos:[...q.avisos,...(r.avisos||[])]}}

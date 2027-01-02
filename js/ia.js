@@ -4,13 +4,16 @@
 // utilizador confirma. Desligada por omissão (Definições → «IA opcional»); a alternativa local é sempre possível.
 import {sessao} from './bd.js';
 
-// tarefas conhecidas pela app. `local`: nome da alternativa sem rede. Futuras (não implementadas): fatura.ler, agro.perguntar,
+// tarefas conhecidas pela app. `local`: nome da alternativa sem rede. Futuras (não implementadas): fatura.ler,
 // voz.transcrever, financas.resumir, meteo.explicar, fertilizacao.sugerir, operacao.registar.
 export const TAREFAS={'rotulo.ler':{tipo:'visao',rotulo:'Ler rótulo com IA',envia:'a fotografia',local:'tesseract'},
- 'rotulo.json':{tipo:'visao',rotulo:'Ler rótulo com IA (JSON, experimental)',envia:'a fotografia',local:'tesseract'}};
+ 'rotulo.json':{tipo:'visao',rotulo:'Ler rótulo com IA (JSON, experimental)',envia:'a fotografia',local:'tesseract'},
+ // autorização à parte: o que sai do telemóvel é outra coisa
+ 'agro.perguntar':{tipo:'texto',rotulo:'Perguntar',envia:'a pergunta e os nomes de parcelas e produtos',chave:'ia_perguntas'}};
 const LS=k=>{try{return localStorage.getItem(k)}catch{return null}};
 export const iaAtiva=()=>LS('ia_ativa')==='1';
-export const iaDisponivel=tarefa=>iaAtiva()&&!!TAREFAS[tarefa]&&(typeof navigator==='undefined'||navigator.onLine!==false);
+export const iaLigada=tarefa=>LS(TAREFAS[tarefa]?.chave||'ia_ativa')==='1';
+export const iaDisponivel=tarefa=>iaLigada(tarefa)&&!!TAREFAS[tarefa]&&(typeof navigator==='undefined'||navigator.onLine!==false);
 const base=()=>LS('ia_url')||'/api/ia';
 const locais=new Map();
 export const registarLocal=(tarefa,fn)=>locais.set(tarefa,fn);
@@ -30,7 +33,7 @@ export async function executar(tarefa,entrada={},{fetchFn=fetch,sessaoFn=sessao}
  if(!iaDisponivel(tarefa))return cair({ok:false,codigo:'desligada',mensagem:'IA desligada ou sem rede'});
  try{
   const s=await sessaoFn();if(!s||s.offline||!s.access_token)return cair({ok:false,codigo:'sem_sessao',mensagem:'Inicie sessão para usar a IA'});
-  const corpo={};if(entrada.imagem)corpo.imagem=typeof entrada.imagem==='string'?entrada.imagem:await reduzirImagem(entrada.imagem);if(entrada.texto)corpo.texto=entrada.texto;
+  const corpo={};if(entrada.imagem)corpo.imagem=typeof entrada.imagem==='string'?entrada.imagem:await reduzirImagem(entrada.imagem);if(entrada.texto)corpo.texto=entrada.texto;if(entrada.contexto)corpo.contexto=entrada.contexto;
   const r=await fetchFn(base()+'/'+tarefa,{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+s.access_token},body:JSON.stringify(corpo)});
   const j=await r.json().catch(()=>({}));
   if(!r.ok||!j.ok)return cair({ok:false,codigo:j.codigo||'http_'+r.status,mensagem:j.mensagem||'A IA não respondeu'});

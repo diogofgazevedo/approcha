@@ -666,7 +666,7 @@ tr.best td:first-child{box-shadow:inset 3px 0 0 var(--ok)}
 #navfull .status{color:var(--mute)}
 #nav{border-right:1px solid var(--line)}
 #fab,.btn.p:not(.x){background:var(--arY)!important;color:#14251e!important;border-color:transparent!important;box-shadow:none}
-.arQuick{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin:16px 0}
+.arQuick{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin:16px 0}
 .arQuick>*{font:600 16px Inter,system-ui;color:var(--arG);border-radius:16px;background:var(--card);border:1px solid var(--line);display:flex;justify-content:center;align-items:center;text-align:center;gap:12px;min-height:72px;cursor:pointer;text-decoration:none}
 .arQuick svg{fill:none;stroke:currentColor;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round;width:25px;height:25px}
 .arQuick .f{fill:var(--arS)}
@@ -710,7 +710,7 @@ details.alr{display:block;padding:0;border:0;background:none;-webkit-backdrop-fi
 #fab{display:none}
 }
 @media(max-width:650px){
-.arQuick{gap:6px}.arQuick>*{flex-direction:column;gap:6px;font-size:14px;padding:10px 4px}
+.arQuick{gap:6px;grid-template-columns:repeat(2,1fr)}.arQuick>*{flex-direction:column;gap:6px;font-size:14px;padding:10px 4px}
 #dlg:has(.arVolume){padding:14px;width:100vw;max-height:100dvh;border-radius:14px}
 #frm:has(.arVolume) h2{font-size:23px}
 #frm .arVolume{font-size:16px;padding:10px}
@@ -810,3 +810,7 @@ canvas{max-width:100%}.c2e{grid-template-columns:repeat(auto-fit,minmax(min(320p
 .step.lotC>.btn{align-self:center;height:auto;flex:none}
 .step.lotC{flex-wrap:wrap}.step.lotC>:first-child{flex:1 1 150px;min-width:0}#entB #entW{margin-top:10px;white-space:normal;height:auto;text-align:left}.lotS{color:var(--alert)}#pagC .tag{margin-right:4px}
 #pgF[hidden],#pgC[hidden],#entW[hidden]{display:none!important}#entB{margin-top:16px}#entW input{flex:none}
+/* perguntas */
+.pgR{margin:12px 0;padding:14px;overflow-wrap:anywhere}.pgR h3{margin:0 0 6px;font-size:15px;color:var(--mute)}.pgR .pgT{font-weight:600;font-size:17px;margin:0 0 6px}.pgR ul{margin:0 0 8px;padding-left:18px}.pgR li{margin:4px 0}
+#pgQ{margin-top:10px}.pgE{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0}.pgE[hidden]{display:none}.pgE .btn{min-height:44px;text-align:left}
+.pgF{display:block;width:100%;text-align:left;min-height:44px;padding:8px 0;margin:0;background:none;border:0;border-bottom:1px solid var(--line);font:inherit;color:var(--arG);cursor:pointer}

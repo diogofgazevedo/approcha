@@ -125,10 +125,12 @@ function render(){
   $('#phero')?.insertAdjacentHTML('afterend',`<section class="arQuick" aria-label="Registo rápido">
    <button id="arFrase"><svg viewBox="0 0 24 24"><path d="M9 5a3 3 0 0 1 6 0v7a3 3 0 0 1-6 0zM5 10v2a7 7 0 0 0 14 0v-2M12 19v3"/></svg>Ditar ou escrever</button>
    <button id="arTrat"><svg viewBox="0 0 24 24">${NIC.tratar}</svg>Tratamento</button>
+   <button id="arPerg"><svg viewBox="0 0 24 24"><path d="M4 5h16v11H11l-4 4v-4H4zM9.8 9a2.2 2.2 0 1 1 3 2c-.6.3-.8.6-.8 1.1M12 13.9v.1"/></svg>Perguntar</button>
    <button id="arLer"><svg viewBox="0 0 24 24"><path d="M3 6h4l2-3h6l2 3h4v14H3z M16 13a4 4 0 1 1-8 0 4 4 0 1 1 8 0"/></svg>Ler rótulo</button>
   </section>${barraAtiva()}`);
   if($('#arTrat')){
    $('#arTrat').onclick=()=>openTrat();
+   $('#arPerg').onclick=()=>import('./perguntar.js').then(m=>m.openPerguntar());
    $('#arFrase').onclick=()=>openFrase();
    document.getElementById("arLer").onclick=()=>import("./rotulo.js").then(m=>m.openRotulo());
   }

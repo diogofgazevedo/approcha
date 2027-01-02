@@ -487,8 +487,10 @@ function resumoDe(r){
 // Só ouve depois de um toque no botão e para ao terminar, cancelar, escrever, fechar ou sair da página.
 // Na app instalada no iPhone o reconhecimento não funciona (WebKit 225298): fica o microfone do teclado.
 const VOZ=()=>window.SpeechRecognition||window.webkitSpeechRecognition||null;
+const MIC='<button type="button" class="btn" id="fzv" aria-pressed="false" aria-label="Ditar" title="Ditar" style="padding:10px;line-height:0"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:block"><path d="M12 3a3 3 0 0 1 3 3v6a3 3 0 0 1-6 0V6a3 3 0 0 1 3-3z"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button>';
 const temVoz=()=>!!VOZ()&&navigator.standalone!==true;
-function ligarVoz(ta,ver){
+// `dica`: o que se diz enquanto ouve
+function ligarVoz(ta,ver,dica='fale como se estivesse a contar o que fez'){
  const B=$('#fzv'),E=$('#fzvs');if(!B||!temVoz())return()=>{};
  let rec=null,finais='',antes='';
  const estado=(t,cor)=>{E.textContent=t||'';E.style.color=cor||''};
@@ -507,7 +509,7 @@ function ligarVoz(ta,ver){
   antes=ta.value;finais='';if(ta.value){ta.value='';ver()}
   estado('A pedir o microfone…');
   r.onstart=()=>{botao(true);
-   estado(antes.trim()?'A ouvir — o que disser agora fica no lugar do texto anterior.':'A ouvir — fale como se estivesse a contar o que fez.')};
+   estado(antes.trim()?'A ouvir — o que disser agora fica no lugar do texto anterior.':`A ouvir — ${dica}.`)};
   r.onresult=e=>{let prov='';
    for(let i=e.resultIndex;i<e.results.length;i++){const x=e.results[i];
     if(x.isFinal)finais+=x[0].transcript+' ';else prov+=x[0].transcript}
@@ -530,7 +532,7 @@ function openFrase(txt=''){
  <p class="note">Numa frase, como lhe sair — a escrever ou a ditar. A app percebe a data, as parcelas, os trabalhos e os produtos do catálogo, e guarda já o registo. O que faltar completa-se depois — fica marcado.</p>
  <textarea id="fz" rows="3" placeholder="Hoje andei a gradar nas parcelas todas" style="width:100%"></textarea>
  <div class="row" style="gap:6px;margin:8px 0;align-items:center">
-  ${temVoz()?'<button type="button" class="btn" id="fzv" aria-pressed="false" aria-label="Ditar" title="Ditar" style="padding:10px;line-height:0"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:block"><path d="M12 3a3 3 0 0 1 3 3v6a3 3 0 0 1-6 0V6a3 3 0 0 1 3-3z"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button>':''}
+  ${temVoz()?MIC:''}
   <button type="button" class="btn sm" id="fzl">Limpar</button>
   <span id="fzvs" class="note" role="status" style="margin:0">${temVoz()?'':'Para ditar, use o microfone do teclado do telemóvel.'}</span></div>
  <div class="row" style="gap:6px;margin:8px 0">${EXEMPLOS.map((e,i)=>`<button type="button" class="btn sm" data-ex="${i}">${esc(e)}</button>`).join('')}</div>
@@ -569,4 +571,4 @@ function openFrase(txt=''){
  acompanhar('frase','','frase',()=>ta.value.trim()||null);if(typeof txt==='string'&&txt){ta.value=txt;ver()}
  $('#dlg').showModal();setTimeout(()=>ta.focus(),60);
 }
-export {temVoz,lerFrase,lerTudo,notasDe,segmentos,dataAchada,temVerbo,porCompletar,openFrase,resumoDe,fold,dataDe,parcelasDe,produtosDe,numeros,alvoDe};
+export {temVoz,ligarVoz,MIC,lerFrase,lerTudo,notasDe,segmentos,dataAchada,temVerbo,porCompletar,openFrase,resumoDe,fold,dataDe,parcelasDe,produtosDe,numeros,alvoDe};

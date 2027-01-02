@@ -6,15 +6,16 @@
 //  · um só limite diário de Neurons para todos os módulos (worker/consumo.mjs): reserva atómica antes, acerto depois;
 //  · a IA NÃO tem acesso à base de dados: só recebe o que a app lhe envia e só devolve dados (texto/JSON);
 //  · nada é guardado: nem a imagem, nem o texto, nem registos com o conteúdo.
+import {instrucoes,limpar} from '../js/perguntas-texto.js';
 const b64u=s=>Uint8Array.from(atob(s.replace(/-/g,'+').replace(/_/g,'/').padEnd(Math.ceil(s.length/4)*4,'=')),c=>c.charCodeAt(0));
 const J=(o,status=200)=>new Response(JSON.stringify(o),{status,headers:{'content-type':'application/json','cache-control':'no-store'}});
 const erro=(status,codigo,mensagem)=>J({ok:false,codigo,mensagem},status);
 
 // ---- tarefas: a única parte que cresce quando a IA servir mais módulos --------------------------------------
 // tipo: visao | texto | voz. `custo`: Neurons reservados antes da chamada (acertados com o consumo real).
-// um modelo por tipo de tarefa, trocável por variável (IA_MODELO_VISAO, IA_MODELO_CONVERSA). «conversa» fica
-// reservada para um futuro assistente: ainda não há nenhuma tarefa que a use.
-export const MODELOS={visao:'@cf/mistralai/mistral-small-3.1-24b-instruct',conversa:'@cf/meta/llama-3.3-70b-instruct-fp8-fast'};
+// um modelo por tipo de tarefa, trocável por variável (IA_MODELO_VISAO, IA_MODELO_CONVERSA). «conversa»: perguntas
+// sobre o pomar (ensaio de 2-1-2027: o Mistral percebeu melhor e gasta menos do que o Llama 3.3).
+export const MODELOS={visao:'@cf/mistralai/mistral-small-3.1-24b-instruct',conversa:'@cf/mistralai/mistral-small-3.1-24b-instruct'};
 export const modeloDe=(env,tipo)=>env['IA_MODELO_'+tipo.toUpperCase()]||MODELOS[tipo];
 // Neurons por token (entrada, saída), só para quando o modelo não comunica o consumo
 const TAXAS={[MODELOS.visao]:[0.0319,0.0505]};
@@ -33,8 +34,10 @@ Regras:
 export const TAREFAS={
  'rotulo.ler':{tipo:'visao',modelo:env=>modeloDe(env,'visao'),custo:200,maxBase64:2_500_000,montar:visao(TRANSCREVER,1024)},   // método principal
  'rotulo.json':{tipo:'visao',modelo:env=>modeloDe(env,'visao'),custo:200,maxBase64:2_500_000,montar:visao(EXTRAIR,2048)},     // experimental
+ // a pergunta vira um plano (JSON); as contas são da app. Nunca chegam aqui registos, quantidades nem valores.
+ 'agro.perguntar':{tipo:'texto',modelo:env=>modeloDe(env,'conversa'),custo:60,maxTexto:300,montar:c=>({messages:[{role:'system',content:instrucoes(c.contexto)},{role:'user',content:c.texto}],max_tokens:300,temperature:0})},
 };
-// futuro (não implementado): 'fatura.ler' (visao), 'agro.perguntar' (texto, com ferramentas só de leitura controladas pela app),
+// futuro (não implementado): 'fatura.ler' (visao),
 // 'voz.transcrever' (voz), 'financas.resumir' (texto). Qualquer escrita é uma PROPOSTA devolvida à app, que pede confirmação.
 
 // ---- autenticação ---------------------------------------------------------------------------------------------
@@ -81,7 +84,8 @@ export default {
   if(req.method!=='POST'||!t)return erro(404,'tarefa','Tarefa desconhecida');
   let c;try{c=await req.json()}catch{return erro(400,'corpo','Pedido inválido')}
   if(t.tipo==='visao'&&(typeof c.imagem!=='string'||!c.imagem))return erro(400,'imagem','Falta a imagem');
-  if((c.imagem||'').length>t.maxBase64)return erro(413,'tamanho','Imagem demasiado grande');
+  if((c?.imagem||'').length>t.maxBase64)return erro(413,'tamanho','Imagem demasiado grande');
+  if(t.tipo==='texto'){const x=typeof c?.texto==='string'?c.texto.trim():'',k=limpar(c?.contexto);if(!x||!k)return erro(400,'pergunta','Falta a pergunta');if(x.length>t.maxTexto)return erro(413,'tamanho','Pergunta demasiado comprida');c={texto:x,contexto:k}}
   const d=dia(),modelo=t.modelo(env);
   if(!(await contador(env,{op:'reservar',dia:d,custo:t.custo,limite:limite(env)})).ok)return erro(429,'quota','Limite diário de IA atingido: use a leitura local');
   let r;

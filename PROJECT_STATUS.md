@@ -1,6 +1,6 @@
 # Estado do projeto — 31-12-2026
 
-**Ramo `claude/perguntas` (por cima de `claude/sem-virgulino`):** ensaio das perguntas à IA com dados inventados, sem ecrã (`js/perguntas.js`, resultados em `docs/IA.md`).
+**Ramo `claude/ecra-perguntas` (por cima de `claude/sem-virgulino`), por publicar:** ecrã «Perguntar» (IA percebe a pergunta, a app faz as contas; `docs/IA.md`). Para funcionar, o dono cria `IA_UTILIZADORES` na Cloudflare.
 
 **Por publicar (ramo `claude/sem-virgulino`, cache `approcha-v19`): sai o Virgulino** (botão do topo e nome). «Ditar ou escrever» fica no Hoje, em Registar e no Caderno. Por decidir com o dono: o que deve fazer o assistente de IA.
 
