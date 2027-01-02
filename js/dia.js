@@ -7,22 +7,24 @@ import {TN,areaProduto,fq_,meteoAt,openFert,openTrat,qtyOf,tratAll} from './trat
 import {abrirFicha,ondeTxt,openForm,repor} from './registos.js';
 import {aOfT} from './parcelas.js';
 import {carimbar} from './conformidade.js';
+import {openEntrada} from './stock.js';
 import {rascunhos,retomar,tirar} from './memoria.js';
 import {openFrase} from './frase.js';
 import {cursoCard,emCurso} from './curso.js';
 import {contaHoje,feitasHoje} from './caderno.js';
-const onde=x=>ondeTxt(x)||'sem parcela';
+const onde=x=>x.linhas?x.fatura||'por ler':ondeTxt(x)||'sem parcela';
 // por fazer: o que já devia estar feito e os próximos 7 dias
 export const porFazer=()=>[...tratAll().filter(x=>x.estado==='Planeado').map(x=>['tratamentos',x]),...['trabalhos','fertirrega','despesas'].flatMap(m=>all(m).filter(x=>x.estado==='Planeado').map(x=>[m,x]))]
  .filter(([,x])=>!x.data||x.data<=addD(today(),7)).sort((a,b)=>(a[1].data||'').localeCompare(b[1].data||''));
 // por completar: o que entrou por frase com algo em falta, e a fruta entregue há pouco ainda sem os quilos do recibo
 export function aCompletar(){
  const L=porCompletar().filter(([,x])=>!num(x.curso)).map(([mid,x])=>[mid,x,(x.faltam||[]).join(', ')||'dados']),ja=new Set(L.map(l=>l[1].id)),d=addD(today(),-60);
- for(const x of all('producoes'))if(!ja.has(x.id)&&!x.tot&&num(x.kg)==null&&x.data>=d)L.push(['producoes',x,'quilos do recibo']);
+ for(const x of all('producoes'))if(!ja.has(x.id)&&!x.tot&&num(x.kg)==null&&x.data>=d)L.push(['producoes',x,x.porEntregar?'entrega e quilos do recibo':'quilos do recibo']);
+ for(const x of all('entradas'))if(x.rev)L.push(['entradas',x,(x.faltam||[]).join(', ')]);
  for(const x of all('despesas'))if(!ja.has(x.id)&&!x.hist&&x.estado!=='Planeado'&&num(x.valor)==null&&x.data>=d)L.push(['despesas',x,'valor']);
  for(const x of all('regas'))if(!ja.has(x.id)&&!x.hist&&!num(x.curso)&&[x.horas,x.mm,x.m3].every(v=>num(v)==null)&&x.data>=d)L.push(['regas',x,'duração ou volume']);
  return L.filter(l=>!l[1].semDado).sort((a,b)=>(b[1].data||'').localeCompare(a[1].data||''))}
-const nome=(mid,x)=>mid==='tratamentos'?x.produto||'Tratamento':mid==='fertirrega'?x.adubo||'Fertirrega':['trabalhos','despesas','ocorrencias','maquinas'].includes(mid)?x.tipo||MOD[mid].sing:mid==='producoes'?'Colheita'+(num(x.palotes)!=null?' · '+fn(x.palotes,Number.isInteger(num(x.palotes))?0:1)+' palotes':''):MOD[mid].sing[0].toUpperCase()+MOD[mid].sing.slice(1);
+const nome=(mid,x)=>mid==='entradas'?'Fatura'+(x.fornecedor?' · '+x.fornecedor:''):mid==='tratamentos'?x.produto||'Tratamento':mid==='fertirrega'?x.adubo||'Fertirrega':['trabalhos','despesas','ocorrencias','maquinas'].includes(mid)?x.tipo||MOD[mid].sing:mid==='producoes'?'Colheita'+(num(x.palotes)!=null?' · '+fn(x.palotes,Number.isInteger(num(x.palotes))?0:1)+' palotes':''):MOD[mid].sing[0].toUpperCase()+MOD[mid].sing.slice(1);
 const lista=(L,f)=>L.slice(0,3).map(f).join('')+(L.length>3?`<details class="diMais"><summary>Mais ${L.length-3}</summary><div class="steps">${L.slice(3).map(f).join('')}</div></details>`:'');
 // fichas que ficaram a meio (a app fechou-se, o telemóvel desligou-se): continuar ou deitar fora
 function rascCard(){const R=rascunhos();if(!R.length)return'';const q=r=>{const d=new Date(r.em),h=d.toTimeString().slice(0,5);return d.toDateString()===new Date().toDateString()?'às '+h:fdate(new Date(r.em-d.getTimezoneOffset()*6e4).toISOString().slice(0,10))+' às '+h};
@@ -95,7 +97,7 @@ export function openFeito(mid,id){
  F.onsubmit=async e=>{e.preventDefault();if(!F.reportValidity())return;const o=monta();
   F.oninput=null;$('#dlg').close();await put(mid,trat?carimbar(o,{antes:x0}):o);toast(trat?'Tratamento dado como feito':fert?'Fertirrega dada como feita':desp?'Despesa dada como paga':'Trabalho dado como feito')};
  $('#dlg').showModal()}
-const ficha=(mid,id)=>mid==='tratamentos'?S[mid].get(id)&&openTrat(S[mid].get(id)):abrirFicha(mid,id);
+const ficha=(mid,id)=>mid==='entradas'?S[mid].get(id)&&openEntrada(S[mid].get(id)):mid==='tratamentos'?S[mid].get(id)&&openTrat(S[mid].get(id)):abrirFicha(mid,id);
 document.addEventListener('click',e=>{const d=e.target.closest?.('[data-retoma],[data-deita],[data-ir],[data-naosei]');
  if(d?.dataset.naosei){const[m,...i]=d.dataset.naosei.split(':'),x=S[m]?.get(i.join(':'));if(x){put(m,{...x,semDado:1});toast('Fica como desconhecido, com o alerta no registo','Anular',()=>put(m,x))}return}
  if(d){if(d.dataset.retoma)retoma(d.dataset.retoma);else if(d.dataset.deita){tirar(d.dataset.deita);render()}else document.querySelector(d.dataset.ir)?.scrollIntoView({behavior:'smooth',block:'start'});return}

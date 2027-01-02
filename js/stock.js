@@ -8,6 +8,7 @@ import {areaProduto,porApurar,TN,FN,libOf,insOf,qtyOf,fertTot,fold,campOf,campLb
 import {aReal,pdfLines,loadJs,numPT} from './parcelas.js';
 import {render,toast,emptyBox} from './main.js';
 import {setCurMod} from './registos.js';
+import {blocoFotos,limparFotos} from './fotos.js';
 import {MOD} from './util.js';
 
 const UNS=['L','kg','un'];
@@ -79,8 +80,18 @@ function stockTudo(ate,sem){
 }
 const stockBaixo=()=>{try{return stockTudo().filter(r=>r.estado>0)}catch(e){return []}};
 
+// O que os tratamentos e fertirregas planeados vão gastar, face ao que há. Só diz que falta quando sabe as duas coisas; o resto vai em `n`.
+export function faltaPlaneado(){
+ const P=new Map(),junta=(k,nome,q)=>{const r=P.get(k)||{k,nome,L:[],n:0};q?r.L.push(q):r.n++;P.set(k,r)};
+ for(const x0 of all('tratamentos')){const x=TN(x0);if(x.estado==='Planeado')for(const p of x.produtos){if(!p.nome)continue;const l=libOf(p);junta(l?(p.tp?'insumos:':'produtos:')+l.id:'nome:'+fold(p.nome),p.nome,qtyOf(p,areaProduto(x,p),+x.calda||0))}}
+ for(const x0 of all('fertirrega')){const x=FN(x0);if(x.estado==='Planeado')for(const a of x.adubos){if(!a.nome)continue;const l=insOf(a);junta(l?'insumos:'+l.id:'nome:'+fold(a.nome),a.nome,fertTot(a,+x.area||0))}}
+ if(!P.size)return [];const R=stockTudo();
+ return [...P.values()].map(r=>{const s=R.find(s=>s.k===r.k);if(!s)return{...r,sem:true};const V=r.L.map(q=>conv(q.v,q.u,s.u,r.k));r.n+=V.filter(v=>v==null).length;const pede=V.reduce((a,v)=>a+(v||0),0),ha=Math.max(0,s.q);return{...r,u:s.u,pede,ha,falta:pede-ha>.0005?pede-ha:0,duvida:s.duvida}})}
 /* ---------- página ---------- */
 const fq=(v,u)=>fn(v,Math.abs(v)<10?2:1)+' '+u;
+function vFalta(){const L=faltaPlaneado();if(!L.length)return'';const F=L.filter(r=>r.falta),I=L.filter(r=>!r.falta&&(r.sem||r.n||r.duvida));
+ return `<div class="card sec" id="stFalta"><h2>Para o que está planeado</h2>${F.length?`<div class="stki">${F.map(r=>`<div class="stkr e2"><div><b>${esc(r.nome)}</b></div><div class="stkq">faltam ${fq(r.falta,r.u)}</div><div class="stkm">precisa de ${fq(r.pede,r.u)}, há ${fq(r.ha,r.u)}${r.n?' · e há uma dose por confirmar':''}${r.duvida?' · stock por confirmar':''}</div><div><span class="tag t2">Comprar</span></div></div>`).join('')}</div>`:''}
+ ${I.length?`<p class="note">Não sei se chega: ${esc(I.map(r=>r.nome+(r.sem?' (sem entradas no stock)':r.n?' (quantidade por confirmar)':' (stock por confirmar)')).join(', '))}.</p>`:F.length?'':'<p class="note">O que há chega para tudo.</p>'}</div>`}
 function vStock(){
  setCurMod(MOD.entradas);loadCat();
  const R=stockTudo(),E=all('entradas').sort((a,b)=>(b.data||'').localeCompare(a.data||''));
@@ -93,24 +104,26 @@ function vStock(){
    <label class="qbtn"><input type="file" accept="image/*" capture="environment" id="stFoto" hidden><svg viewBox="0 0 24 24"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg><span>Tirar foto</span></label>
    <label class="qbtn"><input type="file" accept="application/pdf,image/*" id="stFich" hidden><svg viewBox="0 0 24 24"><path d="M6 3h8l4 4v14H6zM14 3v4h4M9 13h6M9 17h6"/></svg><span>PDF ou imagem</span></label>
    <button type="button" class="qbtn" id="stCola"><svg viewBox="0 0 24 24"><path d="M9 4h6v3H9zM7 5H5v16h14V5h-2M8 12h8M8 16h5"/></svg><span>Colar texto</span></button>
+   <button type="button" class="qbtn" id="stSoFoto"><svg viewBox="0 0 24 24"><path d="M5 4h14v16H5zM8 8h8M8 12h5M14 17l2 2 4-4"/></svg><span>Só guardar a foto</span></button>
    <button type="button" class="qbtn" id="stMao"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg><span>À mão</span></button>
   </div>
   <div class="note" style="margin:10px 0 0">${mais('A fatura é lida no próprio telemóvel e nada é enviado para fora.','Antes de dar entrada vê e corrige as linhas. Fotos: fatura direita, bem iluminada e a ocupar o ecrã. Também pode copiar o texto com o «Texto ao vivo» (iPhone) ou o Google Lens e escolher «Colar texto».')}</div></div>
+ ${vFalta()}
  <div class="card sec"><div class="row" style="justify-content:space-between"><h2>Em stock</h2><button type="button" class="btn sm" id="stCont">Contagem / acertar</button></div>
   ${R.length?`<div class="stki">${R.map(r=>`<div class="stkr e${r.estado}"><div><b>${esc(r.nome)}</b> <span class="note" style="margin:0">${TIPN[r.tipo]||''}</span></div><div class="stkq">${fq(r.q,r.u)}</div>
    <div class="stkm">${r.gasto?'gasto na campanha '+fq(r.gasto,r.u):'sem gastos na campanha'}${r.preco!=null?' · '+fn(r.preco,2)+' €/'+r.u:''}${r.duvida?'<br>'+esc(duv(r)):''}</div><div>${tag(r)}</div></div>`).join('')}</div>
   <p class="note">Cada produto conta a partir da primeira entrada ou contagem. «Baixo»: o que resta não chega para repetir a última aplicação.</p>`
   :'<p class="note">Ainda não há entradas. Dê entrada da primeira fatura ou faça uma contagem do que tem no armazém.</p>'}</div>
  <div class="card sec"><h2>Entradas e contagens</h2>${E.length?`<div class="scroll"><table class="stack"><thead><tr><th>Data</th><th>Tipo</th><th>Fornecedor</th><th>Fatura</th><th>Produtos</th><th>Total</th><th></th></tr></thead><tbody>
-  ${E.map(e=>`<tr><td>${fdate(e.data)}</td><td>${e.tipo==='acerto'?'Contagem':'Entrada'}</td><td>${esc(e.fornecedor||'')}</td><td>${esc(e.fatura||'')}</td><td>${(e.linhas||[]).map(l=>esc(keyNome(l.ref)||l.nome||'?')+' '+(num(l.contado)!=null?'contado '+fq(num(l.contado),l.u||''):num(l.q)!=null?(e.tipo==='acerto'&&num(l.q)>0?'+':'')+fq(num(l.q),l.u||''):(l.qTxt?'«'+esc(l.qTxt)+'» ':'')+'<span class="tag t1">quantidade por confirmar</span>')).join('<br>')}</td><td>${tot(e)?fn(tot(e),2)+' €'+((e.linhas||[]).some(l=>num(l.q)==null||num(l.preco)==null)?' · parcial':''):'–'}</td>
+  ${E.map(e=>`<tr><td>${fdate(e.data)}</td><td>${e.tipo==='acerto'?'Contagem':'Entrada'}</td><td>${esc(e.fornecedor||'')}</td><td>${esc(e.fatura||'')}${e.rev?' <span class="tag t1">por completar</span>':''}${mesmaFatura(e).length?' <span class="tag t1">repetida?</span>':''}</td><td>${(e.linhas||[]).map(l=>esc(keyNome(l.ref)||l.nome||'?')+' '+(num(l.contado)!=null?'contado '+fq(num(l.contado),l.u||''):num(l.q)!=null?(e.tipo==='acerto'&&num(l.q)>0?'+':'')+fq(num(l.q),l.u||''):(l.qTxt?'«'+esc(l.qTxt)+'» ':'')+'<span class="tag t1">quantidade por confirmar</span>')).join('<br>')}</td><td>${tot(e)?fn(tot(e),2)+' €'+((e.linhas||[]).some(l=>num(l.q)==null||num(l.preco)==null)?' · parcial':''):'–'}</td>
    <td class="act"><button class="btn sm" data-sted="${esc(e.id)}">Editar</button><button class="btn sm x" data-stdel="${esc(e.id)}" aria-label="Apagar">✕</button></td></tr>`).join('')}</tbody></table></div>`:'<p class="note">Nenhuma ainda.</p>'}</div>`;
 }
 function afterStock(){
  const ler=async f=>{if(!f)return;await lerFicheiro(f)};
  $('#stFoto').onchange=e=>ler(e.target.files[0]);$('#stFich').onchange=e=>ler(e.target.files[0]);
- $('#stCola').onclick=abrirColar;$('#stMao').onclick=()=>openEntrada({});$('#stCont').onclick=openContagem;
+ $('#stCola').onclick=abrirColar;$('#stSoFoto').onclick=openFatFoto;$('#stMao').onclick=()=>openEntrada({});$('#stCont').onclick=openContagem;
  document.querySelectorAll('[data-sted]').forEach(b=>b.onclick=()=>{const e=S.entradas.get(b.dataset.sted);e.tipo==='acerto'?openContagem(e):openEntrada(e)});
- document.querySelectorAll('[data-stdel]').forEach(b=>b.onclick=()=>del('entradas',b.dataset.stdel));
+ document.querySelectorAll('[data-stdel]').forEach(b=>b.onclick=()=>{const x=S.entradas.get(b.dataset.stdel);del('entradas',b.dataset.stdel);limparFotos('entradas',x)});
 }
 
 /* ---------- ler a fatura ---------- */
@@ -249,6 +262,19 @@ function lerTexto(txt){
  return {data,fatura:fm?fm[0].replace(/\s+/g,' '):'',fornecedor:forn.replace(/\s{2,}/g,' ').slice(0,80),linhas};
 }
 
+// a mesma fatura já entrou? Informa, não impede: pode ser uma segunda via ou uma fatura em duas partes
+export const mesmaFatura=e=>{const n=s=>fold(s||'').replace(/[^a-z0-9]/gi,''),f=n(e.fatura);return f?all('entradas').filter(x=>x.id!==e.id&&x.tipo!=='acerto'&&n(x.fatura)===f&&(!x.fornecedor||!e.fornecedor||n(x.fornecedor)===n(e.fornecedor))):[]};
+// no campo basta a fotografia: fica por completar, e as linhas escrevem-se (ou leem-se) em casa
+function openFatFoto(){
+ const r={},fotos=blocoFotos(r,true,true),N=[...new Set(all('entradas').map(e=>e.fornecedor).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'pt'));
+ if(!fotos){toast('Sem ligação à base de dados não se guardam fotografias');return}
+ $('#frm').innerHTML=`<div class="row" style="justify-content:space-between"><h2>Guardar a foto da fatura</h2><button type="button" class="btn sm" id="fx">Fechar</button></div>
+ ${fotos.html}<div class="fg"><label>Data<input type="date" name="data" value="${today()}" required></label><label>Fornecedor<input name="fornecedor" list="stForn" autocomplete="off"></label></div><datalist id="stForn">${N.map(n=>`<option value="${esc(n)}">`).join('')}</datalist>
+ <p class="note">Só entra no stock quando completar os produtos. Até lá aparece em «Falta completar».</p>
+ <div class="row qbt"><button type="button" class="btn" id="fc">Cancelar</button><button class="btn p" id="fs">Guardar</button></div>`;
+ const F=$('#frm');$('#fx').onclick=$('#fc').onclick=()=>$('#dlg').close();fotos.ligar(F);
+ F.onsubmit=async e=>{e.preventDefault();if(!F.reportValidity())return;const o={id:uid(),data:F.elements.data.value,fornecedor:F.elements.fornecedor.value.trim(),fatura:'',linhas:[],tipo:'entrada',rev:1,faltam:['produtos da fatura']},I=fotos.guardar(o);$('#dlg').close();await putTodos([...I,['entradas',o]]);toast(o.fotos?'Fotografia guardada: complete a fatura quando puder':'Guardado sem fotografia: complete a fatura quando puder')};
+ $('#dlg').showModal()}
 /* ---------- formulário de entrada ---------- */
 function abrirColar(){
  $('#frm').innerHTML=`<div class="row" style="justify-content:space-between"><h2>Colar o texto da fatura</h2><button type="button" class="btn sm" id="fx">Fechar</button></div>
@@ -276,16 +302,23 @@ function openEntrada(rec,txt){
    <label>Preço (€/unid.)<input data-k="preco" inputmode="decimal" value="${esc(vir(l.preco))}"${l.autoP?` data-auto="${esc(l.autoP)}"`:''}></label>
    <label>Lote<input data-k="lote" value="${esc(l.lote||'')}"></label>
    <button type="button" class="btn sm x" data-rml="${i}" aria-label="Tirar linha">✕</button></div>`};
+ const fotos=blocoFotos(rec,false,true);
  const desenha=()=>{$('#stls').innerHTML=Ls.map(linha).join('')};
  $('#frm').innerHTML=`<div class="row" style="justify-content:space-between"><h2>${rec.id?'Editar entrada':'Dar entrada no stock'}</h2><button type="button" class="btn sm" id="fx">Fechar</button></div>
  <div class="fg"><label>Data<input type="date" name="data" value="${esc(rec.data||today())}" required></label><label>Fornecedor<input name="fornecedor" value="${esc(rec.fornecedor||'')}"></label><label>N.º da fatura<input name="fatura" value="${esc(rec.fatura||'')}"></label><label>N.º de autorização do vendedor<input name="autForn" value="${esc(rec.autForn||autDe(rec.fornecedor))}"></label></div>
  <p class="note">O número de autorização de quem vende fitofármacos vem na fatura ou na loja. Serve para o registo da DGAV e a app lembra-se dele.</p>
+ <p class="note" id="stRep" aria-live="polite"></p>${fotos?fotos.html:''}${fotos&&rec.fotos?.length?'<button type="button" class="btn" id="stLer">Ler a fotografia</button>':''}
  <div class="tq1"><div class="tl">Produtos ${txt?'<span class="note" style="margin:0">— confirme o que foi lido</span>':''}</div><div id="stls"></div>
   <button type="button" class="btn sm" id="stAdd" style="margin-top:8px">+ Linha</button></div>
  <label class="chip" style="margin-top:12px"><input type="checkbox" name="atPreco" checked>Atualizar o preço dos produtos com os desta fatura</label>
  ${txt?`<details class="tmore"><summary>Texto lido da fatura</summary><pre class="sttxt">${esc(txt)}</pre></details>`:''}
  <div class="row qbt"><button type="button" class="btn" id="fc">Cancelar</button><button class="btn p" id="fs">Dar entrada</button></div>`;
  desenha();
+ if(fotos)fotos.ligar($('#frm'));
+ if($('#stLer'))$('#stLer').onclick=async e=>{const b=e.target,I=fotos.imagens();if(!I.length){toast('A fotografia ainda não chegou');return}b.disabled=true;let t='';try{for(const u of I)t+=await ocr(await(await fetch(u)).blob())+'\n'}catch(x){toast('Não foi possível ler: escreva os produtos à mão')}b.disabled=false;if(!t||!$('#stLer'))return;
+  const r=lerTexto(t);ler();Ls=[...Ls.filter(l=>l.ref||l.nome),...r.linhas];if(!Ls.length)Ls=[{}];if(!F.elements.fatura.value)F.elements.fatura.value=r.fatura;if(!F.elements.fornecedor.value)F.elements.fornecedor.value=r.fornecedor;desenha();repete();toast(r.linhas.length?'Confirme o que foi lido':'Não encontrei produtos: escreva-os à mão')};
+ const repete=()=>{const M=mesmaFatura({id:rec.id,fatura:F.elements.fatura.value,fornecedor:F.elements.fornecedor.value}),el=$('#stRep');if(el)el.textContent=M.length?`Atenção: esta fatura já teve entrada a ${M.map(m=>fdate(m.data)).join(', ')}. Se for a mesma, não a guarde outra vez, senão o stock conta a dobrar.`:''};
+ setTimeout(()=>{repete();F.elements.fatura.oninput=F.elements.fornecedor.oninput=repete},0);
  const F=$('#frm'),ler=()=>{Ls=[...F.querySelectorAll('.stl')].map(r=>{const o={};r.querySelectorAll('[data-k]').forEach(e=>{o[e.dataset.k]=e.value.trim();if(e.dataset.auto===e.value.trim()&&e.value)o.autoP=e.value.trim()});const old=Ls[+r.dataset.i]||{};if(old.raw)o.raw=old.raw;if(/^(cat|trat):/.test(o.ref||''))o.nome=old.nome;return o})};
  $('#fx').onclick=$('#fc').onclick=()=>$('#dlg').close();
  F.elements.fornecedor.onchange=e=>{const a=F.elements.autForn;if(!a.value)a.value=autDe(e.target.value)};
@@ -304,13 +337,15 @@ function openEntrada(rec,txt){
    else if(ref.startsWith('novo:')||!ref){const t=ref?ref.slice(5):'mat';if(!l.nome){toast('Escreva o nome do produto novo');return}
     if(t==='mat')ref='mat:'+l.nome;else{const L=t==='produtos'?prodLib():insLib(),ex=L.find(p=>fold(p.nome)===fold(l.nome));ref=t+':'+(ex?ex.id:cria(t,t==='produtos'?{nome:l.nome}:{nome:l.nome,cat:'Outro'}))}}
    out.push({ref,q:num(l.q),...(l.q&&num(l.q)==null?{qTxt:l.q}:{}),u:l.u,preco:num(l.preco),lote:l.lote||''})}
-  if(!out.length){toast('Indique pelo menos um produto');return}
-  const o={...rec,data:F.elements.data.value,fornecedor:F.elements.fornecedor.value.trim(),fatura:F.elements.fatura.value.trim(),autForn:F.elements.autForn.value.trim(),linhas:out,tipo:'entrada'};o.id=o.id||uid();
+  // com a fotografia guardada pode ficar para depois; sem nada, não há o que gravar
+  const temF=!!fotos?.imagens().length||!!rec.fotos?.length;if(!out.length&&!temF){toast('Indique pelo menos um produto');return}
+  const o={...rec,data:F.elements.data.value,fornecedor:F.elements.fornecedor.value.trim(),fatura:F.elements.fatura.value.trim(),autForn:F.elements.autForn.value.trim(),linhas:out,tipo:'entrada'};o.id=o.id||uid();if(out.length){delete o.rev;delete o.faltam}else{o.rev=1;o.faltam=['produtos da fatura']}
+  const FI=fotos?fotos.guardar(o):[];
   // o preço da ficha é o da compra mais recente: uma fatura antiga, passada agora, não o substitui
   const pr=new Map();let antigos=0;if(F.elements.atPreco.checked)for(const l of out){const[t,id]=l.ref.split(':'),lib=novos.find(n=>n[1].id===id)?.[1]||pr.get(id)?.[1]||libDe(l.ref);if(!lib||l.preco==null||num(lib.preco)===l.preco)continue;
    if(all('entradas').some(e=>e.id!==o.id&&e.tipo!=='acerto'&&e.data>o.data&&(e.linhas||[]).some(x=>x.ref===l.ref&&num(x.preco)!=null))){antigos++;continue}
    const n=novos.find(n=>n[1].id===id);if(n)n[1].preco=l.preco;else pr.set(id,[t,{...lib,preco:l.preco}])}
-  $('#dlg').close();await putTodos([...novos,...pr.values(),['entradas',o]]);{const f=out.filter(l=>l.q==null);toast(f.length?'Guardado. Quantidade por confirmar: '+f.map(l=>keyNome(l.ref)||'produto').join(', '):out.length+(out.length>1?' produtos':' produto')+' com entrada no stock'+(antigos?'. Ficou o preço da compra mais recente':''))}
+  $('#dlg').close();await putTodos([...FI,...novos,...pr.values(),['entradas',o]]);if(!out.length){toast('Guardado: faltam os produtos da fatura');return}{const f=out.filter(l=>l.q==null);toast(f.length?'Guardado. Quantidade por confirmar: '+f.map(l=>keyNome(l.ref)||'produto').join(', '):out.length+(out.length>1?' produtos':' produto')+' com entrada no stock'+(antigos?'. Ficou o preço da compra mais recente':''))}
   if(location.hash!=='#stock')location.hash='stock'};
  $('#dlg').showModal();
 }

@@ -51,7 +51,7 @@ const MODS=[
  f:[['nome','Nome','text',1],['local','Localização','text'],['lat','Latitude (°)','number',0,39.3],['alt','Altitude (m)','number'],['marca','Marca / modelo','text'],['ecowitt','Ecowitt – MAC do gateway','text'],['wu','Weather Underground – ID da estação','text'],['wcloud','Weathercloud – ID do equipamento','text'],['notas','Notas','textarea']],
  cols:['nome','local','marca','ecowitt','wu','wcloud']},
 {id:'equipamentos',t:'Equipamentos',sing:'equipamento',grp:'Exploração',ic:'M3 17h11M14 17V9h4l3 4v4h-2M5 17V11h7v6M7 11V7h3M7 20a2 2 0 1 0 0-.1M18 20a2 2 0 1 0 0-.1',date:null,
- f:[['nome','Nome','text',1],['tipo','Tipo','select',1,EQT],['marca','Marca / modelo','text'],['matricula','Matrícula / n.º de série','text'],['ano','Ano','number'],['cap','Depósito (L)','number'],['potencia','Potência (cv)','number'],['horas','Horas no contador','number'],['ipp','Inspeção válida até','date'],['seguro','Seguro válido até','date'],['revisao','Próxima revisão','date'],['valor','Valor de compra (€)','number'],['notas','Notas','textarea']],
+ f:[['nome','Nome','text',1],['tipo','Tipo','select',1,EQT],['marca','Marca / modelo','text'],['matricula','Matrícula / n.º de série','text'],['ano','Ano','number'],['cap','Depósito (L)','number'],['potencia','Potência (cv)','number'],['horas','Horas no contador','number'],['ipp','Inspeção válida até','date'],['seguro','Seguro válido até','date'],['revisao','Próxima revisão','date'],['revh','Próxima revisão às (horas do contador)','number'],['valor','Valor de compra (€)','number'],['notas','Notas','textarea']],
  cols:['nome','tipo','marca','matricula','ano','cap','ipp','seguro','revisao']},
 {id:'tratamentos',t:'Tratamentos',sing:'tratamento',grp:'Caderno de campo',ic:'M5 21l6-6M14 4l6 6-7 7-6-6zM16 2l6 6',date:'data',
  f:[['data','Data','date',1],['parcela','Parcela','parcela'],['alvo','Inimigo / finalidade','select',1,ALVOS],['produto','Produto comercial','text',1],['substancia','Substância ativa','text'],['dose','Dose','text'],['calda','Volume de calda (L/ha)','number'],['area','Área tratada (ha)','number'],['is','Intervalo de segurança (dias)','number'],['estado','Estado fenológico','select',0,BBCH],['operador','Operador','text'],['condicoes','Condições / equipamento','text'],['notas','Notas','textarea']],
@@ -85,17 +85,20 @@ const MODS=[
  f:[['data','Data','date',1],['tipo','O que aconteceu','select',0,['Granizo','Geada','Vento forte','Alagamento','Roubo ou estragos','Análise de solo','Análise foliar','Análise de água','Nota']],['parcela','Parcela','parcela'],['estragos','Estragos (% dos frutos ou das árvores)','number'],['notas','Notas ou resultados','textarea']],
  cols:['data','parcela','tipo','estragos','notas']},
 {id:'maquinas',t:'Máquinas',sing:'registo de máquina',grp:'Resultados',ic:'M3 17h11M14 17V9h4l3 4v4h-2M5 17V11h7v6M7 20a2 2 0 1 0 0-.1M18 20a2 2 0 1 0 0-.1',date:'data',
- f:[['data','Data','date',1],['tipo','O que se fez','select',0,['Abastecimento','Revisão','Avaria ou reparação','Limpeza ou calibração','Leitura do contador']],['maquina','Máquina / alfaia','equip'],['horas','Horas no contador','number'],['litros','Litros de combustível','number'],['custo','Custo (€)','number'],['prox','Próxima revisão','date'],['notas','Notas','textarea']],
+ f:[['data','Data','date',1],['tipo','O que se fez','select',0,['Abastecimento','Revisão','Avaria ou reparação','Limpeza ou calibração','Leitura do contador']],['maquina','Máquina / alfaia','equip'],['horas','Horas no contador','number'],['litros','Litros de combustível','number'],['custo','Custo (€)','number'],['prox','Próxima revisão','date'],['proxh','Próxima revisão às (horas do contador)','number'],['notas','Notas','textarea']],
  cols:['data','maquina','tipo','horas','litros','custo']},
 {id:'calibres',t:'Calibre dos frutos',sing:'medição',grp:'Caderno de campo',ic:'M12 4a8 8 0 1 0 0 16a8 8 0 0 0 0-16zM4 12h16M8 7v10M16 7v10',date:'data',
  f:[['data','Data','date',1],['parcela','Parcela','parcela'],['diam','Diâmetros dos frutos, separados por espaços','textarea'],['und','Medidos em','select',0,['mm','cm']],['notas','Notas','textarea']],
  cols:['data','parcela','_n','_dmed','_pmed']},
 {id:'producoes',t:'Produções',sing:'colheita',grp:'Resultados',ic:'M12 7c-3 0-5 3-5 7s2 7 5 7 5-3 5-7-2-7-5-7zM12 7c0-2 1-4 3-4',date:'data',
- f:[['data','Data da entrega','date',1],['apanha','Data da apanha','date'],['parcela','Parcela','parcela'],['kg','Quantidade (kg)','number'],['calibre','Calibre dominante','select',0,['55-60','60-65','65-70','70-75','75+','Misto']],['categoria','Categoria','select',0,['Extra','I','II','Indústria']],['destino','Destino / cliente','text'],['preco','Preço (€/kg)','number'],['palotes','Palotes','number'],['rec','N.º do recibo de fruta','text'],['notas','Notas','textarea']],
+ f:[['data','Data da entrega','date',1],['apanha','Data da apanha','date'],['parcela','Parcela','parcela'],['kg','Quantidade (kg)','number'],['calibre','Calibre dominante','select',0,['55-60','60-65','65-70','70-75','75+','Misto']],['categoria','Categoria','select',0,['Extra','I','II','Indústria']],['destino','Destino / cliente','text'],['preco','Preço (€/kg)','number'],['recebido','Valor recebido (€)','number'],['pago','Dia do pagamento','date'],['palotes','Palotes','number'],['rec','N.º do recibo de fruta','text'],['notas','Notas','textarea']],
  cols:['data','parcela','kg','palotes','calibre','categoria','destino','preco','_receita']},
 
 ];
 const MOD=Object.fromEntries(MODS.map(m=>[m.id,m]));
+// De onde vem um número do tempo, dito sempre da mesma maneira em toda a app.
+const ETQ={med:['Medido','lido por um sensor da estação'],viz:['Estação vizinha','medido por outra estação da exploração'],est:['Estimado','não foi medido: reconstrução ERA5 ou conta da app'],prev:['Previsto','ainda não aconteceu'],velho:['Desatualizado','a última leitura é antiga']};
+export const etq=(k,t)=>`<span class="tag etq e-${k}" title="${esc(t||ETQ[k][1])}">${ETQ[k][0]}</span>`;
 const novo=m=>(['trabalho','tratamento','produto','equipamento','registo de máquina'].includes(m.sing)?'Novo ':'Nova ')+m.sing;
 const COLS=[...MODS.map(m=>m.id),'meteo','config','orcamentos'];
 // Tabelas de apoio atrás de um clique: nas páginas fica o gráfico, que é o que se lê de relance,

@@ -1,4 +1,4 @@
-import {$,MOD,PARADO,horaLida,addD,det,esc,fdate,fn,pad,pd,sum,today,year} from './util.js';
+import {$,MOD,PARADO,horaLida,addD,det,esc,etq,fdate,fn,num,pad,pd,sum,today,year} from './util.js';
 import {S,all,cfg,days,lastDay,stationOf,wet} from './dados.js';
 import {PRIORIDADES,aVista,destaques,fotoPainel,fasePainel,tempoCompacto,faixaEpoca} from './epocas.js';
 import {fen,fenObs,INCUB,LV,P,alertsFor,col,confObs,dhDay,et0,lembretes,models,riskCalCard,stemIdx} from './modelos.js';
@@ -8,7 +8,7 @@ import {seasonStart,setMetEst,setMetDia,setFrEst,setFrMod,PV,WTXT,fcTxt,frioData
 import {openFrase} from './frase.js';
 import {resumoDia} from './dia.js';
 import {REDE,emptyBox,pname,render} from './main.js';
-import {stockBaixo} from './stock.js';
+import {faltaPlaneado,stockBaixo} from './stock.js';
 import {ondeTxt} from './registos.js';
 import {isAtivos,isFalta} from './tratamentos.js';
 /* ---------- Painel ---------- */
@@ -78,7 +78,9 @@ function vPainel(){
   ...(isPor.length>3?[[`<b>Mais ${isPor.length-3}</b> com o intervalo de segurança por confirmar`,'ver','tratamentos','t2']]:[]),
   ...isCo.slice(0,3).map(l=>[`<b>${esc(l.p.nome)}</b> · intervalo de segurança${ondeIS(l)}`,'até '+fdate(l.fim),'tratamentos','t2']),
   ...estAviso(),
+  ...all('equipamentos').filter(x=>num(x.revh)!=null&&num(x.horas)!=null&&num(x.horas)>=num(x.revh)-20).slice(0,3).map(x=>{const f=num(x.revh)-num(x.horas);return[`<b>${esc(x.nome)}</b> · revisão às ${fn(num(x.revh),0)} h`,f>0?'faltam '+fn(f,0)+' h':f<0?'passaram '+fn(-f,0)+' h':'é agora','equipamentos',f>0?'t1':'t2']}),
   ...eqAvisos().slice(0,3).map(([x,l,d])=>[`<b>${esc(x.nome)}</b> · ${l} ${d<today()?'caducou':'caduca'}`,fdate(d),'equipamentos',d<today()?'t2':'t1']),
+  ...seguro(()=>faltaPlaneado().filter(r=>r.falta).slice(0,3).map(r=>[`<b>${esc(r.nome)}</b> · não chega para o que está planeado`,`faltam ${fn(r.falta,r.falta<10?2:1)} ${r.u}`,'stock','t2']),'stock')||[],
   ...stockBaixo().slice(0,3).map(r=>[`<b>${esc(r.nome)}</b> · stock ${r.estado===2?'acabou':'baixo'} (${fn(Math.max(0,r.q),1)} ${r.u})`,r.estado===2?'comprar':'pouco','stock',r.estado===2?'t2':'t1'])];
  const ativos=alertOn();
  const fase=seguro(faseHoje,'prioridades')?.id??0,pri=PRIORIDADES[fase];
@@ -280,7 +282,7 @@ function agoraCard(){
  const e=ests.find(x=>x.id===AG.est)||stationOf()||ests[0],o=agoraOf(e);
  const ms=o?.ts?o.ts*(o.src==='live'?1000:1):null,hhT=ms?new Date(ms).toLocaleTimeString('pt-PT',{hour:'2-digit',minute:'2-digit'}):'',agoM=ms?Math.round((Date.now()-ms)/60000):null;
  const agoTx=agoM==null?'':agoM<60?`há ${Math.max(0,agoM)} min`:`há ${Math.floor(agoM/60)} h${agoM%60?' '+String(agoM%60).padStart(2,'0')+' min':''}`;
- const quando=ms?`<span class="agq${agoM>150?' old':''}">Medido às <b>${hhT}</b>${o.dia&&o.dia!==today()?' de '+fdate(o.dia):''} · ${agoTx}</span>`:'';
+ const quando=ms?`<span class="agq${agoM>150?' old':''}">${etq(agoM>150?'velho':'med')} às <b>${hhT}</b>${o.dia&&o.dia!==today()?' de '+fdate(o.dia):''} · ${agoTx}</span>`:'';
  const seg=ests.length>1?`<div class="seg" role="tablist" aria-label="Estação">${porNome(ests).map(x=>`<button class="${x.id===e.id?'on':''}" data-agest="${esc(x.id)}" role="tab" aria-selected="${x.id===e.id}">${esc(x.nome||x.id)}</button>`).join('')}</div>`:'';
  const head=`<div class="row" style="justify-content:space-between;align-items:center"><div><h2 style="margin:0">Agora nas estações</h2><p class="note" style="margin:2px 0 0">${esc(e.nome||e.id)}</p>${quando}</div>${seg}</div>`;
  if(!o)return `<div class="card ag">${head}<p class="note">Ainda não há leituras desta estação.</p></div>`;
@@ -297,10 +299,11 @@ function agoraCard(){
   ${box('Máx. / mín. hoje',`${o.tmax!=null?fn(o.tmax,1):'–'}° / ${o.tmin!=null?fn(o.tmin,1):'–'}°`,o.tmaxH?`máx. às ${esc(o.tmaxH)} · mín. às ${esc(o.tminH||'')}`:'')}
   <div class="agb agv">${dir}<div><span class="l">Vento</span><b>${o.v!=null?fn(o.v,0)+' km/h':'–'}${o.dir!=null?' '+cardOf(o.dir):''}</b><span class="s">${o.raj!=null?'rajada '+fn(o.raj,0)+' km/h':''}${o.rajMax!=null?' · máx. hoje '+fn(o.rajMax,0):''}${o.dir!=null?' · '+fn(o.dir,0)+'°':''}</span></div></div></div></div>
  <p class="note" style="margin:10px 0 0">${o.src==='live'?'Leitura direta da estação (Ecowitt)':'Sem leitura direta de hoje: último registo horário'}${old?' · <b>desatualizado</b>':''} · nova medição de hora a hora${e.wu?` · ao minuto: <a href="https://www.wunderground.com/dashboard/pws/${encodeURIComponent(e.wu)}" target="_blank" rel="noopener">Weather Underground ↗</a>`:''}</p></div>`}
+const pVelha=p=>Date.now()-Date.parse(p.atualizado)>12*36e5;
 function prevCard(){
  const p=PV();if(!p)return `<div class="card sec"><h2>Previsão · Póvoa (Cadaval)</h2><p class="note">A previsão chega com a próxima sincronização.</p></div>`;
  const A=prevAnalysis(p),al=prevAlerts(p,A);
- return `<div class="card sec"><div class="row" style="justify-content:space-between"><div><h2>Previsão · ${esc(p.local)}</h2><p class="note" style="margin:2px 0 0">Próximos 7 dias · atualizada ${esc(updTxt(p))}</p></div><a href="#previsao" class="btn sm p">Previsão detalhada</a></div>
+ return `<div class="card sec"><div class="row" style="justify-content:space-between"><div><h2>Previsão · ${esc(p.local)} ${etq(pVelha(p)?'velho':'prev')}</h2><p class="note" style="margin:2px 0 0">Próximos 7 dias · atualizada ${esc(updTxt(p))}</p></div><a href="#previsao" class="btn sm p">Previsão detalhada</a></div>
  ${prevStrip(p,true)}</div>`;
 }
 // ---- Acerto das previsões ----------------------------------------------------
@@ -349,7 +352,7 @@ function acertoCard(estId){
   </tbody></table></div>`)}</div>`;
 }
 function vPrev(){
- const p=PV();const head=`<div class="top"><div><h1>Previsão do tempo</h1><p>${p?esc(p.local)+' · '+fn(p.lat,3)+' N, '+fn(Math.abs(p.lon),3)+' O':'Póvoa (Cadaval)'}</p></div></div>`;
+ const p=PV();const head=`<div class="top"><div><h1>Previsão do tempo</h1><p>${p?etq(pVelha(p)?'velho':'prev')+' ':''}${p?esc(p.local)+' · '+fn(p.lat,3)+' N, '+fn(Math.abs(p.lon),3)+' O':'Póvoa (Cadaval)'}</p></div></div>`;
  if(!p)return head+emptyBox('Sem previsão','A previsão é atualizada com a sincronização automática (a cada 2 horas).','');
  const A=prevAnalysis(p),al=prevAlerts(p,A),top=al.filter(a=>a[0]>=1)[0];
  const mods=Object.entries(p.mod||{}).filter(([k,v])=>v&&Array.isArray(v.p));

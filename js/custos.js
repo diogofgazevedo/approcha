@@ -7,7 +7,7 @@ import {FN,custos,fertCusto,insLib,fold,tratAll} from './tratamentos.js';
 import {aReal} from './parcelas.js';
 import {quantidade,unidadeEfetiva} from './unidades.js';
 import {contadorRever,parcsDe,parteDe} from './partilha.js';
-import {anoColhido} from './balancos.js';
+import {anoColhido,receita} from './balancos.js';
 const area=id=>aReal(S.parcelas.get(id));
 export function custoAdubacao(x){
  const l=insLib().find(i=>fold(i.nome)===fold(x.adubo)),t=quantidade(x.qtd,unidadeEfetiva(x).un),a=area(x.parcela);
@@ -35,18 +35,41 @@ export function custosAno(ano){
  for(const y of all('producoes'))if(String(anoColhido(y))===String(ano)){const v=num(y.kg);if(v==null){sem.add(y.parcela);semK=true}else{kg.set(y.parcela,(kg.get(y.parcela)||0)+v);K+=v}}
  return {ano,R,tot,falta,est,porRepartir,total:sum(Object.values(tot)),nFalta:sum(Object.values(falta)),kg:p=>p==null?(semK?null:K||null):sem.has(p)?null:kg.get(p)||null}}
 const eur=v=>fn(v,2)+' €';
+// sem nada somado e com preços em falta, não é zero: não se sabe
+const eurF=(v,falta)=>falta&&!(v>0)?'por apurar':eur(v);
 export function vCustos(){
  const ano=flt.ano||year(today()),C=custosAno(ano);
  if(!C.total&&!C.nFalta)return '';
  const mais=C.nFalta?'pelo menos ':'',K=C.kg(null),ps=all('parcelas').map(p=>({p,c:C.R.get(p.id),t:sum(Object.values(C.R.get(p.id))),k:C.kg(p.id)})).sort((a,b)=>b.t-a.t);
  return `<div class="card" style="margin-bottom:16px"><h2>Custo do pomar em ${esc(ano)}</h2>
-  <div class="grid k4" style="margin:10px 0">${GR.map(([k,t])=>`<div class="kpi"><div class="l">${t}</div><div class="v" style="font-size:22px">${eur(C.tot[k])}</div>${C.falta[k]?`<div class="s">${C.falta[k]} sem preço completo</div>`:''}${C.est[k]>.005?`<div class="s">${eur(C.est[k])} com preço estimado</div>`:''}</div>`).join('')}</div>
-  <p>Total: <b>${mais}${eur(C.total)}</b>${K?` · <b>${mais}${fn(C.total/K,3)} €/kg</b> em ${fn(K,0)} kg`:C.kg(null)==null&&all('producoes').some(y=>String(anoColhido(y))===String(ano))?' · €/kg por confirmar: há entregas sem peso':''}</p>
+  <div class="grid k4" style="margin:10px 0">${GR.map(([k,t])=>`<div class="kpi"><div class="l">${t}</div><div class="v" style="font-size:22px">${eurF(C.tot[k],C.falta[k])}</div>${C.falta[k]?`<div class="s">${C.falta[k]} sem preço completo</div>`:''}${C.est[k]>.005?`<div class="s">${eur(C.est[k])} com preço estimado</div>`:''}</div>`).join('')}</div>
+  <p>Total: <b>${C.total>0?mais:''}${eurF(C.total,C.nFalta)}</b>${K?` · <b>${mais}${fn(C.total/K,3)} €/kg</b> em ${fn(K,0)} kg`:C.kg(null)==null&&all('producoes').some(y=>String(anoColhido(y))===String(ano))?' · €/kg por confirmar: há entregas sem peso':''}</p>
   ${C.nFalta?`<p class="note">${C.nFalta} ${C.nFalta===1?'registo não tem':'registos não têm'} preço ou custo e por isso o total está incompleto. Os preços dos produtos põem-se em Produtos e em Adubos, ou ao dar entrada de uma fatura.</p>`:''}
   ${C.porRepartir>.005?`<p class="note">${eur(C.porRepartir)} não se repartem por parcela: falta a área ou a parcela.</p>`:''}
-  ${det('tbCustos','Ver por parcela',`<div class="scroll"><table><thead><tr><th>Parcela</th>${GR.map(g=>`<th class="n">${g[1]}</th>`).join('')}<th class="n">Total</th><th class="n">€/ha</th><th class="n">€/kg</th></tr></thead><tbody>${ps.map(({p,c,t,k})=>`<tr><td>${esc(p.nome)}</td>${GR.map(g=>`<td class="n">${eur(c[g[0]])}</td>`).join('')}<td class="n"><b>${eur(t)}</b></td><td class="n">${area(p.id)?eur(t/area(p.id)):'—'}</td><td class="n">${k?fn(t/k,3)+' €':'—'}</td></tr>`).join('')}</tbody></table></div>`,ps.length+' parcelas')}
+  ${vResultado(ano,C,ps)}
+  ${det('tbTipos','Ver por tipo de gasto',tabTipos(ano))}
+  ${det('tbCustos','Ver por parcela',`<div class="scroll"><table><thead><tr><th>Parcela</th>${GR.map(g=>`<th class="n">${g[1]}</th>`).join('')}<th class="n">Total</th><th class="n">€/ha</th><th class="n">€/kg</th></tr></thead><tbody>${ps.map(({p,c,t,k})=>`<tr><td>${esc(p.nome)}</td>${GR.map(g=>`<td class="n">${eurF(c[g[0]],C.falta[g[0]])}</td>`).join('')}<td class="n"><b>${eurF(t,C.nFalta)}</b></td><td class="n">${area(p.id)?eurF(t/area(p.id),C.nFalta):'—'}</td><td class="n">${k?fn(t/k,3)+' €':'—'}</td></tr>`).join('')}</tbody></table></div>`,ps.length+' parcelas')}
   ${C.est.trat+C.est.adubo>.005?'<p class="note">«Estimado»: não há compra registada até ao dia da aplicação, por isso conta o preço que está hoje na ficha. Para acertar, dê entrada da fatura antiga no Stock.</p>':''}
   <p class="note">Cada produto conta ao preço da última compra feita até ao dia em que se aplicou. Ano civil. O que é de várias parcelas divide-se pela área. Não ponha o mesmo gasto em dois sítios (Trabalhos, Despesas ou Máquinas), senão conta duas vezes.</p></div>`}
+// Receita e margem. A margem só se diz quando se sabe a receita toda; se ao custo ainda falta alguma coisa, é «no máximo».
+export function margem(custo,falta,r,n){if(!n)return{txt:'—'};if(r.total==null||r.emFalta)return{txt:'por apurar'};const v=r.total-custo;return{v,max:falta>0,txt:(falta?'no máximo ':'')+eur(v)}}
+const lotesDe=(ano,pid)=>all('producoes').filter(y=>String(anoColhido(y))===String(ano)&&(!pid||y.parcela===pid)),recTxt=(r,n)=>!n?'—':r.total==null?'por apurar':(r.emFalta?'pelo menos ':'')+eur(r.total);
+function vResultado(ano,C,ps){
+ const L=lotesDe(ano),r=receita(L),m=margem(C.total,C.nFalta,r,L.length);
+ // anos com custos ou colheita, no máximo os seis últimos
+ const A=[...new Set([...['tratamentos','fertirrega','adubacoes','trabalhos','despesas','maquinas'].flatMap(c=>all(c).map(x=>year(x.data))),...all('producoes').map(x=>String(anoColhido(x)||''))])].filter(a=>/^\d{4}$/.test(a)&&a<=year(today())).sort().reverse().slice(0,6);
+ const lin=A.map(a=>{const c=a===String(ano)?C:custosAno(a),l=lotesDe(a),q=receita(l),k=c.kg(null);return{a,c,q,n:l.length,k,m:margem(c.total,c.nFalta,q,l.length)}}),pm=c=>c.nFalta?'pelo menos ':'',e=c=>c.est.trat+c.est.adubo;
+ return `${L.length?`<p>Receita da colheita de ${esc(ano)}: <b>${recTxt(r,L.length)}</b>${r.previsto>.005?` <span class="note">(${eur(r.previsto)} pelos quilos e pelo preço, ainda sem o valor recebido)</span>`:''} · margem: <b>${m.txt}</b></p>`:`<p class="note">Ainda sem colheita de ${esc(ano)}: não há receita nem margem para dizer.</p>`}
+ ${lin.length>1?det('tbCamp','Comparar campanhas',`<div class="scroll"><table><thead><tr><th>Ano</th><th class="n">Custo</th><th class="n">Com preço estimado</th><th class="n">Quilos</th><th class="n">€/kg</th><th class="n">Receita</th><th class="n">Margem</th></tr></thead><tbody>${lin.map(({a,c,q,n,k,m})=>`<tr><td><b>${a}</b></td><td class="n">${c.total||!c.nFalta?pm(c)+eur(c.total):'por apurar'}</td><td class="n">${e(c)>.005?eur(e(c)):'—'}</td><td class="n">${k?fn(k,0):n?'por apurar':'—'}</td><td class="n">${k&&c.total?pm(c)+fn(c.total/k,3)+' €':'—'}</td><td class="n">${recTxt(q,n)}</td><td class="n">${m.txt}</td></tr>`).join('')}</tbody></table></div><p class="note">Custos do ano civil; quilos e receita da colheita desse ano, mesmo que entregue no seguinte. «Pelo menos» e «no máximo»: faltam preços ou custos. Um ano com poucos registos parece mais barato do que foi.</p>`,lin.length+' anos'):''}
+ ${L.length?det('tbMarg','Receita e margem por parcela',`<div class="scroll"><table><thead><tr><th>Parcela</th><th class="n">Custo</th><th class="n">Receita</th><th class="n">Margem</th><th class="n">Por hectare</th></tr></thead><tbody>${ps.map(({p,t})=>{const l=lotesDe(ano,p.id),q=receita(l),g=margem(t,C.nFalta+(C.porRepartir>.005?1:0),q,l.length);return `<tr><td>${esc(p.nome)}</td><td class="n">${t>0&&(C.nFalta||C.porRepartir>.005)?'pelo menos ':''}${eurF(t,C.nFalta)}</td><td class="n">${recTxt(q,l.length)}</td><td class="n">${g.txt}</td><td class="n">${g.v!=null&&area(p.id)?(g.max?'no máximo ':'')+eur(g.v/area(p.id)):'—'}</td></tr>`}).join('')}</tbody></table></div>`,ps.length+' parcelas'):''}`}
+// o mesmo total, visto pelo que se pagou: produtos, mão de obra, água e energia, máquinas…
+export function porTipo(ano){const M=new Map(),C=custosAno(ano),mete=(t,v)=>{const o=M.get(t)||{v:0,falta:0};v==null?o.falta++:o.v+=v;M.set(t,o)},doAno=x=>year(x.data)===String(ano)&&!(x.data>today());
+ for(const[k,t]of[['trat','Fitofármacos e produtos dos tratamentos'],['adubo','Adubos']])if(C.tot[k]||C.falta[k])M.set(t,{v:C.tot[k],falta:C.falta[k]});
+ for(const x of all('trabalhos'))if(x.estado!=='Planeado'&&doAno(x))mete('Mão de obra e trabalhos',num(x.custo));
+ for(const x of all('despesas'))if(feito(x)&&doAno(x))mete(x.tipo==='Mão de obra'?'Mão de obra e trabalhos':x.tipo||'Por classificar',num(x.valor));
+ for(const x of all('maquinas'))if(doAno(x)&&num(x.custo)!=null)mete(x.tipo==='Abastecimento'?'Combustível':'Máquinas: revisões e reparações',num(x.custo));
+ return[...M].map(([t,o])=>({t,...o})).sort((a,b)=>b.v-a.v)}
+function tabTipos(ano){const T=porTipo(ano),s=sum(T.map(x=>x.v));return `<div class="scroll"><table><thead><tr><th>Tipo</th><th class="n">Custo</th><th class="n">Parte do total conhecido</th><th class="n">Sem valor</th></tr></thead><tbody>${T.map(x=>`<tr><td>${esc(x.t)}</td><td class="n">${x.v||!x.falta?eur(x.v):'por apurar'}</td><td class="n">${s?fn(x.v/s*100,0)+' %':'—'}</td><td class="n">${x.falta||''}</td></tr>`).join('')}</tbody></table></div>`}
 // Gasóleo por hora de cada máquina: o que se meteu depois da primeira leitura, a dividir pelas horas entre leituras.
 // Só com duas leituras do contador em abastecimentos, e a subir; senão não se diz.
 export function consumo(L){

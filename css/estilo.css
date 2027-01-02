@@ -793,3 +793,23 @@ canvas{max-width:100%}.c2e{grid-template-columns:repeat(auto-fit,minmax(min(320p
 .parcGr .chip{min-height:52px;font-size:17px}
 .parcAt>span,.ativasN>span{min-width:0;flex:1 1 auto;overflow-wrap:anywhere}.parcAt>em,.ativasN>.btn{flex:none}
 @media(max-width:380px){#frm .q6{grid-template-columns:repeat(2,minmax(0,1fr))}#frm .q6 .qbtn{min-height:84px;font-size:16px}}
+/* fase 6: etiquetas do tempo, lotes de colheita, pausa, depósitos, repetir o último */
+.etq{font-size:13px;padding:1px 8px;vertical-align:middle}
+.e-med{background:color-mix(in srgb,var(--ok) 16%,transparent);color:var(--ok)}
+.e-viz,.e-est{background:var(--line);color:var(--mute)}
+.e-prev{background:transparent;color:var(--mute);border:1px dashed currentColor}
+.e-velho{background:color-mix(in srgb,var(--alert) 16%,transparent);color:var(--alert)}
+.soLeitor{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+.lotP{list-style:none;display:flex;flex-wrap:wrap;gap:6px;margin:8px 0;padding:0;font-size:14px;font-weight:400}
+.lotP li{position:relative;padding:3px 10px;border-radius:99px;border:1px solid var(--line);color:var(--mute)}
+.lotP .ok{background:color-mix(in srgb,var(--ok) 16%,transparent);color:var(--ok);border-color:transparent}
+.lotP .ok::before{content:"✓ "}
+.lotP .meio,.lotP .ja{border-color:var(--amber);color:var(--amber)}
+.lotL .colP{display:flex;flex-wrap:wrap;gap:8px;align-items:end;margin:10px 0}.lotL .colP b{flex:1 0 100%}.lotL .colP label{flex:1 1 90px;min-width:0}.lotL input,.lotL select{width:100%}
+.depL{display:grid;align-items:end;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:10px 0}.depL .note{grid-column:1/-1;margin:0}.depL .note:empty{display:none}.depL input{width:100%}
+.repU{display:flex;flex-direction:column;align-items:flex-start;gap:2px;width:100%;min-height:56px;height:auto;margin:14px 0 12px;white-space:normal;text-align:left}.repU span{font-weight:400;font-size:14px;color:var(--mute)}
+.fotoG{display:flex;justify-content:center;min-height:52px;margin:8px 0}
+.fotoG[hidden]{display:none}
+#regaA{margin:8px 0}
+.diSec#cursoCard .step{display:grid!important;grid-template-columns:minmax(0,1fr)!important;gap:10px}.diSec#cursoCard .step>*{grid-column:1!important;grid-row:auto!important;min-width:0;width:100%}.diSec#cursoCard .step .note{display:block;overflow:visible;white-space:normal;-webkit-line-clamp:none;max-height:none}.diSec#cursoCard .diDois{display:grid;grid-template-columns:1fr 1fr;gap:8px}.diSec#cursoCard .diDois .btn{width:100%}
+.step.lotC>.btn{align-self:center;height:auto;flex:none}

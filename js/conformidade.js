@@ -90,6 +90,7 @@ function anterioresDe(k){if(!ANT){ANT=new Map();largar();for(const x of tratAll(
 export function alertasTrat(x0,{conta}={}){
  const x=TN(x0),A=[],hoje=today(),plano=x.estado==='Planeado',ps=x.produtos.filter(p=>p.nome),parcs=(x.parcelas||[]).filter(Boolean);
  const add=(n,k,t,m='',p='')=>A.push({n,k,t,m,o:'Registo',p});
+ if(num(x0.curso))add('conf','curso','Ainda a decorrer: falta terminar','Toque em «Terminar» no ecrã Hoje.');
  comuns(x,A);if(!ps.length)add('conf','produto','Nenhum produto indicado');
  if(!parcs.length)add('conf','parcelas','Parcelas por confirmar','Sem parcelas não há área, contagens nem intervalo de segurança por parcela.');
  for(const p of ps)if(parcs.length&&ambito(x,p).pendente)add('conf','parcelas',`${p.nome} · parcelas por confirmar`,'O consumo, o custo e a proteção ficam por apurar.',p.nome),A.at(-1).q=[ps.indexOf(p)];

@@ -1,4 +1,4 @@
-import {$,ALVOS,resultadoObservado,addD,det,ds,esc,fdate,fn,pad,pd,sum,today,year} from './util.js';
+import {$,ALVOS,resultadoObservado,addD,det,ds,esc,etq,fdate,fn,pad,pd,sum,today,year} from './util.js';
 import {S,WMIN,all,canalMedido,cfg,days,lastDay,stationOf,wet} from './dados.js';
 import {openConfirmar,tratAll} from './tratamentos.js';
 import {PV} from './meteo.js';
@@ -484,7 +484,7 @@ function rcShow(ri,i){if(!RC)return;const r=RC.rows[ri],c=r?.cells[i],el=$('#rcd
  document.querySelectorAll('.rcc.sel').forEach(x=>x.classList.remove('sel'));document.querySelector(`[data-rc="${ri}:${i}"]`)?.classList.add('sel');
  const dl=c.d===RC.t0?'Hoje':c.d===addD(RC.t0,1)?'Amanhã':c.d===addD(RC.t0,-1)?'Ontem':pd(c.d).toLocaleDateString('pt-PT',{weekday:'long',day:'numeric',month:'long'}).replace(/^./,x=>x.toUpperCase());
  const st=!c.on?`<span class="tag t9">Fora de época</span>`:c.lv===9?`<span class="tag t9">Sem dados</span>`:`<span class="tag t${c.lv}">${['Sem risco','Risco moderado','Risco elevado'][c.lv]}</span>`;
- el.innerHTML=`<div class="row" style="gap:8px;align-items:center"><b>${r.nome} · ${dl}</b>${st}${c.fc?'<span class="tag t9">previsão</span>':''}</div>
+ el.innerHTML=`<div class="row" style="gap:8px;align-items:center"><b>${r.nome} · ${dl}</b>${st}${c.fc?etq('prev'):''}</div>
  <p style="margin:6px 0 0">${c.info}${!c.on?` Esta doença só se conta ${r.epoca} (datas em Definições).`:''}</p>
  ${c.prot?`<p class="note" style="margin:4px 0 0">Protegido pelo tratamento de ${fdate(c.prot.ini)} (${esc(c.prot.nome)}), até ${fdate(c.prot.fim)}${c.prot.lav?`, quando a chuva (${fn(c.prot.lav,0)} mm) o lavou`:''}.</p>`:c.duvida.length?confTxt(c):c.parcial?`<p class="note" style="margin:4px 0 0">Protegido só em parte. Sem proteção: <b>${esc(c.falta.map(pname).join(', '))}</b>.</p>`:c.on&&c.lv>=1&&c.lv<9?'<p class="note" style="margin:4px 0 0">Sem tratamento a proteger este dia.</p>':''}`;
  el.querySelectorAll('[data-conf]').forEach(b=>b.onclick=()=>openConfirmar(b.dataset.conf))}

@@ -1,4 +1,4 @@
-import {$,addD,det,esc,fdate,fn,num,pad,pd,sum,today} from './util.js';
+import {$,addD,det,esc,etq,fdate,fn,num,pad,pd,sum,today} from './util.js';
 import {S,all,cfg,days,lastDay,put,putMany,stationOf,summarize,wet,WMIN,valorFolha,canalMedido} from './dados.js';
 import {et0,gd,horas,pedHoras} from './modelos.js';
 import {field} from './registos.js';
@@ -89,7 +89,7 @@ export function ligarSensor(){
  };
 }
 
-function hoursCell(d){const n=(d.h||[]).filter(Boolean).length;if(!n)return 'diário';const full=d.data<today()?24:new Date().getHours()+1;const viz=d.viz?` <span class="note" title="Horas medidas pela estação vizinha">(${d.viz} da vizinha)</span>`:'';return (n>=full?String(n):`<span class="tag t1" title="Horas em falta">${n}/${full}</span>`)+viz}
+function hoursCell(d){const n=(d.h||[]).filter(Boolean).length;if(!n)return 'diário';const full=d.data<today()?24:new Date().getHours()+1;const viz=d.viz?` <span class="note" title="Horas medidas pela estação vizinha">(${d.viz} da vizinha)</span>`:'';const est=(d.h||[]).filter(x=>x?.e).length;return (n>=full?String(n):`<span class="tag t1" title="Horas em falta">${n}/${full}</span>`)+viz+(est?' '+etq('est',est+(est===1?' hora reconstruída':' horas reconstruídas')+' pelo ERA5'):'')}
 function syncBox(est){
  const s=S.config.get('sync')?.[est.id];const src=[est.ecowitt&&'Ecowitt',est.wu&&'Weather Underground',est.wcloud&&'Weathercloud'].filter(Boolean);
  if(!src.length)return `<div class="card" style="margin-bottom:16px"><b>Sincronização automática não configurada</b><p class="note" style="margin-top:4px">Edite a estação em <a href="#estacoes">Estações</a> e indique o MAC Ecowitt, o ID Weather Underground e/ou o ID Weathercloud.</p></div>`;
@@ -425,7 +425,7 @@ function vDia(est,last){
   [vv.length?fn(Math.max(...vv))+' km/h':'—',gg.length?'rajada '+fn(Math.max(...gg))+' km/h':'média horária mais alta','Vento'],
   [molh+' h',cobertura,'Folha molhada']];
  const nViz=hs.filter(x=>x.viz).length,nEra=hs.filter(x=>x.e).length,nPviz=hs.filter(x=>x.pviz).length,nomeViz=esc(nomeEst(hs.find(x=>x.viz||x.pviz)));
- const col=[['h','Hora',x=>pad(x.h)+'h'+(x.viz?' <span class="tag t9">vizinha</span>':x.e?' <span class="tag t9">ERA5</span>':''),''],['t','T °C',x=>fn(x.t),'n'],['hr','HR %',x=>fn(x.hr,0),'n'],['p','Chuva mm',x=>fn(x.p,1),'n'],
+ const col=[['h','Hora',x=>pad(x.h)+'h'+(x.viz?' '+etq('viz'):x.e?' '+etq('est','reconstrução ERA5: a estação não mediu esta hora'):x.fc?' '+etq('prev'):''),''],['t','T °C',x=>fn(x.t),'n'],['hr','HR %',x=>fn(x.hr,0),'n'],['p','Chuva mm',x=>fn(x.p,1),'n'],
   ['v','Vento km/h',x=>fn(x.v),'n'],['g','Rajada km/h',x=>fn(x.g),'n'],['rad','Rad. W/m²',x=>fn(x.rad,0),'n'],['w','Folha',x=>{
    const n=canalMedido(D.d,x),v=valorFolha(x.w);
    return n?fn(v,1)+' % · C'+n:v==null?'Estimada':fn(v,1)+' (reg.)';

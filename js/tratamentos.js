@@ -13,6 +13,7 @@ import {baseTeor,nutriente,porHectare} from './unidades.js';
 import {livroDgav} from './dgav.js';
 import {compraDe} from './stock.js';
 import {precoEm} from './precos.js';
+import {contaRega} from './partilha.js';
 import {PV,prevAnalysis} from './meteo.js';
 import {emptyBox,pname,render,renderCalmo,route,saveFile,toast} from './main.js';
 /* ---------- Tratamentos: caderno fitossanitário ---------- */
@@ -201,6 +202,7 @@ function vTrat(){
  return `<div class="top"><div><h1>Tratamentos</h1><p>Caderno de campo fitossanitário: misturas, calda, intervalos de segurança e limites de aplicação</p></div>
  </div>
  <button class="btn p bignew" data-new="tratamentos">+ Novo tratamento</button>
+ <div class="row" style="margin-bottom:16px"><button type="button" class="btn" data-comecar="tratamentos">Começar agora</button></div>
  ${alvoCard}${voltasCard}
  <div class="card" style="margin-bottom:16px">
   <h2 style="margin-bottom:4px">Tratamentos da campanha ${tfCamp()!=null?campLbl(tfCamp()):'(todas)'}</h2><details class="diComo"><summary>Como são contadas as voltas?</summary><p class="note">Numerados por parcela: o n.º é a volta que esse pomar levou na campanha${tf.parcela?' em '+esc(pname(tf.parcela)):', e aparece como intervalo quando os pomares não vão a par — escolha uma parcela para ver a numeração dela'}${tfCamp()!=null?' (campanha de '+fdate(campStart(tfCamp()))+' até à colheita de '+(tfCamp()+1)+')':''}. Conta a data da apanha (Produções) ou a «Colheita concluída»; uma entrega tardia não a muda. Sem data da apanha, conta a partir de 1 de setembro.</p></details>
@@ -598,7 +600,7 @@ function openConfirmar(id){
 }
 function openTrat(rec={},copy=false){
  rec=rec.id||rec.produto||rec.produtos?TN(rec):{estado:'Realizado',parcelas:[],produtos:[{}]};
- if(copy){rec={...rec,produtos:rec.produtos.map(p=>({...p}))};delete rec.id;rec.data=today();rec.estado=copy==='hoje'?'Realizado':'Planeado';delete rec.meteo;delete rec.hora}
+ if(copy){rec={...rec,produtos:rec.produtos.map(p=>({...p}))};delete rec.id;rec.data=today();rec.estado=copy==='hoje'?'Realizado':'Planeado';delete rec.meteo;delete rec.hora;for(const k of['curso','desde','acum','pausa','comecou','horaFim','horas'])delete rec[k]}
  let usouA=false;const novoT=!rec.id&&!copy;if(novoT&&!rec.parcelas.length){rec.parcelas=ativas();usouA=rec.parcelas.length>0}
  const repT=novoT?(()=>{const v=new Set();return tratRows().filter(x=>x.estado==='Realizado'&&x.produto).sort((a,b)=>(b.data||'').localeCompare(a.data||'')).filter(x=>!v.has(x.produto)&&v.add(x.produto)).slice(0,3)})():[];
  let P_=(rec.produtos.length?rec.produtos:[{}]).map((p,i)=>({...p,lin:String(i)}));   // `lin`: a linha de origem, que não muda quando se juntam ou tiram outras
@@ -646,12 +648,14 @@ function openTrat(rec={},copy=false){
  const m=rec.meteo||{};
  const plan0=rec.estado==='Planeado';
  $('#frm').innerHTML=`<div class="row" style="justify-content:space-between"><h2>${rec.id?'Editar':'Novo'} tratamento</h2><button type="button" class="btn sm" id="fx">Fechar</button></div>
- ${repT.length?`<details class="tq1 qrept"><summary>Repetir uma calda recente <span class="note" style="margin:0">— fica tudo preenchido com a data de hoje</span></summary><div class="qrep">${repT.map(x=>`<button type="button" class="qr" data-rt="${esc(x.id)}"><b>${esc(x.produto)}</b><span>${fdate(x.data)} · ${esc(x.parcelas.map(pname).join(', ')||'—')}</span></button>`).join('')}</div></details>`:''}
+ ${repT.length?`<button type="button" class="btn repU" data-rt="${esc(repT[0].id)}"><b>Repetir o último</b><span>${esc(repT[0].produto)} · ${fdate(repT[0].data)} · ${esc(repT[0].parcelas.map(pname).join(', ')||'sem parcela')}</span></button>`:''}${copy==='hoje'?'<p class="note repN">Igual ao anterior: confirme as <b>parcelas</b>, as <b>doses</b> e os <b>litros</b> antes de guardar.</p>':''}
+ ${repT.length>1?`<details class="tq1 qrept"><summary>Repetir outra calda recente <span class="note" style="margin:0">— fica tudo preenchido com a data de hoje</span></summary><div class="qrep">${repT.slice(1).map(x=>`<button type="button" class="qr" data-rt="${esc(x.id)}"><b>${esc(x.produto)}</b><span>${fdate(x.data)} · ${esc(x.parcelas.map(pname).join(', ')||'—')}</span></button>`).join('')}</div></details>`:''}
  <div class="tq"><label>Quando?<input type="date" name="data" value="${esc(rec.data||today())}" required></label>
   <label class="chip" style="align-self:end"><input type="checkbox" name="plan" ${plan0?'checked':''}>Ainda por fazer (planeado)</label></div>
  <div class="tq1"><div class="tl">Onde? <span class="note" id="tarea" style="margin:0"></span></div>${parc.length?`<div class="chips">${parc.map(p=>`<label class="chip"><input type="checkbox" name="parc" value="${esc(p.id)}" ${rec.parcelas.includes(p.id)?'checked':''}>${esc(p.nome)}</label>`).join('')}${parc.length>1?'<button type="button" class="chip qall" id="tall">Todas</button>':''}</div>`:'<p class="note">Registe primeiro as parcelas.</p>'}</div>
  ${usouA?notaAtivas():''}<div id="tmud" aria-live="polite"></div>
  <label class="arVolume">Calda gasta no total<input name="totalL" inputmode="decimal" placeholder="Litros" autocomplete="off"><span>L</span></label>
+ <div class="depL"><label>Ou diga quantos depósitos<input id="depN" inputmode="decimal" autocomplete="off" placeholder="Ex.: 2,5"></label><label>Litros de cada um<input id="depC" inputmode="decimal" autocomplete="off" value="${esc(vir(num(rec.cap??c.pulvCap)))}"></label><p class="note" id="depT" aria-live="polite"></p></div>
  <input type="hidden" name="alvo" value="${esc(rec.alvo||'')}">
  <div class="tq1"><div class="tl">Produtos <span class="tag t9" id="pcount">${P_.length}</span></div><div class="arCols"><span>Produto</span><span>Dose e unidade</span></div><div id="prows">${P_.map(prow).join('')}</div>
   <datalist id="thist">${histProds().map(h=>`<option value="${esc(h.nome)}">${esc([h.n+(h.n===1?' aplicação':' aplicações'),h.dose?fdz(h.dose)+' '+(h.un||''):'',h.ult?'última a '+fdate(h.ult):''].filter(Boolean).join(' · '))}</option>`).join('')}</datalist>
@@ -682,6 +686,9 @@ function openTrat(rec={},copy=false){
  // Manda o total, salvo se o registo já traz o volume por hectare (registos antigos, frase ditada).
  let byTotal=rec.caldaTotal!=null||(novoT&&rec.calda==null);
  const virg=v=>v==null?'':String(v).replace('.',',');
+ // depósitos × capacidade dá os litros; escrever os litros à mão volta a mandar
+ const depos=e=>{const n=num($('#depN').value),k=num($('#depC').value);if(e.target.id==='depC'&&k>0)E.cap.value=virg(k);if(n>0&&k>0){byTotal=true;E.totalL.value=virg(Math.round(n*k*100)/100);$('#depT').textContent=`${virg(n)} × ${virg(k)} L = ${E.totalL.value} L (calculado)`;calc()}else if(n>0)$('#depT').textContent='Falta saber quantos litros leva o depósito'};
+ for(const i of['#depN','#depC'])$(i).oninput=e=>{e.stopPropagation();depos(e)};E.totalL.addEventListener('input',()=>{$('#depN').value='';$('#depT').textContent=''});
  const initialVolume=rec.caldaTotal??(num(rec.area)&&num(rec.calda)?+(num(rec.area)*num(rec.calda)).toFixed(6):null);
  E.totalL.value=virg(initialVolume);
  // «3.200» e «3 200» são três mil e duzentos: o ponto seguido de três algarismos separa milhares
@@ -1051,7 +1058,7 @@ function vFert(){
    <td>${fdate(x.data)}${x.estado==='Planeado'?' <span class="tag t1">Planeada</span>':''}</td>
    <td>${esc(x.parcelas.map(pname).join(', '))}${x.area?'<br><span class="note" style="margin:0">'+fn(x.area,2)+' ha</span>':''}</td>
    <td>${x.adubos.map(a=>`<b>${esc(a.nome)}</b> ${esc(fdz(a.q))} ${esc(a.un||'')}`).join('<br>')}</td>
-   <td>${nutTxt(fertNut(x))||'–'}</td><td>${x.agua?fn(x.agua,1)+' m³':''}${x.horas?'<br><span class="note" style="margin:0">'+fn(x.horas,1)+' h</span>':''}</td>
+   <td>${nutTxt(fertNut(x))||'–'}</td><td>${x.agua?fn(x.agua,1)+' m³'+(x.aguaDeb?' <span class="note" style="margin:0">calculado</span>':''):''}${x.horas?'<br><span class="note" style="margin:0">'+fn(x.horas,1)+' h</span>':''}</td>
    <td>${x.origemAdubacao?'<a href="#adubacoes" class="btn sm">Adubações</a>':`<button class="btn sm" data-edit="${esc(x.id)}">Editar</button> <button class="btn sm" data-copy="${esc(x.id)}">Repetir</button> <button class="btn sm x" data-del="${esc(x.id)}">Apagar</button>`}</td></tr>`).join('')}</tbody></table></div>`
   :`<div class="empty"><h3>${T.length?'Nenhum resultado com estes filtros':'Ainda não há fertirregas'}</h3><p>${T.length?'Altere a pesquisa ou os filtros.':'Clique em «+ Nova fertirrega». Os adubos que escrever ficam guardados para as próximas vezes.'}</p></div>`}</div>
  <div class="card" style="margin-bottom:16px"><h2>Unidades fertilizantes por parcela em ${ano} (kg/ha)</h2><div class="note">${mais('Fertirrega, adubações e adubos foliares. A composição em falta pode tornar o balanço parcial.','O quadro usa os registos do ano indicado, mesmo ao pesquisar a lista.')}</div>
@@ -1064,8 +1071,9 @@ function csvFert(){const q=v=>{v=v==null?'':typeof v==='number'?String(v).replac
   L.push([x.data,x.estado,x.parcelas.map(pname).join(', '),xa||'',d.nome,d.q,d.un,t?fn(t.v,2)+' '+t.u:'',...NUT.map(([k])=>a[k]!=null?+a[k].toFixed(2):''),x.agua,x.horas,x.ph,x.ce,x.notas,alertasTxt(alertas('fertirrega',x))].map(q).join(';'))}
  return L.join('\n')}
 function afterFert(){$('#bCsv').onclick=()=>saveFile('fertirrega-'+today()+'.csv','﻿'+csvFert(),'text/csv')}
-function openFert(rec={},copy=false){
- let usouA=false;if(!rec.id&&!rec.adubos){rec={estado:'Realizado',parcelas:ativas(),adubos:[{}]};usouA=rec.parcelas.length>0}else rec=FN(rec);
+// `rega`: a rega já guardada que passa a fertirrega; sai ao guardar, para a água não contar duas vezes
+function openFert(rec={},copy=false,rega=null){
+ let usouA=false;if(!rec.id&&!rec.adubos){rega=null;rec={estado:'Realizado',parcelas:ativas(),adubos:[{}]};usouA=rec.parcelas.length>0}else rec=FN(rec);
  if(copy){rec={...rec,adubos:rec.adubos.map(a=>({...a}))};delete rec.id;rec.data=today();rec.estado='Realizado'}
  let A=rec.adubos.length?rec.adubos.map(a=>({...a})):[{}];const parc=all('parcelas'),c=cfg();
  const opts=cur=>{const L=aduLib();return `<option value="">— escolher adubo (${L.length}) —</option>`+L.map(l=>`<option value="${esc(l.id)}" ${l.id===cur?'selected':''}>${esc(l.nome)}${l.comp?' — '+esc(l.comp):(l.n!=null||l.k!=null?` — ${fn(l.n||0)}-${fn(l.p||0)}-${fn(l.k||0)}`:'')}</option>`).join('')+`<option value="__novo" ${cur==='__novo'?'selected':''}>+ Novo adubo (escrever o nome)</option>`};
@@ -1087,17 +1095,22 @@ function openFert(rec={},copy=false){
  <div class="calc" id="tcalc"></div>
  <details class="tmore"><summary>Mais detalhes <span class="note" style="margin:0">— área, água, duração, pH, CE, notas</span></summary>
  <div class="fg"><label>Área (ha)<input name="area" inputmode="decimal" value="${esc(rec.area??'')}"></label>
-  <label>Água (m³)<input name="agua" inputmode="decimal" value="${esc(rec.agua??'')}"></label>
-  <label>Duração (h)<input name="horas" inputmode="decimal" value="${esc(rec.horas??'')}"></label>
+  <label>Água (m³)<input name="agua" inputmode="decimal" value="${esc(vir(rec.agua??null))}"></label>
+  <label>Duração (h)<input name="horas" inputmode="decimal" value="${esc(vir(rec.horas??null))}"></label><p class="note" id="fAgua" aria-live="polite" style="grid-column:1/-1;margin:0"></p>
   <label>pH da solução<input name="ph" inputmode="decimal" value="${esc(rec.ph??'')}"></label>
   <label>CE (mS/cm)<input name="ce" inputmode="decimal" value="${esc(rec.ce??'')}"></label></div>
   <label class="w" style="display:block">Notas<textarea name="notas">${esc(rec.notas||'')}</textarea></label></details>
  ${rec.id&&!copy?'<div class="row apagaF"><button type="button" class="btn sm x" data-apaga>Apagar este registo</button></div>':''}
  <div class="row qbt"><button type="button" class="btn" id="fc">Cancelar</button><button class="btn p" id="fs" value="ok">Guardar</button></div>`;
  const F=$('#frm'),E=F.elements,escutar=eventosFicha(F);ativasNoTopo();setTimeout(()=>E.data?.addEventListener('change',()=>calc()),0);
+ // água pela duração e pelo débito das parcelas: só quando não foi escrita, e fica dito que é uma conta
+ const aguaDe=()=>{const h=num(E.horas.value),T=parcSel().map(i=>contaRega(h,num(S.parcelas.get(i)?.debito),aReal(S.parcelas.get(i))||0)?.m3);return h>0&&T.length&&T.every(x=>x!=null)?Math.round(sum(T)*100)/100:null};
+ // num registo antigo sem água não se inventa: só nos novos, ou onde já era uma conta
+ const aguaQ=()=>{const a=num(E.agua.value),era=!!rec.aguaDeb&&a===num(rec.agua),d=a==null&&(!rec.id||rec.aguaDeb)||era?aguaDe():null;return d!=null?{v:d,c:1}:{v:a}};
+ const verAgua=()=>{const el=$('#fAgua'),q=aguaQ();if(el)el.textContent=q.c?`Água: cerca de ${fn(q.v,1)} m³, pela duração e pelo débito das parcelas (calculado)`:''};
  const readA=()=>{A=[...F.querySelectorAll('.prow')].map(r=>{const o={};r.querySelectorAll('[data-k]').forEach(e=>o[e.dataset.k]=e.value.trim());const l=S.insumos.get(o.pid);if(l)o.nome=l.nome;else if(o.pid==='__novo')o.pid='';return o})};
  const parcSel=()=>[...F.querySelectorAll('input[name=parc]:checked')].map(e=>e.value);
- const calc=()=>{readA();const area=num(E.area.value)||0;$('#tarea').textContent=area?fn(area,2)+' ha':'';
+ const calc=()=>{verAgua();readA();const area=num(E.area.value)||0;$('#tarea').textContent=area?fn(area,2)+' ha':'';
   A.forEach((a,i)=>{const el=F.querySelector(`[data-info="${i}"]`);if(el)el.innerHTML=info(a)});
   const tot={};let custo=0,hc=false;for(const a of A){let l=insOf(a);if(!l&&a.npk){const v=parseNPK(a.npk);if(v)l=v}nutAdd(tot,l,kgHa(a.q,a.un,area));const L=insOf(a),t=fertTot(a,area);const pr=L&&t?precoF({estado:F.querySelector('[name=estado]:checked')?.value||E.estado?.value||rec.estado,data:E.data?.value||rec.data},L,t.u):null;if(pr){custo+=t.v*pr.v;hc=true}}
   $('#tcalc').innerHTML=`<div class="tsum">${nutTxt(tot)?`<span>Por hectare: ${nutTxt(tot)}</span>`:`<span class="note" style="margin:0">${area?'Escolha os adubos e as quantidades':'Escolha as parcelas'}</span>`}${hc?`<span>Custo <b>${fn(custo,0)} €</b></span>`:''}</div>`};
@@ -1117,16 +1130,17 @@ function openFert(rec={},copy=false){
  const close=()=>{$('#dlg').close();render()};$('#fx').onclick=close;$('#fc').onclick=close;
  const montar=ad=>{const parcs=parcSel(),o={...(copy?{}:rec)};
   Object.assign(o,{data:E.data.value,estado:E.plan.checked?'Planeado':'Realizado',parcelas:parcs,parcela:parcs[0]||'',area:num(E.area.value),adubos:ad,
-   adubo:ad.map(a=>a.nome).join(' + '),agua:num(E.agua.value),horas:num(E.horas.value),ph:num(E.ph.value),ce:num(E.ce.value),notas:E.notas.value.trim()});
+   adubo:ad.map(a=>a.nome).join(' + '),agua:aguaQ().v,horas:num(E.horas.value),ph:num(E.ph.value),ce:num(E.ce.value),notas:E.notas.value.trim()});
+  if(aguaQ().c)o.aguaDeb=1;else delete o.aguaDeb;
   {const m=porLer(F,copy?null:rec.porLer);if(m)o.porLer=m;else delete o.porLer}
   return o};
  F.onsubmit=async e=>{e.preventDefault();if(!F.reportValidity())return;readA();const novos=[];
   for(const a of A.filter(a=>!a.pid&&a.nome)){const ex=[...insLib(),...novos].find(l=>fold(l.nome)===fold(a.nome));if(ex){a.pid=ex.id;continue}
    const v=parseNPK(a.npk)||{},n={id:uid(),nome:a.nome,cat:'Adubo de fertirrega',...(a.npk?{comp:a.npk}:{}),...v,un:FUN.slice(0,2).includes(a.un)?a.un:''};novos.push(n);a.pid=n.id}
-  const ad=A.filter(a=>a.nome).map(a=>({pid:a.pid,nome:a.nome,q:num(a.q),...(a.q&&num(a.q)==null?{qTxt:a.q}:{}),un:a.un})),o=montar(ad);if(!rec.id)ativar(o.parcelas);
+  const ad=A.filter(a=>a.nome).map(a=>({pid:a.pid,nome:a.nome,q:num(a.q),...(a.q&&num(a.q)==null?{qTxt:a.q}:{}),un:a.un})),o=montar(ad);o.id=o.id||uid();if(!rec.id)ativar(o.parcelas);
   for(const n of novos)S.insumos.set(n.id,n);const nu=fertNut(o);for(const[k]of NUT)o[k]=nu[k]!=null?+nu[k].toFixed(2):null;
   const u=ad[0]?.un;if(u&&u!==c.fertUn)put('config',{...c,id:'geral',fertUn:u});
-  $('#dlg').close();await putTodos([...novos.map(n=>['insumos',n]),['fertirrega',o]]);toast('Fertirrega guardada')};
+  $('#dlg').close();await putTodos([...novos.map(n=>['insumos',n]),['fertirrega',o],...(rega&&S.regas.has(rega.id)?[['regas',rega,true]]:[])]);rega?toast('A rega passou a fertirrega','Anular',()=>putTodos([['regas',rega],['fertirrega',{...o,id:o.id},true]])):toast('Fertirrega guardada')};
  $('#dlg').showModal();if(rec.area==null)sumArea();calc();ligarApagar(F,'fertirrega',rec.id);
  acompanhar('fertirrega',rec.id,(rec.id?'Editar ':'')+'fertirrega',()=>{readA();return montar(A.map(a=>({...a})))});
 }
