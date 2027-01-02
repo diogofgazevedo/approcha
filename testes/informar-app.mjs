@@ -99,7 +99,7 @@ caso('as condições verificadas ao guardar não mudam com uma edição nova do 
 // ---- campanhas e colheita ----
 caso('uma entrega tardia não muda a campanha; a data da apanha e a colheita antes do fim do IS dão alerta',async()=>{
  const base=[{id:'a',parcela:'p1',data:'2027-08-20',kg:1000}],t=[tr('t1','2027-08-15',[L('BOM')],{parcelas:['p1']})];
- const c=async pr=>{const p=await app({producoes:pr},'producoes','2027-11-20'),r=await camp(p,'2027-08-21');await fim(p);return r},c0=await c(base);
+ const c=async pr=>{const p=await app({producoes:pr},'producoes','2027-11-20'),r=await camp(p,'2027-08-28');await fim(p);return r},c0=await c(base);
  for(const e of[{data:'2027-10-20',kg:5000},{data:'2027-10-20',kg:5000,apanha:'2027-08-19'},{data:'2027-10-20',kg:5000,apanha:''},{data:'2027-08-28'}])assert.equal(await c([...base,{id:'b',parcela:'p2',...e}]),c0,JSON.stringify(e));
  assert.notEqual(await c([...base,{id:'b',parcela:'p2',data:'2027-10-20',kg:1,apanha:'2027-08-25'}]),c0,'uma apanha mais tarde, essa sim');
  const p=await app({tratamentos:t,producoes:[...base,{id:'s',parcela:'p1',data:'2027-09-20',apanha:'2027-08-18',kg:1},{id:'n',parcela:'p1',data:'2027-09-20',apanha:'2027-09-01',kg:1},{id:'q',parcela:'p1',data:'2027-09-20',apanha:'',kg:1}]},'producoes','2027-11-20');

@@ -106,10 +106,12 @@ function custos(x,parcela=''){
  return r;
 }
 const custoOf=(x,parcela='')=>custos(x,parcela).certo;
-/* campanha: começa no dia a seguir ao último dia de apanha que se conhece (diasApanha) ou a 1 de setembro; termina na colheita
-   seguinte. Uma entrega tardia, ou sem quilos, não a muda. */
-function campStart(y){const h=diasApanha(+y).pop();return h?addD(h,1):+y+'-09-01'}
+/* campanha: acaba uma semana depois do último dia de apanha que se conhece (diasApanha); a seguinte começa no outro dia. Sem nenhum dia
+   conhecido, começa a 1 de setembro. Uma entrega tardia, ou sem quilos, não a muda. */
+function campStart(y){const h=diasApanha(+y).pop();return h?addD(h,8):+y+'-09-01'}
 function campOf(d){if(!d)return null;const y=+year(d);return d>=campStart(y)?y:y-1}
+// primeiro e último dia da campanha que dá a colheita de um ano
+function campLimites(ano){return[campStart(+ano-1),addD(campStart(+ano),-1)]}
 const campLbl=y=>y==null?'':`${y}/${String(y+1).slice(2)}`;
 const campNow=()=>campOf(today());
 // O número do tratamento conta-se por parcela, porque o que interessa é quantas voltas levou cada
@@ -205,7 +207,7 @@ function vTrat(){
  <div class="row" style="margin-bottom:16px"><button type="button" class="btn" data-comecar="tratamentos">Começar agora</button></div>
  ${alvoCard}${voltasCard}
  <div class="card" style="margin-bottom:16px">
-  <h2 style="margin-bottom:4px">Tratamentos da campanha ${tfCamp()!=null?campLbl(tfCamp()):'(todas)'}</h2><details class="diComo"><summary>Como são contadas as voltas?</summary><p class="note">Numerados por parcela: o n.º é a volta que esse pomar levou na campanha${tf.parcela?' em '+esc(pname(tf.parcela)):', e aparece como intervalo quando os pomares não vão a par — escolha uma parcela para ver a numeração dela'}${tfCamp()!=null?' (campanha de '+fdate(campStart(tfCamp()))+' até à colheita de '+(tfCamp()+1)+')':''}. Conta a data da apanha (Produções) ou a «Colheita concluída»; uma entrega tardia não a muda. Sem data da apanha, conta a partir de 1 de setembro.</p></details>
+  <h2 style="margin-bottom:4px">Tratamentos da campanha ${tfCamp()!=null?campLbl(tfCamp()):'(todas)'}</h2><details class="diComo"><summary>Como são contadas as voltas?</summary><p class="note">Numerados por parcela: o n.º é a volta que esse pomar levou na campanha${tf.parcela?' em '+esc(pname(tf.parcela)):', e aparece como intervalo quando os pomares não vão a par — escolha uma parcela para ver a numeração dela'}${tfCamp()!=null?' (campanha de '+campLimites(tfCamp()+1).map(fdate).join(' a ')+')':''}. A campanha acaba uma semana depois da última apanha. Conta a data da apanha (Produções) ou a «Colheita concluída»; uma entrega tardia não a muda. Sem data da apanha, conta a partir de 1 de setembro.</p></details>
   <div class="row" style="margin-bottom:10px"><input id="fq" type="search" placeholder="Pesquisar produto, inimigo, parcela…" value="${esc(tf.q)}" style="flex:2 1 200px">
   <select id="fp" style="flex:1 1 150px"><option value="">Parcela: todas</option>${all('parcelas').map(p=>`<option value="${esc(p.id)}" ${p.id===tf.parcela?'selected':''}>${esc(p.nome)}</option>`).join('')}</select>
   <select id="fcamp" aria-label="Campanha" style="flex:1 1 140px"><option value="all" ${tf.camp==='all'?'selected':''}>Todas as campanhas</option>${camps.map(a=>`<option value="${a}" ${a===tfCamp()?'selected':''}>${campLbl(a)}</option>`).join('')}</select>
@@ -1274,4 +1276,4 @@ function afterCat(){
  document.querySelectorAll('[data-catadd]').forEach(b=>b.onclick=async()=>{const c=CAT.by.get(b.dataset.catadd);if(!c)return;
   const alvo=CF.i?ALVOS.find(a=>alvoMatch(a,CF.i))||'':'';await put('produtos',libFromCat(c,alvo));toast(c.nome+' adicionado à sua lista de produtos')});
 }
-export {alvoDe,openConfirmar,areaProduto,UNID,JUST,TEST,tf,TN,tratAll,prodLib,insLib,libOf,TPN,tpTag,isFito,isEnd,substs,qtyOf,fdz,fq_,custoOf,campStart,campOf,campLbl,campNow,tratNums,tfCamp,tratStats,parcIS,tratRows,vTrat,janTag,meteoAt,catByName,catHist,libFito,prodKey,maxOf,splitSA,subsList,prodsOfSA,fold,prodSearch,prodOpts,cbSync,combo,cbAll,pinfo,openTrat,csvTrat,cadernoHtml,FUN,NUT,aduLib,insOf,kgHa,nutAdd,FN,fertNut,fertTot,fertCost,fertCusto,parseNPK,nutTxt,nutParc,fertRows,vFert,csvFert,afterFert,openFert,afterTrat,CAT,catSub,CF,loadCat,nrm,alvoMatch,catOf,isAtivos,isDe,isFalta,isTags,foraDe,dgavDe,doseDe,usosPorAlvo,precisaCat,isNomes,usosDe,nums,isOfU,porApurar,custos,sidDe,variasTxt,mesmoNome,nOfU,intOfU,nTxt,maxIni,prodOrd,doseOfU,usoTxt,libFromCat,vCat,afterCat};
+export {alvoDe,openConfirmar,areaProduto,UNID,JUST,TEST,tf,TN,tratAll,prodLib,insLib,libOf,TPN,tpTag,isFito,isEnd,substs,qtyOf,fdz,fq_,custoOf,campStart,campLimites,campOf,campLbl,campNow,tratNums,tfCamp,tratStats,parcIS,tratRows,vTrat,janTag,meteoAt,catByName,catHist,libFito,prodKey,maxOf,splitSA,subsList,prodsOfSA,fold,prodSearch,prodOpts,cbSync,combo,cbAll,pinfo,openTrat,csvTrat,cadernoHtml,FUN,NUT,aduLib,insOf,kgHa,nutAdd,FN,fertNut,fertTot,fertCost,fertCusto,parseNPK,nutTxt,nutParc,fertRows,vFert,csvFert,afterFert,openFert,afterTrat,CAT,catSub,CF,loadCat,nrm,alvoMatch,catOf,isAtivos,isDe,isFalta,isTags,foraDe,dgavDe,doseDe,usosPorAlvo,precisaCat,isNomes,usosDe,nums,isOfU,porApurar,custos,sidDe,variasTxt,mesmoNome,nOfU,intOfU,nTxt,maxIni,prodOrd,doseOfU,usoTxt,libFromCat,vCat,afterCat};

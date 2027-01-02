@@ -148,7 +148,7 @@ test('sem rede: as duas observações e as fotografias ficam no aparelho e segue
  await p.waitForFunction(()=>{const d=window.__FALSO.db;return(d.registos||[]).length===2&&d.registos.every(x=>(d['foto:'+x.id]||[]).length===1)});await fim(p)});
 test('corrigir e guardar logo a seguir não é um toque repetido',async()=>{
  const p=await app();await abre(p,'registos');await p.evaluate(()=>{window.__env=0;document.querySelector('#frm').onsubmit=e=>{e.preventDefault();window.__env++}});
- await p.click('#fs');await p.click('#fs');assert.equal(await p.evaluate(()=>window.__env),1);
+ await p.dblclick('#fs');assert.equal(await p.evaluate(()=>window.__env),1);
  await p.fill('#frm [name=nivel]','5');await p.click('#fs');assert.equal(await p.evaluate(()=>window.__env),2);await p.context().close()});
 test('se guardar falhar a meio, a ficha fica aberta com tudo e pode tentar-se outra vez',async()=>{
  const p=await app();await abre(p,'registos');await poe(p,{notas:'folhas enroladas'});

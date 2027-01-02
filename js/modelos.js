@@ -4,6 +4,7 @@ import {openConfirmar,tratAll} from './tratamentos.js';
 import {PV} from './meteo.js';
 import {confCard,prevDays} from './painel.js';
 import {emptyBox,pname} from './main.js';
+import {diasApanha} from './colheita.js';
 import {parcelasTratadas} from './aplicacoes.js';
 /* ================= modelos ================= */
 // Os parâmetros estão aqui reunidos para serem ajustados/validados com os Avisos Agrícolas (DGAV/DRAP) e técnicos.
@@ -55,9 +56,9 @@ function et0(d,lat){
  const tm=d.tmed??(d.tmax+d.tmin)/2;
  return Math.max(0,0.0023*(tm+17.8)*Math.sqrt(Math.max(0,d.tmax-d.tmin))*Ra*0.408);
 }
-// período com frutos: do vingamento (Definições, por defeito 15 de abril) até à última colheita registada (ou 15 de setembro)
+// período com frutos: do vingamento (Definições, por defeito 15 de abril) até ao fim da campanha, uma semana depois da última apanha (ou 15 de setembro)
 function frutoWin(y){const[dd,mm]=(cfg().frutoIni||'15-04').split('-').map(Number);const ini=y+'-'+pad(mm||4)+'-'+pad(dd||15);
- const h=all('producoes').filter(x=>year(x.data)===String(y)&&x.data>=ini).map(x=>x.data).sort().pop();return[ini,h||y+'-09-15']}
+ const h=diasApanha(y).filter(d=>d>=ini).pop();return[ini,h?addD(h,7):y+'-09-15',!h]}
 function models(est){
  const out={ok:false};if(!est)return out;
  const last=lastDay(est.id);if(!last)return out;
@@ -71,7 +72,7 @@ function models(est){
  const bio=c.biofix&&c.biofix.slice(0,4)===y?c.biofix:null;out.biofix=bio;
  out.gdB=bio?sum(days(est.id,bio,last).map(d=>gd(d,P.bichado.base,P.bichado.teto))):null;
  out.gdP=sum(days(est.id,y+'-01-01',last).map(d=>gd(d,P.psila.base,99)));
- const fw=frutoWin(y);out.fruIni=fw[0];out.fruFim=fw[1];out.frutos=last>=fw[0]&&last<=fw[1];
+ const fw=frutoWin(y);out.fruIni=fw[0];out.fruFim=fw[1];out.fruProv=fw[2];out.frutos=last>=fw[0]&&last<=fw[1];
  const mo=+last.slice(5,7);out.psilaOn=mo>=3&&mo<=11;
  const d7=days(est.id,addD(last,-6),last);
  {let npm=0;out.et07=sum(d7.map(d=>{const v=et0pm(d.data);if(v!=null){npm++;return v}return et0(d,est.lat)||0}));out.et0pm=npm}out.chuva7=sum(d7.map(d=>d.chuva||0));
@@ -175,7 +176,7 @@ function vModelos(){
  </div>
  <div class="grid c2e sec">
   <div class="card"><h2>Bichado — graus-dia desde as primeiras capturas</h2>
-   ${!M.frutos?`<p class="note">Só se mostra quando há frutos: de ${fdate(M.fruIni)} até à colheita (${fdate(M.fruFim)}${all('producoes').some(x=>x.data===M.fruFim)?'':', data provisória'}). A data de início do vingamento muda-se em Definições.</p>`:M.gdB==null?`<p class="note">Indique o biofix (data da 1.ª captura contínua nas armadilhas) em Definições para ativar o modelo.</p>`:`<p style="margin:8px 0"><b style="font:600 30px Outfit,sans-serif">${fn(M.gdB,0)} GD</b> <span class="note">base ${P.bichado.base} °C desde ${fdate(M.biofix)}</span></p>
+   ${!M.frutos?`<p class="note">Só se mostra quando há frutos: de ${fdate(M.fruIni)} até uma semana depois da última apanha (${fdate(M.fruFim)}${M.fruProv?', data provisória':''}). A data de início do vingamento muda-se em Definições.</p>`:M.gdB==null?`<p class="note">Indique o biofix (data da 1.ª captura contínua nas armadilhas) em Definições para ativar o modelo.</p>`:`<p style="margin:8px 0"><b style="font:600 30px Outfit,sans-serif">${fn(M.gdB,0)} GD</b> <span class="note">base ${P.bichado.base} °C desde ${fdate(M.biofix)}</span></p>
    <div class="bar"><i style="width:${Math.min(100,M.gdB/maxB*100)}%"></i></div>
    <div class="steps" style="margin-top:12px">${bf.map(f=>`<div class="step ${M.gdB>=f[0]?'done':''}"><span>${f[1]}</span><b>${f[0]} GD</b></div>`).join('')}</div>`}
   </div>

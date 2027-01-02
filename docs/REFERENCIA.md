@@ -44,7 +44,7 @@ Movido do CLAUDE.md a 21-12-2026 para o CLAUDE.md ficar curto; o texto é o mesm
 - `frase.js`: `ehPlano`, `horasDe`, `dosesDe`, `aduboDe`, `quemDe`, `dicaDe`. Guarda `rev`/`faltam`; a ficha limpa-os ao guardar. `kgTot`/`palotesTot`: total dito que foi repartido.
 - `dia.js`: cartões «Por fazer» (`openFeito`) e «Falta completar» (inclui entregas dos últimos 60 dias sem quilos).
 - `dgav.js` (sem DOM): livro Excel nas colunas do modelo da DGAV para superfícies, com uma segunda folha «Por completar». `linhasDgav` em `tratamentos.js`; vendedor e autorização vêm da última entrada no stock (`compraDe`, `autForn`). O código OEPP da pereira (PYUCO) não foi confirmado em fonte oficial.
-- `custos.js`: `custosAno` por ano civil; registos sem preço contam em `falta` e o total diz «pelo menos». As compras do Stock não entram.
+- `custos.js`: `custosAno` por campanha (`campLimites(ano)` em tratamentos.js: do fim da anterior até 7 dias depois da última apanha; sem apanha conhecida, 31 de agosto); registos sem preço contam em `falta` e o total diz «pelo menos». As compras do Stock não entram.
 - `fotos.js`: até 3 por observação, 1000 px, uma coleção `foto:<id>` por observação, lida só ao abrir a ficha.
 
 ### Segunda revisão do registo (1-1-2027)
