@@ -7,7 +7,8 @@ import {FN,custos,fertCusto,insLib,fold,tratAll} from './tratamentos.js';
 import {aReal} from './parcelas.js';
 import {quantidade,unidadeEfetiva} from './unidades.js';
 import {contadorRever,parcsDe,parteDe} from './partilha.js';
-import {anoColhido,receita} from './balancos.js';
+import {anoColhido} from './balancos.js';
+import {receitaDe as receita} from './pagamentos.js';
 const area=id=>aReal(S.parcelas.get(id));
 export function custoAdubacao(x){
  const l=insLib().find(i=>fold(i.nome)===fold(x.adubo)),t=quantidade(x.qtd,unidadeEfetiva(x).un),a=area(x.parcela);
@@ -52,14 +53,14 @@ export function vCustos(){
   ${C.est.trat+C.est.adubo>.005?'<p class="note">«Estimado»: não há compra registada até ao dia da aplicação, por isso conta o preço que está hoje na ficha. Para acertar, dê entrada da fatura antiga no Stock.</p>':''}
   <p class="note">Cada produto conta ao preço da última compra feita até ao dia em que se aplicou. Ano civil. O que é de várias parcelas divide-se pela área. Não ponha o mesmo gasto em dois sítios (Trabalhos, Despesas ou Máquinas), senão conta duas vezes.</p></div>`}
 // Receita e margem. A margem só se diz quando se sabe a receita toda; se ao custo ainda falta alguma coisa, é «no máximo».
-export function margem(custo,falta,r,n){if(!n)return{txt:'—'};if(r.total==null||r.emFalta)return{txt:'por apurar'};const v=r.total-custo;return{v,max:falta>0,txt:(falta?'no máximo ':'')+eur(v)}}
-const lotesDe=(ano,pid)=>all('producoes').filter(y=>String(anoColhido(y))===String(ano)&&(!pid||y.parcela===pid)),recTxt=(r,n)=>!n?'—':r.total==null?'por apurar':(r.emFalta?'pelo menos ':'')+eur(r.total);
+export function margem(custo,falta,r,n){if(!n)return{txt:'—'};if(r.porLiq?.length)return{txt:'por apurar até à liquidação'};if(r.total==null||r.emFalta)return{txt:'por apurar'};const v=r.total-custo;return{v,max:falta>0,txt:(falta?'no máximo ':'')+eur(v)}}
+const lotesDe=(ano,pid)=>all('producoes').filter(y=>String(anoColhido(y))===String(ano)&&(!pid||y.parcela===pid)),recTxt=(r,n)=>!n?'—':r.total==null?'por apurar':r.porLiq?.length?eur(r.total)+' até agora':(r.emFalta?'pelo menos ':'')+eur(r.total);
 function vResultado(ano,C,ps){
  const L=lotesDe(ano),r=receita(L),m=margem(C.total,C.nFalta,r,L.length);
  // anos com custos ou colheita, no máximo os seis últimos
  const A=[...new Set([...['tratamentos','fertirrega','adubacoes','trabalhos','despesas','maquinas'].flatMap(c=>all(c).map(x=>year(x.data))),...all('producoes').map(x=>String(anoColhido(x)||''))])].filter(a=>/^\d{4}$/.test(a)&&a<=year(today())).sort().reverse().slice(0,6);
  const lin=A.map(a=>{const c=a===String(ano)?C:custosAno(a),l=lotesDe(a),q=receita(l),k=c.kg(null);return{a,c,q,n:l.length,k,m:margem(c.total,c.nFalta,q,l.length)}}),pm=c=>c.nFalta?'pelo menos ':'',e=c=>c.est.trat+c.est.adubo;
- return `${L.length?`<p>Receita da colheita de ${esc(ano)}: <b>${recTxt(r,L.length)}</b>${r.previsto>.005?` <span class="note">(${eur(r.previsto)} pelos quilos e pelo preço, ainda sem o valor recebido)</span>`:''} · margem: <b>${m.txt}</b></p>`:`<p class="note">Ainda sem colheita de ${esc(ano)}: não há receita nem margem para dizer.</p>`}
+ return `${L.length?`<p>Receita da colheita de ${esc(ano)}: <b>${recTxt(r,L.length)}</b>${r.previsto>.005?` <span class="note">(${eur(r.previsto)} pelos quilos e pelo preço, sem pagamentos apontados)</span>`:''} · margem: <b>${m.txt}</b></p>`:`<p class="note">Ainda sem colheita de ${esc(ano)}: não há receita nem margem para dizer.</p>`}
  ${lin.length>1?det('tbCamp','Comparar campanhas',`<div class="scroll"><table><thead><tr><th>Ano</th><th class="n">Custo</th><th class="n">Com preço estimado</th><th class="n">Quilos</th><th class="n">€/kg</th><th class="n">Receita</th><th class="n">Margem</th></tr></thead><tbody>${lin.map(({a,c,q,n,k,m})=>`<tr><td><b>${a}</b></td><td class="n">${c.total||!c.nFalta?pm(c)+eur(c.total):'por apurar'}</td><td class="n">${e(c)>.005?eur(e(c)):'—'}</td><td class="n">${k?fn(k,0):n?'por apurar':'—'}</td><td class="n">${k&&c.total?pm(c)+fn(c.total/k,3)+' €':'—'}</td><td class="n">${recTxt(q,n)}</td><td class="n">${m.txt}</td></tr>`).join('')}</tbody></table></div><p class="note">Custos do ano civil; quilos e receita da colheita desse ano, mesmo que entregue no seguinte. «Pelo menos» e «no máximo»: faltam preços ou custos. Um ano com poucos registos parece mais barato do que foi.</p>`,lin.length+' anos'):''}
  ${L.length?det('tbMarg','Receita e margem por parcela',`<div class="scroll"><table><thead><tr><th>Parcela</th><th class="n">Custo</th><th class="n">Receita</th><th class="n">Margem</th><th class="n">Por hectare</th></tr></thead><tbody>${ps.map(({p,t})=>{const l=lotesDe(ano,p.id),q=receita(l),g=margem(t,C.nFalta+(C.porRepartir>.005?1:0),q,l.length);return `<tr><td>${esc(p.nome)}</td><td class="n">${t>0&&(C.nFalta||C.porRepartir>.005)?'pelo menos ':''}${eurF(t,C.nFalta)}</td><td class="n">${recTxt(q,l.length)}</td><td class="n">${g.txt}</td><td class="n">${g.v!=null&&area(p.id)?(g.max?'no máximo ':'')+eur(g.v/area(p.id)):'—'}</td></tr>`}).join('')}</tbody></table></div>`,ps.length+' parcelas'):''}`}
 // o mesmo total, visto pelo que se pagou: produtos, mão de obra, água e energia, máquinas…

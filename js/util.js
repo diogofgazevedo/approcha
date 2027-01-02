@@ -91,7 +91,7 @@ const MODS=[
  f:[['data','Data','date',1],['parcela','Parcela','parcela'],['diam','Diâmetros dos frutos, separados por espaços','textarea'],['und','Medidos em','select',0,['mm','cm']],['notas','Notas','textarea']],
  cols:['data','parcela','_n','_dmed','_pmed']},
 {id:'producoes',t:'Produções',sing:'colheita',grp:'Resultados',ic:'M12 7c-3 0-5 3-5 7s2 7 5 7 5-3 5-7-2-7-5-7zM12 7c0-2 1-4 3-4',date:'data',
- f:[['data','Data da entrega','date',1],['apanha','Data da apanha','date'],['parcela','Parcela','parcela'],['kg','Quantidade (kg)','number'],['calibre','Calibre dominante','select',0,['55-60','60-65','65-70','70-75','75+','Misto']],['categoria','Categoria','select',0,['Extra','I','II','Indústria']],['destino','Destino / cliente','text'],['preco','Preço (€/kg)','number'],['recebido','Valor recebido (€)','number'],['pago','Dia do pagamento','date'],['palotes','Palotes','number'],['rec','N.º do recibo de fruta','text'],['notas','Notas','textarea']],
+ f:[['data','Data da entrega','date',1],['apanha','Data da apanha','date'],['parcela','Parcela','parcela'],['kg','Quantidade (kg)','number'],['calibre','Calibre dominante','select',0,['55-60','60-65','65-70','70-75','75+','Misto']],['categoria','Categoria','select',0,['Extra','I','II','Indústria']],['destino','Destino / cliente','text'],['preco','Preço (€/kg)','number'],['palotes','Palotes','number'],['rec','N.º do recibo de fruta','text'],['notas','Notas','textarea']],
  cols:['data','parcela','kg','palotes','calibre','categoria','destino','preco','_receita']},
 
 ];
@@ -100,7 +100,7 @@ const MOD=Object.fromEntries(MODS.map(m=>[m.id,m]));
 const ETQ={med:['Medido','lido por um sensor da estação'],viz:['Estação vizinha','medido por outra estação da exploração'],est:['Estimado','não foi medido: reconstrução ERA5 ou conta da app'],prev:['Previsto','ainda não aconteceu'],velho:['Desatualizado','a última leitura é antiga']};
 export const etq=(k,t)=>`<span class="tag etq e-${k}" title="${esc(t||ETQ[k][1])}">${ETQ[k][0]}</span>`;
 const novo=m=>(['trabalho','tratamento','produto','equipamento','registo de máquina'].includes(m.sing)?'Novo ':'Nova ')+m.sing;
-const COLS=[...MODS.map(m=>m.id),'meteo','config','orcamentos'];
+const COLS=[...MODS.map(m=>m.id),'meteo','config','orcamentos','pagamentos'];
 // Tabelas de apoio atrás de um clique: nas páginas fica o gráfico, que é o que se lê de relance,
 // e os valores todos abrem-se só quando se quer conferir um número. `ABERTO` guarda o que o
 // utilizador abriu, para não voltar a fechar a cada render (main.js liga o `toggle`).

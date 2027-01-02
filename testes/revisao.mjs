@@ -54,9 +54,7 @@ test('Receita total, parcial e por apurar, incluindo preço zero explícito',()=
  assert.equal(receita([lote]).total,null);
  assert.equal(receitaLote({...lote,preco:0}),0);
  assert.equal(receitaLote({...lote,preco:' '}),null);
- assert.deepEqual(receita([lote,{kg:250,preco:'0,60'},{kg:80,preco:0}]),{total:150,kgSemPreco:100,comPreco:2,previsto:150,emFalta:1});
- // o valor recebido manda sobre quilos × preço, e deixa de ser previsto
- assert.deepEqual(receita([{kg:100,preco:1,recebido:95},{kg:10,preco:1}]),{total:105,kgSemPreco:0,comPreco:2,previsto:10,emFalta:0});
+ assert.deepEqual(receita([lote,{kg:250,preco:'0,60'},{kg:80,preco:0}]),{total:150,kgSemPreco:100,comPreco:2,emFalta:1});
 });
 test('O cálculo preserva precisão, zero explícito e unidades introduzidas à mão',()=>{
  const f={n:10,teor:'m/m'};

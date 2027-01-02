@@ -319,21 +319,21 @@ document.addEventListener('click',e=>{if(novo_&&e.target===novo_)sel(novo_);novo
  F.addEventListener('submit',e=>{if(!f)return;e.preventDefault();if(corre===f)return;const g=f,r=g.call(F,e);if(r?.finally){corre=g;r.finally(()=>{if(corre===g)corre=null})}})}
 // fechar tira logo o rascunho e cala a ficha que se fechou, sem esperar pelo evento `close`, que o navegador pode atrasar
 {const d=$('#dlg'),f=d.close.bind(d);d.close=(...a)=>{memoria.largar();$('#frm')._arControl?.abort();f(...a)}}
-$('#dlg').addEventListener('close',()=>{SUJA=false;if(!$('#dlg').open)memoria.largar();setTimeout(render,0)});
+$('#dlg').addEventListener('close',()=>{/* chega depois de fechar: se já há outra ficha aberta, o que nela se escreveu continua a contar */if(!$('#dlg').open||SUJAF!==$('#frm').firstElementChild)SUJA=false;if(!$('#dlg').open)memoria.largar();setTimeout(render,0)});
 // Fechar uma ficha com coisas escritas pergunta primeiro: no campo um toque ao lado apagava tudo.
 // Só o que a pessoa escreveu conta (isTrusted); guardar nunca passa por aqui.
-let SUJA=false;
+let SUJA=false,SUJAF=null;const marcaSuja=()=>{SUJA=true;SUJAF=$('#frm').firstElementChild};
 // Dois toques seguidos em «Guardar» guardavam duas vezes, sobretudo com fotografias a gravar. Só passa um envio por segundo e meio
 // em cada ficha. Mexer em qualquer coisa (corrigir, confirmar) liberta logo o botão: só conta o que for seguido.
 {let ult=0,de=null;$('#frm').addEventListener('submit',e=>{const a=Date.now(),b=$('#frm').firstElementChild;if(b===de&&a-ult<1500&&a>=ult){e.preventDefault();e.stopImmediatePropagation();return}ult=a;de=b},true);
  for(const ev of['input','change','click'])$('#frm').addEventListener(ev,e=>{if(!e.target.closest?.('button[type=submit],#fs'))ult=0},true)}
 // botões que mudam a ficha sem passarem por um campo («Ontem», «Todas», tirar uma linha)
-$('#frm').addEventListener('click',e=>{if(e.isTrusted&&e.target.closest('[data-qd],.qall,#tall,[data-rm],[data-rml],[data-tira],[data-usedose],[data-isx],[data-mudarp]')&&$('#frm').querySelector('#fs'))SUJA=true},true);
-export const sujar=()=>{SUJA=true};
+$('#frm').addEventListener('click',e=>{if(e.isTrusted&&e.target.closest('[data-qd],.qall,#tall,[data-rm],[data-rml],[data-tira],[data-usedose],[data-isx],[data-mudarp]')&&$('#frm').querySelector('#fs'))marcaSuja()},true);
+export const sujar=()=>marcaSuja();
 const suja=()=>SUJA||memoria.retomado()||!!$('#frm #fz')?.value.trim();
 let SAI=false;
 const perguntaSair=()=>{const F=$('#frm');F.querySelector('.sairQ')?.remove();F.insertAdjacentHTML('beforeend','<div class="sairQ" role="alertdialog" aria-label="Fechar sem guardar?"><b>Fechar sem guardar?</b><span class="note">O que escreveu perde-se.</span><div class="row"><button type="button" class="btn p" data-fica>Continuar a escrever</button><button type="button" class="btn x" data-sai>Fechar sem guardar</button></div></div>');F.querySelector('[data-fica]').focus()};
-for(const ev of['input','change'])$('#frm').addEventListener(ev,e=>{if(e.isTrusted&&$('#frm').querySelector('#fs'))SUJA=true},true);
+for(const ev of['input','change'])$('#frm').addEventListener(ev,e=>{if(e.isTrusted&&$('#frm').querySelector('#fs'))marcaSuja()},true);
 // o que se vai escrevendo fica guardado no aparelho: se a app fechar a meio, o Hoje propõe continuar
 for(const ev of['input','change','click'])$('#frm').addEventListener(ev,e=>{if(e.isTrusted&&suja()&&!e.target.closest('#fx,#fc,#fs,.sairQ'))memoria.mexeu()});
 window.addEventListener('pagehide',()=>memoria.jaEscrever());document.addEventListener('visibilitychange',()=>document.hidden&&memoria.jaEscrever());

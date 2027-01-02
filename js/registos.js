@@ -2,12 +2,13 @@ import {feito,porLer,vir,uid,mais,resultadoObservado,$,BBCH,MOD,addD,det,esc,fda
 import {S,all,cfg,days,del,flt,put,putTodos,stationOf} from './dados.js';
 import {seasonStart} from './meteo.js';
 import {alertas,caixa,contaTags} from './conformidade.js';
-import {anoColhido,balancoAdubacao,frioHistorico,origemTempo,porAno,receita,receitaLote,resumoRegas} from './balancos.js';
+import {anoColhido,balancoAdubacao,frioHistorico,origemTempo,porAno,resumoRegas} from './balancos.js';
 import {calcular} from './unidades.js';
 import {P,col,fen} from './modelos.js';
 import {isDe,isTags,openFert,openTrat} from './tratamentos.js';
 import {vColheita} from './colheita.js';
-import {vLotes} from './lotes.js';
+import {avisoFicou,blocoEntrega,vLotes} from './lotes.js';
+import {receitaDe,vPagamentos} from './pagamentos.js';
 import {openFrase} from './frase.js';
 import {JUNTO,contaRega,dividir,parcsDe,parteDe} from './partilha.js';
 import {blocoFotos,limparFotos} from './fotos.js';
@@ -27,7 +28,7 @@ function cellVal(m,r,k){
  if(k==='_sig')return r.areaSig??null;
  if(m.id==='adubacoes'&&(k==='n'||k==='p'||k==='k'||k==='ca'))return uniAdu(r,k);
  if(k==='_isfim')return m.id==='tratamentos'?isDe(r).fim:'';
- if(k==='_receita')return receitaLote(r);
+ if(k==='_receita')return receitaDe([r]).total;
  if(k==='_dose')return r.dose;
  if(k==='_n'||k==='_dmed'||k==='_pmed'){const c=calStats(r);return c?{_n:c.n,_dmed:c.dmed,_pmed:c.pmed}[k]:null}
  return r[k];
@@ -93,13 +94,13 @@ const semPeso=n=>n===1?'1 entrega sem peso':n+' entregas sem peso';
 const toneladas=kg=>kg==null?'Por apurar':(kg/1000).toLocaleString('pt-PT',{minimumFractionDigits:1,maximumFractionDigits:1})+' t';
 function resumoColheita(r){
  const anos=prodAnos(r),ult=anos.at(-1),varios=anos.length>1;
- const v=receita(r);
+ const v=receitaDe(r);
  const kgs=r.map(x=>num(x.kg)).filter(k=>k!=null),kg=kgs.length?sum(kgs):null,falta=r.length-kgs.length;
  return [
   [(varios?'Produção acumulada':'Produção'+(ult?' · '+ult.ano:''))+(falta?' · parcial':''),r.length?toneladas(kg):'—',[varios?anos.length+' campanhas':'',falta?semPeso(falta):''].filter(Boolean).join(' · ')],
   ['Produtividade'+(ult?' · '+ult.ano:''),ult?.tha==null?ult?.parcial?'Por apurar':'—':fn(ult.tha,1)+' t/ha',ult?.parcial?semPeso(ult.semKg):ult?.area?fn(ult.area,2)+' ha em produção':ult?'Área incompleta':''],
   [v.emFalta&&v.comPreco?'Receita parcial':varios?'Receita acumulada':'Receita',!r.length?'—':v.total==null?'Por apurar':fn(v.total,2)+' €',
-   (v.previsto>.005?fn(v.previsto,2)+' € ainda por receber ou por confirmar · ':'')+(v.emFalta?(v.kgSemPreco?fn(v.kgSemPreco,1)+' kg sem preço · ':'')+(falta?semPeso(falta)+' · ':'')+v.comPreco+' de '+r.length+' registos com preço':'')]
+   (v.porLiq.length?'Recebido até agora: falta a liquidação de '+v.porLiq.join(', ')+' · ':'')+(v.previsto>.005&&v.previsto<v.total?fn(v.previsto,2)+' € pelos quilos e pelo preço · ':'')+(v.emFalta?(v.kgSemPreco?fn(v.kgSemPreco,1)+' kg sem preço · ':'')+(falta?semPeso(falta)+' · ':'')+v.comPreco+' de '+r.length+' registos com preço':'')]
  ];
 }
 function summaryOf(m,r){
@@ -145,7 +146,7 @@ function vMod(m){
  ${m.id==='producoes'?filtros:''}
  ${m.id==='parcelas'?mapCard()+'<i id="pomaresAqui" hidden></i>':''}
  ${sm.length?`<div class="grid k4${['adubacoes','producoes'].includes(m.id)?' resumo-registos':''}" style="margin-bottom:16px">${sm.map(([l,v,nota])=>`<div class="card kpi"><div class="l">${esc(l)}</div><div class="v">${esc(v)}</div>${nota?`<div class="s">${esc(nota)}</div>`:''}</div>`).join('')}</div>`:''}
- ${m.id==='producoes'?vLotes()+vColheita()+prodCards():m.id==='despesas'?vCustos():m.id==='maquinas'?vMaquinas():''}
+ ${m.id==='producoes'?vLotes()+vPagamentos()+vColheita()+prodCards():m.id==='despesas'?vCustos():m.id==='maquinas'?vMaquinas():''}
  ${m.id==='parcelas'?`<div class="card">${det('tbParc','Ver as parcelas em tabela',corpo,r.length+' parcelas')}</div>`:`<div class="card">${corpo}</div>`}
  ${m.id==='parcelas'&&all('producoes').length?prodParc():''}
  ${m.id==='calibres'?calibreCard():''}
@@ -300,7 +301,7 @@ const AMOST=[[/psila/i,'Psila: observar 100 lançamentos e fazer a técnica das 
 // registo rápido: campos essenciais à vista, o resto em "Mais detalhes"; lembra os últimos valores
 const QUICK={insumos:['nome','cat','comp','n','p','k','dose','un','preco'],produtos:['nome','subst','tipo','dose','un','is'],equipamentos:['nome','tipo','marca','ipp','seguro','revisao'],regas:['horas','mm'],adubacoes:['adubo','tipo','qtd','un'],trabalhos:['tipo','estado','quem','pessoas','horas'],despesas:['tipo','valor','fornecedor'],ocorrencias:['tipo','estragos','notas'],maquinas:['tipo','maquina','horas','litros','custo'],registos:['estado','alvo','sintomas','nivel'],calibres:['diam','und'],producoes:['palotes','kg','calibre','categoria']};
 const MULTI=new Set(['regas','adubacoes','registos','producoes']); // um registo por parcela escolhida; trabalhos e despesas são um só (JUNTO)
-const NOMEM=new Set(['und','data','notas','diam','kg','nivel','sintomas','limiar','armadilha','mm','m3','qtd','palotes','rec','valor','fatura','custo','horas','fotos','estragos','litros','prox','proxh','apanha','preco','recebido','pago','hora']);
+const NOMEM=new Set(['und','data','notas','diam','kg','nivel','sintomas','limiar','armadilha','mm','m3','qtd','palotes','rec','valor','fatura','custo','horas','fotos','estragos','litros','prox','proxh','apanha','preco','hora']);
 const ultGet=mid=>{try{return Object.fromEntries(Object.entries(JSON.parse(localStorage.getItem('ar_ult')||'{}')[mid]||{}).filter(([k])=>!NOMEM.has(k)))}catch(e){return {}}};
 const ultSet=(mid,o)=>{try{const a=JSON.parse(localStorage.getItem('ar_ult')||'{}');a[mid]=o;localStorage.setItem('ar_ult',JSON.stringify(a))}catch(e){}};
 function qField(f,rec,multi){
@@ -317,7 +318,7 @@ function openForm(mid,rec={},copy=false){
  if(mid==='tratamentos')return openTrat(rec||{},copy);
  if(mid==='fertirrega')return openFert(rec||{},copy);
  const m=MOD[mid],novoR=!rec?.id||copy;rec=rec||{};
- if(copy){rec={...rec};delete rec.id;delete rec.geo;delete rec.colhida;delete rec.areaSig;delete rec.apanha;for(const k of['curso','lote','desde','acum','pausa','alertas','rev','faltam','porLer','conflito','semDado','m3Tot','totId','der','frase','kgTot','palotesTot','fotos','deb','hora',...(mid==='producoes'?['preco','rec','recebido','recRep','pago','colh','porEntregar']:[])])delete rec[k];if(m.date)rec[m.date]=today()}
+ if(copy){rec={...rec};delete rec.id;delete rec.geo;delete rec.colhida;delete rec.areaSig;delete rec.apanha;for(const k of['curso','lote','desde','acum','pausa','alertas','rev','faltam','porLer','conflito','semDado','m3Tot','totId','der','frase','kgTot','palotesTot','fotos','deb','hora',...(mid==='producoes'?['preco','rec','colh','kgRep','porEntregar']:[])])delete rec[k];if(m.date)rec[m.date]=today()}
  const junto=JUNTO.has(mid),multi=junto?['despesas','ocorrencias'].includes(mid)?'geral':true:novoR&&MULTI.has(mid)&&m.f.some(f=>f[2]==='parcela');
  let usouA=false;if(!rec.id&&!copy&&!Object.keys(rec).length){const u=ultGet(mid);rec={...u};delete rec._parcs;delete rec.parcela;
   // custos e ocorrências podem ser da exploração toda: aí não se adivinha a parcela
@@ -331,12 +332,13 @@ function openForm(mid,rec={},copy=false){
   if(!rec.sintomas&&resultadoObservado(rec)!=null)rec.sintomas=resultadoObservado(rec)?'Vi sintomas':'Não vi sintomas';
  }
  const fotos=['registos','ocorrencias','maquinas'].includes(mid)&&blocoFotos(rec,mid==='registos'&&novoR);
+ const entr=mid==='producoes'&&novoR&&multi&&blocoEntrega();
  const q=QUICK[mid],ess=f=>!q||f[3]||f[2]==='date'||f[2]==='parcela'||q.includes(f[0]);
  const A=m.f.filter(ess),B=m.f.filter(f=>!ess(f));
  $('#frm').innerHTML=`<div class="row" style="justify-content:space-between"><h2>${rec.id?'Editar '+m.sing:novo(m)}</h2><button type="button" class="btn sm" id="fx" aria-label="Fechar">Fechar</button></div>
  ${fotos&&mid==='registos'?fotos.html:''}<div class="fg qfg">${A.map(f=>qField(f,rec,multi)).join('')}</div>
  ${B.length?`<details class="tmore"><summary>Mais detalhes <span class="note" style="margin:0">— ${B.slice(0,5).map(f=>f[1].split(' (')[0].toLowerCase()).join(', ')}${B.length>5?' e mais '+(B.length-5):''}</span></summary><div class="fg">${B.map(f=>field(f,rec)).join('')}</div></details>`:''}
- ${mid==='producoes'&&multi?'<div class="qf" id="colL" hidden></div>':''}${mid==='regas'?'<p class="note" id="regaN" aria-live="polite"></p><button type="button" class="btn" id="regaA">Levou adubo? Juntar</button>':''}${mid==='adubacoes'?'<p class="note" id="aduN" aria-live="polite"></p>':''}${novoR&&(mid==='regas'||mid==='adubacoes')?'<div class="qf" id="repQ" hidden><div class="tl"></div><div class="chips"><label class="chip"><input type="radio" name="_rep" value="total" checked>No total, a repartir</label><label class="chip"><input type="radio" name="_rep" value="cada">Em cada parcela</label></div></div>':''}${fotos&&mid!=='registos'?fotos.html:''}
+ ${mid==='producoes'&&multi?'<div class="qf" id="colL" hidden></div>':''}${entr?entr.html:''}${mid==='regas'?'<p class="note" id="regaN" aria-live="polite"></p><button type="button" class="btn" id="regaA">Levou adubo? Juntar</button>':''}${mid==='adubacoes'?'<p class="note" id="aduN" aria-live="polite"></p>':''}${novoR&&(mid==='regas'||mid==='adubacoes')?'<div class="qf" id="repQ" hidden><div class="tl"></div><div class="chips"><label class="chip"><input type="radio" name="_rep" value="total" checked>No total, a repartir</label><label class="chip"><input type="radio" name="_rep" value="cada">Em cada parcela</label></div></div>':''}${fotos&&mid!=='registos'?fotos.html:''}
  ${!novoR&&rec.faltam?.length?`<p class="note">Faltava completar: <b>${esc(rec.faltam.join(', '))}</b>.</p>`:''}
  ${!novoR&&ALS.has(mid)?caixa(alertas(mid,rec)):''}
  ${rec.id&&!copy?'<div class="row apagaF"><button type="button" class="btn sm x" data-apaga>Apagar este registo</button></div>':''}
@@ -363,7 +365,7 @@ function openForm(mid,rec={},copy=false){
   if(rec.curso&&num(o.horas)!=null)for(const k of['curso','lote','desde','acum','pausa'])delete o[k];
   {const m=porLer(F,copy?null:rec.porLer);if(m)o.porLer=m;else delete o.porLer}
   // quilos corrigidos à mão deixam de ser a parte de um total
-  if(mid==='producoes'&&rec.id&&!copy){if(num(o.kg)!==num(rec.kg))delete o.kgTot;if(num(o.palotes)!==num(rec.palotes))delete o.palotesTot}
+  if(mid==='producoes'&&rec.id&&!copy){if(num(o.kg)!==num(rec.kg)){delete o.kgTot;delete o.kgRep}if(num(o.palotes)!==num(rec.palotes))delete o.palotesTot}
   let R,faltaRep=[];
   if(junto)R=[{...o,parcelas:parcs,parcela:parcs.length===1?parcs[0]:''}];
   else if(!multi)R=[o];
@@ -378,6 +380,7 @@ function openForm(mid,rec={},copy=false){
   for(const x of R)if(x.porEntregar&&(x.data!==rec.data||num(x.kg)!=null||x.rec))delete x.porEntregar;
   // continua por completar enquanto o que faltava não estiver escrito
   for(const x of R){const f=[...new Set([...(copy?[]:rec.faltam||[]).filter(t=>aindaFalta(mid,t,x,rec)),...faltaRep])];if(f.length){x.rev=1;x.faltam=f}else{delete x.rev;delete x.faltam}}
+  if(entr)R=entr.separar(F,R);
   // cada registo tem o seu identificador e as suas cópias das fotografias: mexer num não toca nos outros
   const I=fotos?R.flatMap(x=>fotos.guardar(x)):[];
   // só a fotografia: guarda-se, e o resto escreve-se depois
@@ -385,9 +388,9 @@ function openForm(mid,rec={},copy=false){
   $('#dlg').close();
   await putTodos([...I,...R.map(x=>[mid,x])]);
   if(mid==='maquinas')await atualizaMaquina(o,rec);
-  {const al=alertas(mid,R[0]);toast((R.length>1?parcs.length+' registos guardados (um por parcela)':'Registo guardado')+(al.length?' · '+al[0].t:''))}
+  {const al=alertas(mid,R[0]);toast((parcs?.length>1&&R.length>1?parcs.length+' registos guardados (um por parcela)':'Registo guardado')+avisoFicou(R)+(al.length?' · '+al[0].t:''))}
   if(mais)setTimeout(()=>openForm(mid),60)};
- if(fotos)fotos.ligar(F);
+ if(fotos)fotos.ligar(F);if(entr)entr.ligar(F);
  // rega com adubo é uma fertirrega: segue para essa ficha com o que já se escreveu, e fica um só registo
  if($('#regaA'))$('#regaA').onclick=()=>{const v=k=>F.elements[k]?.value??'',ids=multi?[...F.querySelectorAll('input[name=parcela]:checked')].map(x=>x.value):[F.querySelector('input[name=parcela]:checked')?.value??rec.parcela].filter(Boolean),h=num(v('horas')),areas=ids.map(areaParcela),sa=areas.every(a=>a>0)?sum(areas):null,cada=F.elements._rep?.value==='cada'?ids.length:1;
   let agua=num(v('m3')),calc=!!rec.deb&&agua===num(rec.m3);if(agua!=null)agua*=cada;else if(num(v('mm'))!=null&&sa)agua=Math.round(num(v('mm'))*sa*1000)/100;
@@ -428,7 +431,7 @@ const soFoto=(x,antes={})=>!['alvo','sintomas','estado','nivel','armadilha','not
 export function aindaFalta(mid,t,x,antes){if(t==='o que se viu')return soFoto(x);const sem=(...k)=>k.every(k=>num(x[k])==null),f=fold_(t);
  if(mid==='regas'&&/^(duracao|quantidade)/.test(f))return sem('horas','mm','m3');
  if(/^m³ de cada/.test(f))return num(x.m3)==null;
- if(f==='parcela')return !x.parcela&&!x.parcelas?.length;
+ if(f==='palotes que ficaram')return sem('palotes');if(f==='parcela')return !x.parcela&&!x.parcelas?.length;
  if(/^data .*nao existe/.test(f))return x.data===antes?.data;
  if(/^(horas|duracao)$/.test(f))return sem('horas');
  if(/^quilos|^quantidade de cada/.test(f))return sem('kg');

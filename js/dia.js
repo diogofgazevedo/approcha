@@ -8,6 +8,7 @@ import {abrirFicha,ondeTxt,openForm,repor} from './registos.js';
 import {aOfT} from './parcelas.js';
 import {carimbar} from './conformidade.js';
 import {openEntrada} from './stock.js';
+import {cartaoEntrega,porEntregar} from './lotes.js';
 import {rascunhos,retomar,tirar} from './memoria.js';
 import {openFrase} from './frase.js';
 import {cursoCard,emCurso} from './curso.js';
@@ -19,7 +20,7 @@ export const porFazer=()=>[...tratAll().filter(x=>x.estado==='Planeado').map(x=>
 // por completar: o que entrou por frase com algo em falta, e a fruta entregue há pouco ainda sem os quilos do recibo
 export function aCompletar(){
  const L=porCompletar().filter(([,x])=>!num(x.curso)).map(([mid,x])=>[mid,x,(x.faltam||[]).join(', ')||'dados']),ja=new Set(L.map(l=>l[1].id)),d=addD(today(),-60);
- for(const x of all('producoes'))if(!ja.has(x.id)&&!x.tot&&num(x.kg)==null&&x.data>=d)L.push(['producoes',x,x.porEntregar?'entrega e quilos do recibo':'quilos do recibo']);
+ for(const x of all('producoes'))if(!ja.has(x.id)&&!x.tot&&!x.porEntregar&&num(x.kg)==null&&x.data>=d)L.push(['producoes',x,'quilos do recibo']);
  for(const x of all('entradas'))if(x.rev)L.push(['entradas',x,(x.faltam||[]).join(', ')]);
  for(const x of all('despesas'))if(!ja.has(x.id)&&!x.hist&&x.estado!=='Planeado'&&num(x.valor)==null&&x.data>=d)L.push(['despesas',x,'valor']);
  for(const x of all('regas'))if(!ja.has(x.id)&&!x.hist&&!num(x.curso)&&[x.horas,x.mm,x.m3].every(v=>num(v)==null)&&x.data>=d)L.push(['regas',x,'duração ou volume']);
@@ -39,7 +40,7 @@ function retoma(k){const r=rascunhos().find(r=>r.k===k);if(!r)return;const x=r.i
 // o dia num relance: cada número leva à lista respetiva
 // Um só cartão: o que está a decorrer, o que ficou a meio, o que há para fazer e o que falta completar. Em baixo, fechar o dia.
 export function resumoDia(porEnviar=0,alertas=0){const h=contaHoje(),C=aCompletar().length,f=fechado(),T=[[h.feitas,'feito hoje','#diHoje'],[h.apontadas,'apontado hoje','#diHoje'],[C,'por completar','#diComp'],[porEnviar,'por enviar','']];
- return `<div class="card diRes" id="diRes"><h2>O meu dia</h2>${alertas?`<button type="button" class="diAl" data-ir="#alCard">${alertas===1?'1 alerta de tratamento':alertas+' alertas de tratamento'} <span aria-hidden="true">›</span></button>`:''}${T.some(t=>t[0])?`<div class="diResG">${T.map(([n,t,i])=>`<button type="button" ${i&&n?`data-ir="${i}"`:'disabled'}${t==='por enviar'?' id="diFila"':''} class="${n&&t.startsWith('por')?'ha':''}"><b>${n}</b><span>${t}</span></button>`).join('')}</div>`:''}${h.feitas||h.apontadas?'':'<p class="note" style="margin:8px 0 0">Hoje ainda não apontou nada.</p>'}${cursoCard()}${rascCard()}${diaCard()}<div class="diFim"><button type="button" class="btn" data-fecho>${f?'Rever o dia':'Fechar o dia'}</button>${f?`<span class="note">Fechado às ${esc(f)}</span>`:''}</div></div>`}
+ return `<div class="card diRes" id="diRes"><h2>O meu dia</h2>${alertas?`<button type="button" class="diAl" data-ir="#alCard">${alertas===1?'1 alerta de tratamento':alertas+' alertas de tratamento'} <span aria-hidden="true">›</span></button>`:''}${T.some(t=>t[0])?`<div class="diResG">${T.map(([n,t,i])=>`<button type="button" ${i&&n?`data-ir="${i}"`:'disabled'}${t==='por enviar'?' id="diFila"':''} class="${n&&t.startsWith('por')?'ha':''}"><b>${n}</b><span>${t}</span></button>`).join('')}</div>`:''}${h.feitas||h.apontadas?'':'<p class="note" style="margin:8px 0 0">Hoje ainda não apontou nada.</p>'}${cursoCard()}${cartaoEntrega()}${rascCard()}${diaCard()}<div class="diFim"><button type="button" class="btn" data-fecho>${f?'Rever o dia':'Fechar o dia'}</button>${f?`<span class="note">Fechado às ${esc(f)}</span>`:''}</div></div>`}
 export function diaCard(){
  const F=porFazer(),C=aCompletar();if(!F.length&&!C.length)return '';
  return `<section class="diSec" id="diaCard">${F.length?`<h3>Por fazer</h3><div class="steps" style="margin-top:12px">${lista(F,([mid,x])=>`<div class="step"><button type="button" class="diN" data-abrir="${mid}:${esc(x.id)}"><b>${esc(nome(mid,x))}</b><span class="note">${esc(onde(x))} · ${x.data?fdate(x.data):'sem data'}${x.data&&x.data<today()?' · em atraso':''}</span></button><button type="button" class="btn sm p" data-feito="${mid}:${esc(x.id)}">Já fiz</button></div>`)}</div>`:''}
@@ -47,10 +48,10 @@ export function diaCard(){
 // ---- fechar o dia: rever o que se fez e o que ficou aberto. Não obriga a nada e não muda registos: só marca, neste aparelho, que se reviu ----
 const fechado=()=>{try{const a=JSON.parse(localStorage.getItem('ar_fecho'));return a?.d===today()?a.h:''}catch(e){return''}};
 export function openFecho(){
- const A=porFazer().filter(([,x])=>!x.data||x.data<=today()),C=aCompletar(),cu=emCurso().length,ra=rascunhos().length,falta=A.length+C.length+cu+ra;
+ const A=porFazer().filter(([,x])=>!x.data||x.data<=today()),C=aCompletar(),cu=emCurso().length,ra=rascunhos().length,falta=A.length+C.length+cu+ra+(porEntregar().length?1:0);
  $('#frm').innerHTML=`<div class="row" style="justify-content:space-between"><h2>Fechar o dia</h2><button type="button" class="btn sm" id="fx">Fechar</button></div>
  <p class="note">${falta?`${falta===1?'Ficou 1 coisa em aberto':'Ficaram '+falta+' coisas em aberto'}. Pode tratar agora ou deixar para depois.`:'Nada em aberto.'}</p>
- ${cursoCard()}${rascCard()}
+ ${cursoCard()}${cartaoEntrega()}${rascCard()}
  ${A.length?`<section class="diSec"><h3>Era para fazer até hoje</h3><div class="steps">${lista(A,([mid,x])=>`<div class="step"><button type="button" class="diN" data-abrir="${mid}:${esc(x.id)}"><b>${esc(nome(mid,x))}</b><span class="note">${esc(onde(x))} · ${x.data?fdate(x.data):'sem data'}</span></button><span class="row diDois"><button type="button" class="btn sm p" data-feito="${mid}:${esc(x.id)}">Já fiz</button><button type="button" class="btn sm" data-adia="${mid}:${esc(x.id)}">Amanhã</button></span></div>`)}</div></section>`:''}
  ${C.length?`<section class="diSec"><h3>Falta completar</h3><div class="steps">${lista(C,([mid,x,q])=>`<div class="step"><button type="button" class="diN" data-abrir="${mid}:${esc(x.id)}"><b>${esc(nome(mid,x))}</b><span class="note">${esc(onde(x))} · ${fdate(x.data)} · falta ${esc(q)}</span></button><button type="button" class="btn sm" data-abrir="${mid}:${esc(x.id)}">Completar</button></div>`)}</div></section>`:''}
  <section class="diSec"><h3>Fez hoje</h3>${feitasHoje()||'<p class="note">Ainda não há nada apontado com a data de hoje. <button type="button" class="btn sm" data-vozf>Apontar agora</button></p>'}</section>

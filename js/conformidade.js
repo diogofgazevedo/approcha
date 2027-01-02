@@ -147,7 +147,7 @@ function alertasColheita(x){
  if(x.apanha&&x.apanha>x.data)add('conf','apanha',`Data da apanha (${fdate(x.apanha)}) depois da entrega (${fdate(x.data)})`);
  const d=x.apanha&&x.apanha<=x.data?x.apanha:x.data;
  if(Object.hasOwn(x,'apanha')&&!x.apanha)add('conf','apanha','Data da apanha por confirmar','Sem ela não se confirma o intervalo de segurança; viu-se só pela data da entrega.');
- if(x.kgTot!=null&&num(x.kg)!=null)add('conf','kg',`Quilos repartidos pela área: ${fn(x.kgTot,0)} kg no total`,'Corrija se souber o que deu cada parcela.');
+ if(x.kgTot!=null&&num(x.kg)!=null)add('conf','kg',`Quilos repartidos ${x.kgRep||'pela área'}: ${fn(x.kgTot,0)} kg no total`,'Corrija se souber o que deu cada parcela.');
  if(!x.parcela)return A;
  const r=isParcela(tratAll().filter(t=>!t.data||t.data>=addD(d,-400)),x.parcela,d,{dgav:dgavDe,concluidas:concluidas(x.parcela).filter(c=>c.data<d)});
  // só o dia da apanha prova um incumprimento: a fruta entregue podia já estar colhida antes do tratamento

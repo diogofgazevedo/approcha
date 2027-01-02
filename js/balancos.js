@@ -2,9 +2,7 @@
 import {num,year} from './util.js';
 import {calcular} from './unidades.js';
 
-// o que se recebeu manda; sem isso, quilos × preço (previsto)
 export function receitaLote(lote){
- const rec=num(lote.recebido);if(rec!=null&&rec>=0)return rec;
  const kg=num(lote.kg),preco=num(lote.preco);
  return kg!=null&&kg>=0&&preco!=null&&preco>=0?kg*preco:null;
 }
@@ -17,13 +15,13 @@ export function anoColhido(x){
  const a=year(x.data);return a&&!ehTotal(x)&&x.data.slice(5,7)<'07'?String(a-1):a}
 
 export function receita(lotes){
- let total=0,comPreco=0,kgSemPreco=0,previsto=0;
+ let total=0,comPreco=0,kgSemPreco=0;
  for(const lote of lotes){
   const v=receitaLote(lote);
   if(v==null)kgSemPreco+=num(lote.kg)||0;
-  else{total+=v;comPreco++;if(num(lote.recebido)==null)previsto+=v}
+  else{total+=v;comPreco++}
  }
- return {total:comPreco?total:null,comPreco,kgSemPreco,previsto,emFalta:lotes.length-comPreco};
+ return {total:comPreco?total:null,comPreco,kgSemPreco,emFalta:lotes.length-comPreco};
 }
 
 // Conta a área uma vez por parcela e ano. Uma parcela sem área conhecida

@@ -3,7 +3,7 @@
 
 // Coleções de apoio: os registos apontam para elas pelo id. As restantes são registos com data.
 const APOIO=new Set(['parcelas','estacoes','produtos','insumos','equipamentos']);
-const NOMES={parcelas:'Parcelas',estacoes:'Estações',produtos:'Fitofármacos',insumos:'Adubos e adjuvantes',equipamentos:'Equipamentos',tratamentos:'Tratamentos',calibres:'Calibres',producoes:'Produções',adubacoes:'Adubações',fertirrega:'Fertirrega',regas:'Regas',trabalhos:'Trabalhos',despesas:'Despesas',ocorrencias:'Ocorrências',maquinas:'Máquinas',fotos:'Fotografias',registos:'Observações',entradas:'Stock',orcamentos:'Orçamentos',meteo:'Meteorologia',config:'Definições',sifito:'Catálogo DGAV'};
+const NOMES={parcelas:'Parcelas',estacoes:'Estações',produtos:'Fitofármacos',insumos:'Adubos e adjuvantes',equipamentos:'Equipamentos',tratamentos:'Tratamentos',calibres:'Calibres',producoes:'Produções',adubacoes:'Adubações',fertirrega:'Fertirrega',regas:'Regas',trabalhos:'Trabalhos',despesas:'Despesas',ocorrencias:'Ocorrências',maquinas:'Máquinas',fotos:'Fotografias',registos:'Observações',entradas:'Stock',orcamentos:'Orçamentos',pagamentos:'Pagamentos da colheita',meteo:'Meteorologia',config:'Definições',sifito:'Catálogo DGAV'};
 const DIA=/^\d{4}-\d{2}-\d{2}$/,obj=x=>!!x&&typeof x==='object'&&!Array.isArray(x);
 
 // texto igual para conteúdo igual, seja qual for a ordem dos campos; _upd é a hora da última gravação e o id está na chave: não são conteúdo
