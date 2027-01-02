@@ -666,7 +666,7 @@ tr.best td:first-child{box-shadow:inset 3px 0 0 var(--ok)}
 #navfull .status{color:var(--mute)}
 #nav{border-right:1px solid var(--line)}
 #fab,.btn.p:not(.x){background:var(--arY)!important;color:#14251e!important;border-color:transparent!important;box-shadow:none}
-.arQuick{display:grid;grid-template-columns:repeat(2,1fr);gap:10px;margin:16px 0}
+.arQuick{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin:16px 0}
 .arQuick>*{font:600 16px Inter,system-ui;color:var(--arG);border-radius:16px;background:var(--card);border:1px solid var(--line);display:flex;justify-content:center;align-items:center;text-align:center;gap:12px;min-height:72px;cursor:pointer;text-decoration:none}
 .arQuick svg{fill:none;stroke:currentColor;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round;width:25px;height:25px}
 .arQuick .f{fill:var(--arS)}
@@ -736,6 +736,10 @@ body,#main{background:var(--bg)}
 #frm:has(.arVolume) .prow.arOpen{padding:10px}
 #frm .arSave{bottom:-22px;padding-bottom:20px}
 @media(max-width:650px){#frm .arSave{bottom:-14px;padding-bottom:12px}}
+/* ditado: vermelho a pulsar só enquanto o microfone está a ouvir */
+#fzv.ouvir{background:#c62828;color:#fff;border-color:#c62828;animation:ouvir 1.4s ease-out infinite}
+@keyframes ouvir{from{box-shadow:0 0 0 0 #c6282880}to{box-shadow:0 0 0 14px #c6282800}}
+@media(prefers-reduced-motion:reduce){#fzv.ouvir{animation:none;outline:3px solid #c6282880;outline-offset:2px}}
 
 /* proteção por confirmar: houve tratamento, falta saber em que parcelas */
 .rcp.conf{background:none;color:var(--ink);border:1px dashed var(--blue);line-height:10px}.legend .lp.conf{background:none;border:1px dashed var(--blue);height:8px!important}

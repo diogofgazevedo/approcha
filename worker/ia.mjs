@@ -1,5 +1,5 @@
 // Serviço central de IA da AppRocha (Cloudflare Worker), configurado em wrangler.jsonc: só recebe /api/*; o resto são
-// os ficheiros do site. Serve o leitor de rótulos e, depois, o assistente. Ver docs/IA.md. Princípios:
+// os ficheiros do site. Serve o leitor de rótulos e, depois, um assistente. Ver docs/IA.md. Princípios:
 //  · autenticação do Supabase por JWKS (ou pelo servidor Auth); nunca se partilha o segredo de assinatura;
 //  · sem chaves: o modelo é chamado pelo binding env.AI (conta do próprio Worker);
 //  · o servidor escolhe o modelo por tarefa; o cliente só diz a tarefa;

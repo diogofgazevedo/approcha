@@ -9,6 +9,7 @@ import {isDe,isTags,openFert,openTrat} from './tratamentos.js';
 import {vColheita} from './colheita.js';
 import {avisoFicou,blocoEntrega,vLotes} from './lotes.js';
 import {receitaDe,vPagamentos} from './pagamentos.js';
+import {openFrase} from './frase.js';
 import {JUNTO,contaRega,dividir,parcsDe,parteDe} from './partilha.js';
 import {blocoFotos,limparFotos} from './fotos.js';
 import {barraAtiva} from './ativa.js';
@@ -486,6 +487,7 @@ function openQuick(NIC){
  $('#frm').innerHTML=`<div class="row" style="justify-content:space-between"><h2>O que fez hoje?</h2><button type="button" class="btn sm" id="fx" aria-label="Fechar">Fechar</button></div>
  ${barraAtiva()}
  <div class="qgrid q6">${Q6.map(([mid,t])=>`<button type="button" class="qbtn" data-q="${mid}"><svg viewBox="0 0 24 24">${mid==='tratamentos'?NIC.tratar:`<path d="${MOD[mid].ic}"/>`}</svg><span>${t}</span></button>`).join('')}</div>
+ <button type="button" class="qbtn qfat" id="qfz"><svg viewBox="0 0 24 24"><path d="M4 5h16v11H9l-5 4z"/></svg><span>Ditar ou escrever numa frase</span></button>
  <div class="row qcom"><button type="button" class="btn" data-comecar="regas">Começar rega</button><button type="button" class="btn" data-comecar="trabalhos">Começar trabalho</button><button type="button" class="btn" data-comecar="tratamentos">Começar tratamento</button></div>
  <div class="tl" style="margin-top:18px">Outros registos</div><div class="qgrid qout">${QK.filter(([mid])=>!Q6.some(q=>q[0]===mid)).map(([mid,t])=>`<button type="button" class="qbtn" data-q="${mid}"><svg viewBox="0 0 24 24"><path d="${MOD[mid].ic}"/></svg><span>${t}</span></button>`).join('')}
  <a class="qbtn qfat" href="#stock"><svg viewBox="0 0 24 24"><path d="M6 3h8l4 4v14H6zM14 3v4h4M9 13h6M9 17h6"/></svg><span>Chegou uma fatura? Dar entrada no stock</span></a></div>
@@ -493,6 +495,7 @@ function openQuick(NIC){
  const F=$('#frm');$('#fx').onclick=()=>$('#dlg').close();
  F.onsubmit=e=>e.preventDefault();
  F.querySelector('a.qfat').onclick=()=>$('#dlg').close();
+ $('#qfz').onclick=()=>{$('#dlg').close();setTimeout(()=>openFrase(),40)};
  F.querySelectorAll('[data-q]').forEach(b=>b.onclick=()=>{$('#dlg').close();setTimeout(()=>openForm(b.dataset.q),40)});
  F.querySelectorAll('[data-qr]').forEach(b=>b.onclick=()=>{const mid=b.dataset.qr,x=S[mid].get(b.dataset.id);$('#dlg').close();setTimeout(()=>mid==='tratamentos'?openTrat(x,'hoje'):openForm(mid,x,true),40)});
  $('#dlg').showModal();

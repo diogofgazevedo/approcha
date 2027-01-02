@@ -1,6 +1,6 @@
 # Estado do projeto — 31-12-2026
 
-**Por publicar (ramo `claude/sem-virgulino`, cache `approcha-v19`): sai o Virgulino** (botão, registo por frase e ditado). `js/frase.js` fica no repositório, desligado. Por decidir com o dono: o que deve fazer o assistente de IA.
+**Por publicar (ramo `claude/sem-virgulino`, cache `approcha-v19`): sai o Virgulino** (botão do topo e nome). «Ditar ou escrever» fica no Hoje, em Registar e no Caderno. Por decidir com o dono: o que deve fazer o assistente de IA.
 
 **Publicado a 2-1-2027 (cache `approcha-v18`): a campanha acaba uma semana depois da última apanha**, em tratamentos, custos e época do fruto. Só muda contas; nenhum registo muda. Testes K01 e K02 em `testes/fase6.mjs`.
 
@@ -46,7 +46,7 @@ Publicado a 22-12 (cache da PWA `approcha-v8`): nova navegação, ficha de trata
 - `inverno.webp` é um recorte da original (só pereiras: sem pessoa, casas nem trator).
 - `PRIORIDADES` (epocas.js): ordem dos blocos do Painel e atalhos de registo em cada época. Alertas ativos e lembretes sempre primeiro; não toca em limiares nem modelos.
 - Desenhos automáticos passam por `renderCalmo` (main.js): esperam enquanto se usa um campo ou há um toque a decorrer; o eco das próprias gravações já não refaz a página (`DES` em dados.js). Teste: `testes/troca-app.cjs`.
-- Faixa «Sem rede» do telemóvel passou para baixo: tapava o botão do Virgulino. `testes/offline-app.cjs` percorre os ecrãs sem rede, grava, reabre e envia; `ANTES=pasta` prova a atualização da versão publicada.
+- Faixa «Sem rede» do telemóvel passou para baixo: tapava o botão de ditar. `testes/offline-app.cjs` percorre os ecrãs sem rede, grava, reabre e envia; `ANTES=pasta` prova a atualização da versão publicada.
 - Pré-visualizar: `testes/demo.mjs` (dados inventados) e `node testes/ecras.cjs PASTA`; sem rede: `testes/offline-app.cjs`.
 
 ## Horas em falta e paragem da ILAMAS7 (22-12)

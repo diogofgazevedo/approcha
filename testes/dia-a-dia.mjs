@@ -52,8 +52,7 @@ test('tratamento, fertirrega, frase e correção a meio também se recuperam, e 
  await abre(p,'tratamentos');await p.locator('#frm .chip').filter({hasText:'Vale'}).first().click();await p.fill('[name=totalL]','900');await p.fill('[data-k=nome]','Exemplo');await volta();
  assert.deepEqual(await marcadas(p),['p2']);assert.equal(await p.inputValue('[name=totalL]'),'900');assert.equal(await p.inputValue('[data-k=nome]'),'Exemplo');await guarda(p);assert.equal((await db(p,'tratamentos')).length,2);
  await abre(p,'fertirrega');await p.selectOption('[data-k=pid]','n');await p.fill('[data-k=q]','25');await volta();assert.equal(await p.inputValue('[data-k=q]'),'25');await guarda(p);assert.equal((await db(p,'fertirrega'))[0].adubos[0].q,25);
- // frase de quando havia registo por frase: já não se abre, mas o texto lê-se todo antes de se deitar fora
- await p.evaluate(()=>localStorage.setItem('ar_rasc',JSON.stringify([{k:'frase:novo',mid:'frase',id:'',t:'frase',em:Date.now(),d:'Hoje podei a Encosta'}])));await recarrega(p);assert.match(await p.textContent('.rascC'),/Hoje podei a Encosta/);assert.equal(await p.locator('[data-retoma]').count(),0);await p.click('[data-deita]');assert.equal(await limpa(p),0);
+ await p.evaluate(async()=>(await import('./js/frase.js')).openFrase());await p.fill('#fz','Hoje podei a Encosta');await volta();assert.equal(await p.inputValue('#fz'),'Hoje podei a Encosta');await guarda(p,'#fzg');assert.equal((await db(p,'trabalhos')).length,1);assert.equal(await limpa(p),0);
  await p.evaluate(()=>localStorage.setItem('ar_rasc',JSON.stringify([{k:'z',mid:'regas',id:'foi-apagado',t:'Editar rega',em:1,d:[]}])));await recarrega(p);await p.click('[data-deita]');assert.equal(await limpa(p),0);await fim(p)});
 
 test('começar e terminar uma rega em duas parcelas: a conta faz-se sozinha; no meio, aparece a decorrer e por confirmar',async()=>{

@@ -22,9 +22,9 @@ main{margin-inline:auto;padding-top:18px}
 #main .subnav a:hover{border-color:var(--arG)}
 .diBar,.diHead,.diBar button{display:flex;align-items:center;gap:12px}
 .diBar{margin:0 0 22px;padding-bottom:14px;border-bottom:1px solid var(--line)}
-.diBar #diNovo{margin-left:auto}
 .diBar>a{display:none}
 .diBar>span{font-size:14px;font-weight:600;color:var(--mute)}
+.diBar #diNovo{margin-left:auto}
 .diLinha:hover{background:var(--arS)}
 .diBar svg,.diLinha svg{width:24px;height:24px;stroke:currentColor;fill:none;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round}
 .diBar svg{stroke-width:2.6}

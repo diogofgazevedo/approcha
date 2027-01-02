@@ -5,6 +5,7 @@ import {fen,fenObs,INCUB,LV,P,alertsFor,col,confObs,dhDay,et0,lembretes,models,r
 import {alertCard,alertOn,treatAlerts} from './alertas.js';
 import {MPP,ORTO,aReal,geoOf,mCol,mParcs,mapBounds,o2px,polys} from './parcelas.js';
 import {seasonStart,setMetEst,setMetDia,setFrEst,setFrMod,PV,WTXT,fcTxt,frioData,necOf,prevAlerts,prevAnalysis,prevStrip,updTxt} from './meteo.js';
+import {openFrase} from './frase.js';
 import {resumoDia} from './dia.js';
 import {REDE,emptyBox,pname,render} from './main.js';
 import {faltaPlaneado,stockBaixo} from './stock.js';

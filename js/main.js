@@ -1,4 +1,5 @@
 import {caderno,hoje,ligarCaderno,recentes,pomares,selecionarPomar} from './caderno.js';
+import {openFrase} from './frase.js';
 import * as memoria from './memoria.js';
 import {vEstado} from './estado.js';
 import {conflitos,vSinc} from './sinc.js';
@@ -122,11 +123,13 @@ function render(){
  if(r==='painel'){
   m.innerHTML=vPainel();
   $('#phero')?.insertAdjacentHTML('afterend',`<section class="arQuick" aria-label="Registo rápido">
+   <button id="arFrase"><svg viewBox="0 0 24 24"><path d="M9 5a3 3 0 0 1 6 0v7a3 3 0 0 1-6 0zM5 10v2a7 7 0 0 0 14 0v-2M12 19v3"/></svg>Ditar ou escrever</button>
    <button id="arTrat"><svg viewBox="0 0 24 24">${NIC.tratar}</svg>Tratamento</button>
    <button id="arLer"><svg viewBox="0 0 24 24"><path d="M3 6h4l2-3h6l2 3h4v14H3z M16 13a4 4 0 1 1-8 0 4 4 0 1 1 8 0"/></svg>Ler rótulo</button>
   </section>${barraAtiva()}`);
   if($('#arTrat')){
    $('#arTrat').onclick=()=>openTrat();
+   $('#arFrase').onclick=()=>openFrase();
    document.getElementById("arLer").onclick=()=>import("./rotulo.js").then(m=>m.openRotulo());
   }
  }
@@ -149,7 +152,8 @@ function render(){
  m.insertAdjacentHTML('afterbegin',`<header class="diBar"><a href="#painel"><img src="img/logo.png" alt="AppRocha"></a><span>${hubDe(r)[1]}</span>
  <button class="btn p" id="diNovo">＋ Registar</button></header>${subNav(r)}`);
  for(const tab of m.querySelectorAll('.subnav .on,.tipos .on'))tab.parentElement.scrollLeft=Math.max(0,tab.offsetLeft-tab.parentElement.offsetLeft-16);
- for(const b of m.querySelectorAll('#diNovo,[data-registar]'))b.onclick=()=>openQuick(NIC);
+ $('#diNovo').onclick=()=>openQuick(NIC);
+ for(const b of m.querySelectorAll('[data-voz]'))b.onclick=()=>openFrase();
  if(r==='painel'){
   const h=$('#phero'),hora=new Date().getHours();
   const titulo=hora<12?'Bom dia':hora<19?'Boa tarde':'Boa noite';

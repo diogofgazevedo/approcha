@@ -35,7 +35,7 @@ const ROTAS=['painel','caderno','parcelas','mapa','estacoes','equipamentos','met
   const n=await p.evaluate(async()=>{const {S}=await import('./js/dados.js');return [S.parcelas.size,S.tratamentos.size]});assert.ok(n[0]===9&&n[1]>0);
   console.log('OK · Sem rede: '+ROTAS.length+' ecrãs, com os dados do pomar');
   // registo escrito sem rede: fica no aparelho, sobrevive a fechar a app e segue quando a rede volta
-  await p.evaluate(()=>location.hash='painel');await p.click('#regCentro');await p.click('[data-q=trabalhos]');await p.waitForSelector('#frm [name=tipo]');await p.evaluate(()=>{const F=document.querySelector('#frm'),e=[...F.querySelectorAll('[name=tipo]')].find(x=>x.tagName==='SELECT'||x.value==='Poda');if(e.tagName==='SELECT'){e.value='Poda';e.dispatchEvent(new Event('change',{bubbles:true}))}else e.click()});await p.click('#fs');
+  await p.evaluate(()=>location.hash='painel');await p.click('#arFrase');await p.fill('#fz','hoje podei na Laje');await p.click('#fzg');
   const meus=()=>p.evaluate(async()=>{const {S}=await import('./js/dados.js');const h=new Date().toLocaleDateString('sv');return [...S.trabalhos.values()].filter(x=>x.tipo==='Poda'&&x.data===h&&x.estado!=='Planeado'&&x._upd).map(x=>x.id)});
   if(process.env.CAPTURA)await p.screenshot({path:process.env.CAPTURA});
   await p.waitForTimeout(600);const id=(await meus())[0];assert.ok(id,'o registo aparece logo');

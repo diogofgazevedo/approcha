@@ -44,7 +44,7 @@ export function recentes(){
 const filtros={parcela:'',tipo:'',mes:'',limite:40};
 const op=(id,t,val)=>`<option value="${esc(id)}" ${val===id?'selected':''}>${esc(t)}</option>`;
 export function caderno(){
- return `<div class="top"><div><h1>Caderno de campo</h1><p>Todas as operações por dia e por pomar</p></div><button class="btn p" data-registar>+ Registar</button></div>
+ return `<div class="top"><div><h1>Caderno de campo</h1><p>Todas as operações por dia e por pomar</p></div><button class="btn p" data-voz>Ditar ou escrever</button></div>
  <section class="card"><div class="diFiltros">
  <select aria-label="Pomar" data-filtro="parcela"><option value="">Pomar: todos</option>${all('parcelas').map(p=>op(p.id,p.nome,filtros.parcela)).join('')}</select>
  <select aria-label="Operação" data-filtro="tipo"><option value="">Tipo: todos</option>${Object.entries(tipos).map(([k,t])=>op(k,t,filtros.tipo)).join('')}</select>
