@@ -16,7 +16,7 @@ export const GRUPOS={
  servicos:['test_copia.py','test_folha.py','test_passagem.py','test_catalogo.py','teste_paginas.py','test_dgav_leitura.py','test_vizinha.py',
   'privacidade.mjs','grupos.mjs','tempo.mjs','push.mjs','partilha.mjs','credenciais.mjs','copia.mjs','estado.mjs','alertas-regas.mjs','parcelas-pendentes.mjs','intervalo.mjs','culturas.mjs','revisao.mjs','epocas.mjs','feridas.mjs','unidades.mjs','rotulo.mjs','catalogo.mjs','ia.mjs','cruzar.mjs','mista.mjs?'],
  // painel, navegação, ditado, sessão simulada, troca de estação e aspeto
- painel:['rapido.js {db}','rapido.js --supabase {db}','rapido.js {maio} 2026-05-15','ditado-app.cjs','diario-35.mjs','troca-app.cjs','leituras.mjs?','ecras.cjs'],
+ painel:['rapido.js {db}','rapido.js --supabase {db}','rapido.js {maio} 2026-05-15','ditado-app.cjs','diario-35.mjs','dia-a-dia.mjs','troca-app.cjs','leituras.mjs?','ecras.cjs'],
  // tratamentos, produtos e autorizações, folha molhada, rótulos, rega, aplicações, balanços e observações
  campo:['revisao-app.cjs','revisao-apv.mjs','intervalo-app.mjs','informar-app.mjs','registo-app.mjs','catalogo-app.mjs','folha-app.cjs','rotulo-app.cjs','alertas-app.cjs'],
  // cópias e restauro, sincronização entre aparelhos e funcionamento sem rede

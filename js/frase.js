@@ -11,6 +11,7 @@ import {S,all,put} from './dados.js';
 import {CAT,NUT,catByName,fertNut,loadCat,prodLib} from './tratamentos.js';
 import {pname,render,toast} from './main.js';
 import {abrirFicha,atualizaMaquina,regaDe} from './registos.js';
+import {acompanhar,ativar,mexeu} from './memoria.js';
 
 const fold=s=>String(s||'').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/\s+/g,' ').trim();
 const pal=s=>fold(s).split(/[^a-z0-9]+/).filter(Boolean);
@@ -498,7 +499,7 @@ function ligarVoz(ta,ver){
  };
  return cancelar;
 }
-function openFrase(){
+function openFrase(txt=''){
  $('#frm').innerHTML=`<div class="row" style="justify-content:space-between"><h2 class="diVoz"><small>Virgulino · Registo rápido</small>Dite ou escreva o que fez</h2><button type="button" class="btn sm" id="fx">Fechar</button></div>
  <p class="note">Numa frase, como lhe sair — a escrever ou a ditar. A app percebe a data, as parcelas, os trabalhos e os produtos do catálogo, e guarda já o registo. O que faltar completa-se depois — fica marcado.</p>
  <textarea id="fz" rows="3" placeholder="Hoje andei a gradar nas parcelas todas" style="width:100%"></textarea>
@@ -511,7 +512,7 @@ function openFrase(){
  <div class="row" style="margin-top:12px"><button type="button" class="btn p" id="fzg" disabled>Guardar</button><button type="button" class="btn" id="fzd" disabled>Guardar e completar</button></div>`;
  const F=$('#frm'),ta=$('#fz'),prev=$('#fzp'),bg=$('#fzg'),bd=$('#fzd');
  let lista=[];
- const ver=()=>{lista=lerTudo(ta.value);
+ const ver=()=>{lista=lerTudo(ta.value);mexeu();
   bg.disabled=bd.disabled=!lista.length;
   if(!ta.value.trim()){prev.innerHTML='';return}
   if(!lista.length){const d=dicaDe(ta.value);prev.innerHTML=d?`<p class="note">${d}</p>`:'<p class="note">Ainda não percebi o que foi feito. Diga o trabalho ("gradar", "podar", "reguei") ou o nome do produto.</p>';return}
@@ -535,10 +536,11 @@ function openFrase(){
  $('#fzl').onclick=()=>{parar();ta.value='';ver();ta.focus()};
  F.querySelectorAll('[data-ex]').forEach(b=>b.onclick=()=>{parar();ta.value=EXEMPLOS[+b.dataset.ex];ver();ta.focus()});
  const grava=async abrir=>{const L=lista;if(!L.length)return;parar();bg.disabled=bd.disabled=true;
-  const g=await guardar(L),n=g.length;$('#dlg').close();
+  const g=await guardar(L),n=g.length;{const c=L.at(-1).campos;ativar(c?.parcelas?.length?c.parcelas:[c?.parcela])}$('#dlg').close();
   toast(n===1?'Registo guardado':n+' registos guardados');
   render();if(abrir&&g[0])setTimeout(()=>abrirFicha(g[0].mid,g[0].id),60)};
  bg.onclick=()=>grava(false);bd.onclick=()=>grava(true);
+ acompanhar('frase','','frase',()=>ta.value.trim()||null);if(typeof txt==='string'&&txt){ta.value=txt;ver()}
  $('#dlg').showModal();setTimeout(()=>ta.focus(),60);
 }
 export {temVoz,lerFrase,lerTudo,notasDe,segmentos,dataAchada,temVerbo,porCompletar,openFrase,resumoDe,fold,dataDe,parcelasDe,produtosDe,numeros,alvoDe};

@@ -91,8 +91,8 @@ function alertsFor(M){
  a.push({n:mz?.lv||0,t:'Fogo bacteriano',s:mbTxt(mz)});
  for(const x of a){const k={Pedrado:'ped',Estenfiliose:'stem','Fogo bacteriano':'fogo'}[x.t];if(k&&!EPOCA[k][1](M.last)){x.n=9;x.s='Fora de época (conta-se '+EPOCA[k][0]+'). '+x.s}}
  if(M.psilaOn)a.push({n:0,t:'Psila',s:`${fn(M.gdP,0)} graus-dia (base ${P.psila.base} °C) desde 1 de janeiro · confirme com as observações de posturas e ninfas`});
- if(!M.frutos){}else if(M.gdB!=null){const nx=P.bichado.fases.find(f=>f[0]>M.gdB);a.push({n:nx&&nx[0]-M.gdB<40?1:0,t:'Bichado',s:`${fn(M.gdB,0)} GD desde o biofix`+(nx?` · faltam ${fn(nx[0]-M.gdB,0)} GD para: ${nx[1].toLowerCase()}`:'')})}
- else a.push({n:9,t:'Bichado',s:'Defina o biofix (1.ª captura contínua) em Definições'});
+ if(!M.frutos){}else if(M.gdB!=null){const nx=P.bichado.fases.find(f=>f[0]>M.gdB);a.push({n:nx&&nx[0]-M.gdB<40?1:0,t:'Bichado',s:`${fn(M.gdB,0)} graus-dia desde as primeiras capturas`+(nx?` · faltam ${fn(nx[0]-M.gdB,0)} graus-dia para: ${nx[1].toLowerCase()}`:'')})}
+ else a.push({n:9,t:'Bichado',s:'Escreva em Definições o dia em que começaram as capturas na armadilha'});
  const bal=M.etc7-M.chuva7*0.8;a.push({n:bal>25?1:0,t:'Rega',s:`ETc 7 dias ${fn(M.etc7,0)} mm · chuva ${fn(M.chuva7,0)} mm · défice ≈ ${fn(Math.max(0,bal),0)} mm`});
  return a;
 }
@@ -174,7 +174,7 @@ function vModelos(){
   <div class="card"><h2>Fogo bacteriano no inverno — Fire4CAST</h2>${det('mF4c','De onde vem o modelo',`<p class="note">Modelo português do INIAV, do BioISI e do COTHN (McGuire et al., 2024), treinado em dois pomares de 'Rocha' em Alcobaça com a deteção da bactéria por qPCR e citometria de fluxo. Foi feito para o período que o Maryblyt não cobre: o estado fenológico nem sequer entrou no modelo, e as populações vivas de <i>Erwinia</i> aparecem logo em fevereiro, com o máximo em abril. Nos mesmos pomares acertou melhor do que os modelos clássicos — precisão 0,70 contra 0,40 do Cougarblight e 0,43 do BIS98. São ${F4C.length} regras, cada uma um par de variáveis somadas nos últimos 4 dias. Os autores dão alarme com <b>1</b> regra positiva, mas aqui isso aconteceria em 97 % dos dias, por este sítio ser mais húmido do que Alcobaça, por isso a app conta <b>quantas regras</b> estão positivas e avisa a partir de ${P.f4c.a} (o percentil 90 deste pomar).</p>`)}<div class="chart" style="height:200px"><canvas id="chF4c"></canvas></div><div class="legend"><span><i style="background:var(--ok)"></i>abaixo de ${P.f4c.a} regras</span><span><i style="background:var(--amber)"></i>${P.f4c.a} regras ou mais</span><span><i class="tr"></i>limiar deste pomar</span></div></div>
  </div>
  <div class="grid c2e sec">
-  <div class="card"><h2>Bichado — graus-dia desde o biofix</h2>
+  <div class="card"><h2>Bichado — graus-dia desde as primeiras capturas</h2>
    ${!M.frutos?`<p class="note">Só se mostra quando há frutos: de ${fdate(M.fruIni)} até à colheita (${fdate(M.fruFim)}${all('producoes').some(x=>x.data===M.fruFim)?'':', data provisória'}). A data de início do vingamento muda-se em Definições.</p>`:M.gdB==null?`<p class="note">Indique o biofix (data da 1.ª captura contínua nas armadilhas) em Definições para ativar o modelo.</p>`:`<p style="margin:8px 0"><b style="font:600 30px Outfit,sans-serif">${fn(M.gdB,0)} GD</b> <span class="note">base ${P.bichado.base} °C desde ${fdate(M.biofix)}</span></p>
    <div class="bar"><i style="width:${Math.min(100,M.gdB/maxB*100)}%"></i></div>
    <div class="steps" style="margin-top:12px">${bf.map(f=>`<div class="step ${M.gdB>=f[0]?'done':''}"><span>${f[1]}</span><b>${f[0]} GD</b></div>`).join('')}</div>`}

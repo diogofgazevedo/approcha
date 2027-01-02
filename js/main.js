@@ -1,5 +1,6 @@
 import {caderno,hoje,ligarCaderno,recentes,pomares,selecionarPomar} from './caderno.js';
 import {openFrase} from './frase.js';
+import * as memoria from './memoria.js';
 import {vEstado} from './estado.js';
 import {afterAvisos,desligar,rever,vAvisos} from './avisos.js';
 import {$,COLS,MOD,MODS,esc,today,detSet} from './util.js';
@@ -198,7 +199,7 @@ function vDef(){
   ${[y0,y0-1,y0-2].map(y=>`<details class="anoF" ${y===y0?'open':''}><summary>${y}<span>${FEN.filter(([k])=>c['fen_'+k+'_'+y]).length} de ${FEN.length} datas</span></summary><div class="fg">${FEN.map(([k,t])=>`<label for="c_fo_${k}_${y}">${t} ${y}<input id="c_fo_${k}_${y}" type="date" name="fen_${k}_${y}" value="${esc(c['fen_'+k+'_'+y]||'')}"></label>`).join('')}</div></details>`).join('')}
   <h2 style="margin-top:18px">Outros modelos</h2>
   <div class="fg">
-  <label for="c_bio">Biofix do bichado (1.ª captura contínua)<input id="c_bio" type="date" name="biofix" value="${esc(c.biofix||'')}"></label>
+  <label for="c_bio">Bichado: dia em que começaram as capturas seguidas na armadilha<input id="c_bio" type="date" name="biofix" value="${esc(c.biofix||'')}"></label>
   <label for="c_fri">Início da contagem de frio (dia-mês)<input id="c_fri" name="frioIni" placeholder="15-10" value="${esc(c.frioIni||'15-10')}"></label>
   ${CHILL.map(m=>`<label for="c_n_${m.k}">Necessidade · ${m.t} (${m.u})<input id="c_n_${m.k}" type="number" step="any" name="nec_${m.k}" value="${esc(c['nec_'+m.k]||'')}" placeholder="${m.def} (referência)"></label>`).join('')}
  </div><div class="salvar" id="cfgSalvar"><button class="btn p">Guardar definições</button><span class="av">Por guardar</span></div></form>
@@ -239,7 +240,7 @@ function after(r){
  if(r==='painel'){drawPainel();document.querySelectorAll('[data-pper]').forEach(b=>b.onclick=()=>{PN.per=b.dataset.pper;render()});document.querySelectorAll('[data-pest]').forEach(b=>b.onclick=()=>{PN.est=b.dataset.pest;render()});document.querySelectorAll('[data-agest]').forEach(b=>b.onclick=()=>{AG.est=b.dataset.agest;render()});heroBind();
   document.querySelectorAll('[data-lbalvo]').forEach(b=>b.onclick=()=>openForm('registos',{data:today(),alvo:b.dataset.lbalvo,notas:b.dataset.lbnota||'',...(b.dataset.lbniv!=null?{nivel:+b.dataset.lbniv}:{})}));
   document.querySelectorAll('[data-lbx]').forEach(b=>b.onclick=async()=>{const c=cfg();
-   await put('config',{...c,id:'geral',lembVisto:[...new Set([...(c.lembVisto||[]),b.dataset.lbx])].slice(-80)});toast('Lembrete dispensado')});
+   await put('config',{...c,id:'geral',lembVisto:[...new Set([...(c.lembVisto||[]),...b.dataset.lbx.split(' ')])].slice(-80)});toast('Lembrete dispensado')});
   rcBind();document.querySelectorAll('.alc [data-conf]').forEach(b=>b.onclick=()=>openConfirmar(b.dataset.conf));document.querySelectorAll('[data-alr]').forEach(b=>b.onclick=()=>{const id=b.dataset.alr,x=id&&all('tratamentos').find(t=>t.id===id);openTrat(x||{},!!(x&&b.dataset.cp))})}
  if(r==='painel'||r==='previsao')pdayBind();
  if(r==='meteo'){ligarSensor();drawMeteo();drawChuva(render);drawDia();
@@ -287,7 +288,7 @@ function after(r){
   const copia=f=>import('./copia.js').then(f).catch(()=>toast('Não foi possível abrir a cópia de segurança. Ligue-se à rede e tente outra vez.'));
   $('#bBk').onclick=e=>{const b=e.currentTarget;copia(m=>m.exportar(b))};
   $('#bRs').onclick=()=>$('#rsF').click();
-  $('#bSair')&&($('#bSair').onclick=async()=>{await Promise.race([desligar().catch(()=>{}),new Promise(r=>setTimeout(r,4000))]);sair()});
+  $('#bSair')&&($('#bSair').onclick=async()=>{await Promise.race([desligar().catch(()=>{}),new Promise(r=>setTimeout(r,4000))]);memoria.limpar();sair()});
   $('#rsF').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(f)copia(async m=>m.repor(await f.text()))};
   $('#bDemoX')&&($('#bDemoX').onclick=async()=>{const ds_=all('meteo').filter(d=>d.demo);for(const d of ds_){S.meteo.delete(d.id);if(DB){try{await DB.collection('meteo').doc(d.id).delete()}catch(e){}}}if(!DB)saveLocal();render();toast(ds_.length+' dias de exemplo apagados')});
  }
@@ -303,7 +304,13 @@ document.addEventListener('click',e=>{
 });
 let lastR=null;
 window.addEventListener('hashchange',()=>{const r=route();if(r!==lastR){flt.q='';flt.sort=null;flt.dir=MOD[r]&&!MOD[r].date?1:-1;flt.estado='';lastR=r}render();window.scrollTo(0,0)});
-$('#dlg').addEventListener('close',()=>{SUJA=false;setTimeout(render,0)});
+// A dose habitual aparece sozinha ao escolher o produto: escrever por cima substitui-a, em vez de juntar «300» a «1,5».
+{const DOSE='#frm :is([data-k=dose],[data-k=q])';let novo_=null;const sel=e=>{if(document.activeElement===e)e.select?.()};
+document.addEventListener('focusin',e=>{const d=e.target.closest?.(DOSE);if(d){novo_=d;setTimeout(()=>sel(d),0)}});
+document.addEventListener('click',e=>{if(novo_&&e.target===novo_)sel(novo_);novo_=null})}
+// fechar tira logo o rascunho e cala a ficha que se fechou, sem esperar pelo evento `close`, que o navegador pode atrasar
+{const d=$('#dlg'),f=d.close.bind(d);d.close=(...a)=>{memoria.largar();$('#frm')._arControl?.abort();f(...a)}}
+$('#dlg').addEventListener('close',()=>{SUJA=false;if(!$('#dlg').open)memoria.largar();setTimeout(render,0)});
 // Fechar uma ficha com coisas escritas pergunta primeiro: no campo um toque ao lado apagava tudo.
 // Só o que a pessoa escreveu conta (isTrusted); guardar nunca passa por aqui.
 let SUJA=false;
@@ -311,10 +318,14 @@ let SUJA=false;
 // em cada ficha. Mexer em qualquer coisa (corrigir, confirmar) liberta logo o botão: só conta o que for seguido.
 {let ult=0,de=null;$('#frm').addEventListener('submit',e=>{const a=Date.now(),b=$('#frm').firstElementChild;if(b===de&&a-ult<1500&&a>=ult){e.preventDefault();e.stopImmediatePropagation();return}ult=a;de=b},true);
  for(const ev of['input','change','click'])$('#frm').addEventListener(ev,e=>{if(!e.target.closest?.('button[type=submit],#fs'))ult=0},true)}
-const suja=()=>SUJA||!!$('#frm #fz')?.value.trim();
+const suja=()=>SUJA||memoria.retomado()||!!$('#frm #fz')?.value.trim();
 let SAI=false;
 const perguntaSair=()=>{const F=$('#frm');F.querySelector('.sairQ')?.remove();F.insertAdjacentHTML('beforeend','<div class="sairQ" role="alertdialog" aria-label="Fechar sem guardar?"><b>Fechar sem guardar?</b><span class="note">O que escreveu perde-se.</span><div class="row"><button type="button" class="btn p" data-fica>Continuar a escrever</button><button type="button" class="btn x" data-sai>Fechar sem guardar</button></div></div>');F.querySelector('[data-fica]').focus()};
 for(const ev of['input','change'])$('#frm').addEventListener(ev,e=>{if(e.isTrusted&&$('#frm').querySelector('#fs'))SUJA=true},true);
+// o que se vai escrevendo fica guardado no aparelho: se a app fechar a meio, o Hoje propõe continuar
+for(const ev of['input','change','click'])$('#frm').addEventListener(ev,e=>{if(e.isTrusted&&suja()&&!e.target.closest('#fx,#fc,#fs,.sairQ'))memoria.mexeu()});
+window.addEventListener('pagehide',()=>memoria.jaEscrever());document.addEventListener('visibilitychange',()=>document.hidden&&memoria.jaEscrever());
+$('#frm').addEventListener('click',e=>{if(!e.target.closest('[data-mudarp]'))return;const F=$('#frm');F.querySelectorAll('input[name=parcela],input[name=parc]').forEach(c=>{if(c.checked){c.checked=false;c.dispatchEvent(new Event('input',{bubbles:true}));c.dispatchEvent(new Event('change',{bubbles:true}))}});F.querySelector('.ativasN')?.remove()});
 $('#frm').addEventListener('click',e=>{
  if(e.target.closest('[data-fica]')){e.stopPropagation();$('#frm .sairQ').remove();return}
  const sai=e.target.closest('[data-sai]');if(sai){e.stopPropagation();SUJA=false;SAI=true;($('#frm #fx')||$('#frm #fc')).click();SAI=false;return}
@@ -338,7 +349,7 @@ function ligarLogin(){
 }
 /* ---------- sem rede: estado da fila de registos por enviar ---------- */
 window.addEventListener('approcha-fila',e=>{const d=e.detail||{};if(d.erro){toast(d.erro);return}
- const era=REDE.n;Object.assign(REDE,d);let b=document.getElementById('rede');
+ const era=REDE.n;Object.assign(REDE,d);{const f=document.getElementById('diFila');if(f){f.firstElementChild.textContent=REDE.n;f.className=REDE.n?'ha':''}}let b=document.getElementById('rede');
  if(!b){document.body.insertAdjacentHTML('beforeend','<div id="rede" role="status" hidden></div>');b=document.getElementById('rede')}
  const t=REDE.offline?'Sem rede'+(REDE.n?' · '+REDE.n+(REDE.n>1?' registos':' registo')+' por enviar':' · a mostrar os dados guardados no aparelho'):REDE.n?'A enviar '+REDE.n+(REDE.n>1?' registos':' registo')+'…':'';
  b.hidden=!t||LOGIN;b.textContent=t;b.classList.toggle('off',REDE.offline);
@@ -385,4 +396,4 @@ document.addEventListener('click',e=>{const nv=document.getElementById('nav');
  if(e.target.closest('#navmore')){const o=nv.classList.toggle('open');e.target.closest('#navmore').setAttribute('aria-expanded',o);if(o)document.getElementById('navfull').scrollTop=0;return}
  if(e.target.id==='scrim'||e.target.closest('#navfull a'))nv.classList.remove('open')});
 document.addEventListener('keydown',e=>{if(e.key==='Escape')document.getElementById('nav').classList.remove('open')});
-export {LOGO,ROUTES_X,ROUTES,ALN,TABS,TABN,navHtml,charts,killCharts,css,route,render,renderCalmo,pname,ename,emptyBox,vDef,saveFile,csvOf,after,lastR,tT,toast};
+export {REDE,LOGO,ROUTES_X,ROUTES,ALN,TABS,TABN,navHtml,charts,killCharts,css,route,render,renderCalmo,pname,ename,emptyBox,vDef,saveFile,csvOf,after,lastR,tT,toast};

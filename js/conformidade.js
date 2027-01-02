@@ -115,7 +115,7 @@ export function alertasTrat(x0,{conta}={}){
   const e=isLinha(p),lp=isP.find(l=>l.p===p);
   if(num(p.dose)==null)add('conf','dose',`${p.nome}: dose por confirmar`,'Sem dose não se apura o consumo nem se compara com o máximo autorizado.',p.nome);
   if(!e.certo)add('conf','is',p.nome+' · intervalo de segurança por confirmar'+(e.epoca?' (só dispensado na época autorizada)':''),'',p.nome);
-  if(lp?.motivo&&CAT)A.push({n:lp.grave?'inc':'conf',k:'is',t:`${p.nome} · IS por validar: ${lp.motivo}`,m:'Fica registado como escreveu, mas a parcela não aparece com o IS cumprido.',o:'DGAV',p:p.nome})});
+  if(lp?.motivo&&CAT)A.push({n:lp.grave?'inc':'conf',k:'is',t:`${p.nome} · Intervalo por validar: ${lp.motivo}`,m:'Fica registado como escreveu, mas a parcela não aparece com o intervalo cumprido.',o:'DGAV',p:p.nome})});
  if(fito.length&&!CAT)A.push({n:'conf',k:'catalogo',t:'Catálogo da DGAV não disponível: não foi possível ver se a dose, o IS ou a autorização mudaram.',m:'Verifica-se sozinho quando houver catálogo.',o:'DGAV',p:''});
  const g=x0.alertas,vale=!conta&&g&&g.s===assina(x);
  // num tratamento feito ficam as condições da DGAV verificadas quando se guardou; o catálogo de hoje não as reescreve
@@ -176,10 +176,20 @@ export function alertas(mid,x){
  if(['trabalhos','ocorrencias','maquinas'].includes(mid)&&!x.tipo)A.push({n:'conf',k:'tipo',t:mid==='trabalhos'?'Tipo de trabalho por confirmar':'Falta dizer o que foi',m:'',o:'Registo',p:''});
  if(mid==='maquinas'&&!x.maquina)A.push({n:'conf',k:'maquina',t:'Máquina por confirmar',m:'',o:'Registo',p:''});
  if(mid==='maquinas'&&x.maquina&&num(x.horas)!=null&&contadorRever(all('maquinas').filter(y=>y.maquina===x.maquina)).some(y=>y.id===x.id))A.push({n:'conf',k:'contador',t:'Contador abaixo de uma leitura anterior',m:'Reveja as horas ou diga nas notas se o contador foi trocado. Até lá não se calculam os litros por hora.',o:'Registo',p:''});
- if(mid==='regas'&&!x.hist&&[x.horas,x.mm,x.m3].every(v=>num(v)==null))A.push({n:'conf',k:'quantidade',t:'Duração ou volume por confirmar',m:'',o:'Registo',p:''});
+ if(num(x.curso))A.push({n:'conf',k:'curso',t:'Ainda a decorrer: falta terminar',m:'Toque em «Terminar» no ecrã Hoje, ou escreva a duração.',o:'Registo',p:''});
+ if(mid==='regas'&&!x.hist&&!num(x.curso)&&[x.horas,x.mm,x.m3].every(v=>num(v)==null))A.push({n:'conf',k:'quantidade',t:'Duração ou volume por confirmar',m:'',o:'Registo',p:''});
  // enganos de escrita: guardam-se, mas dizem-se
  if(!x.hist&&x.data>today()&&x.estado!=='Planeado')A.push({n:'conf',k:'data',t:`Data no futuro (${fdate(x.data)})`,m:'Está dado como feito. Confirme o dia, ou marque como planeado.',o:'Registo',p:''});
- for(const[k,t]of[['horas','Horas'],['mm','Dotação'],['m3','Volume'],['kg','Quilos'],['palotes','Palotes'],['litros','Litros'],['qtd','Quantidade'],['pessoas','Pessoas']])if(num(x[k])<0)A.push({n:'conf',k:'negativo',t:`${t} abaixo de zero`,m:'Confirme o número.',o:'Registo',p:''});
+ for(const[k,t]of[['horas','Horas'],['mm','Água'],['m3','Volume'],['kg','Quilos'],['palotes','Palotes'],['litros','Litros'],['qtd','Quantidade'],['pessoas','Pessoas']])if(num(x[k])<0)A.push({n:'conf',k:'negativo',t:`${t} abaixo de zero`,m:'Confirme o número.',o:'Registo',p:''});
+ // valores que só costumam aparecer quando falta uma vírgula ou há um zero a mais: não dizem nada sobre o pomar, pedem só para rever
+ {const d=(t,m='Veja se falta uma vírgula ou se há um zero a mais.')=>A.push({n:'conf',k:'exagero',t,m,o:'Registo',p:''}),v=k=>num(x[k])||0;
+  if(!x.hist&&!x.tot){
+   if(mid==='regas'&&v('horas')>48)d(`${fn(v('horas'),0)} horas de rega seguidas`);
+   if(mid==='regas'&&v('mm')>100)d(`${fn(v('mm'),0)} mm numa só rega`);
+   if(mid==='trabalhos'&&v('horas')>100*Math.max(1,v('pessoas'))&&(v('pessoas')||v('horas')>500))d(`${fn(v('horas'),0)} horas de trabalho num só registo`);
+   if(mid==='producoes'&&v('kg')&&v('palotes')&&v('kg')/v('palotes')>1000)d(`${fn(v('kg')/v('palotes'),0)} kg por palote`);
+   else if(mid==='producoes'&&v('kg')>300000)d(`${fn(v('kg'),0)} kg numa só entrega`);
+   if(mid==='maquinas'&&v('litros')>1000)d(`${fn(v('litros'),0)} litros de combustível de uma vez`)}}
  for(const[k,t]of[['nivel','Nível de ataque'],['estragos','Estragos']])if(num(x[k])>100)A.push({n:'conf',k:'percentagem',t:`${t} acima de 100 %`,m:'Confirme o número.',o:'Registo',p:''});
  if(mid==='adubacoes'&&num(x.qtd)!=null&&!x.un)A.push({n:'conf',k:'unidade',t:'Unidade da quantidade por confirmar',m:'Sem saber se são kg por hectare ou no total, não desconta no stock.',o:'Registo',p:''});
  if(mid==='adubacoes'&&!x.adubo)A.push({n:'conf',k:'adubo',t:'Adubo por confirmar',m:'Não desconta no stock nem entra no custo.',o:'Registo',p:''});

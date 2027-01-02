@@ -49,7 +49,7 @@ const MODS=[
 {id:'entradas',t:'Stock',sing:'entrada',grp:'Tratamentos',ic:'M3 8l9-5 9 5v10l-9 5-9-5zM3 8l9 5 9-5M12 13v10',date:'data',
  f:[['data','Data','date',1],['fornecedor','Fornecedor','text'],['fatura','N.º da fatura','text'],['notas','Notas','textarea']],cols:['data','fornecedor','fatura']},
 {id:'regas',t:'Regas',sing:'rega',grp:'Caderno de campo',ic:'M12 3s6 7 6 11a6 6 0 0 1-12 0c0-4 6-11 6-11z',date:'data',
- f:[['data','Data','date',1],['parcela','Parcela','parcela'],['horas','Duração (h)','number'],['hora','Hora de início','time'],['mm','Dotação (mm)','number'],['m3','Volume (m³)','number'],['notas','Notas','textarea']],
+ f:[['data','Data','date',1],['parcela','Parcela','parcela'],['horas','Duração (h)','number'],['hora','Hora de início','time'],['mm','Água (mm)','number'],['m3','Volume (m³)','number'],['notas','Notas','textarea']],
  cols:['data','parcela','horas','mm','m3']},
 {id:'fertirrega',t:'Fertirrega',sing:'fertirrega',grp:'Caderno de campo',ic:'M12 3s5 6 5 10a5 5 0 0 1-10 0c0-4 5-10 5-10zM4 21h16M9 14h6',date:'data',
  f:[['data','Data','date',1],['notas','Notas','textarea']],cols:['data']},
@@ -63,7 +63,7 @@ const MODS=[
  f:[['data','Data','date',1],['tipo','Tipo de despesa','select',0,['Combustível','Mão de obra','Peças e reparações','Energia e água','Serviços e alugueres','Seguros e impostos','Outra']],['valor','Valor (€)','number'],['fornecedor','A quem','text'],['parcela','Parcela','parcela'],['fatura','N.º da fatura ou recibo','text'],['maquina','Máquina / alfaia','equip'],['notas','Notas','textarea']],
  cols:['data','tipo','valor','fornecedor','parcela','fatura']},
 {id:'registos',t:'Observações',sing:'observação',grp:'Caderno de campo',ic:'M4 4h16v16H4zM8 9h8M8 13h8M8 17h5',date:'data',
- f:[['data','Data','date',1],['parcela','Parcela','parcela'],['estado','Estado fenológico','select',0,BBCH],['alvo','Praga / doença observada','select',0,['—',...ALVOS]],['sintomas','Observação no campo','select',0,['Vi sintomas','Não vi sintomas','Não observado']],['nivel','Nível / % órgãos atacados','number'],['armadilha','Capturas na armadilha','number'],['limiar','Acima do nível económico?','select',0,['Não','Sim']],['notas','Notas','textarea']],
+ f:[['data','Data','date',1],['parcela','Parcela','parcela'],['estado','Estado fenológico','select',0,BBCH],['alvo','Praga / doença observada','select',0,['—',...ALVOS]],['sintomas','Observação no campo','select',0,['Vi sintomas','Não vi sintomas','Não observado']],['nivel','Frutos ou rebentos atacados (%)','number'],['armadilha','Capturas na armadilha','number'],['limiar','O ataque justifica tratar?','select',0,['Não','Sim']],['notas','Notas','textarea']],
  cols:['data','parcela','estado','alvo','sintomas','nivel','armadilha','limiar']},
 {id:'ocorrencias',t:'Ocorrências',sing:'ocorrência',grp:'Caderno de campo',ic:'M12 3l10 18H2zM12 10v5M12 18h.01',date:'data',
  f:[['data','Data','date',1],['tipo','O que aconteceu','select',0,['Granizo','Geada','Vento forte','Alagamento','Roubo ou estragos','Análise de solo','Análise foliar','Análise de água','Nota']],['parcela','Parcela','parcela'],['estragos','Estragos (% dos frutos ou das árvores)','number'],['notas','Notas ou resultados','textarea']],
@@ -93,6 +93,8 @@ const detSet=(id,ab)=>{ab?ABERTO.add(id):ABERTO.delete(id)};
 const mais=(curto,longo)=>`<p>${curto}</p><details class="mais"><summary>Saber mais</summary><p>${longo}</p></details>`;
 
 // ao fim deste tempo sem medir, um sensor conta como parado, no Painel e no Estado do sistema
+// unidades por extenso, só para mostrar: o que se grava é o código curto
+export const unTxt=u=>({'kg (total)':'kg no total','L (total)':'L no total',kg:'kg no total',L:'L no total'})[u]||String(u||'').replace(/\/ha$/,' por hectare').replace(/\/hL$/,' por 100 L');
 export const PARADO=90*60000;
 // quando foi medido o campo k (segundos); `horas` só traz os que não são da hora da temperatura
 export const horaLida=(o,k)=>o?.horas?.[k]??o?.ts??0;

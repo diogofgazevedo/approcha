@@ -66,7 +66,7 @@ caso('Codex 6 · planeado para depois do prazo: alerta, e guarda',async()=>{
 caso('repetir com diferenças no catálogo, produto sem parcelas e confirmar parcelas: guarda-se tudo',async()=>{
  const p=await app({tratamentos:[tr('t1','2026-08-01',[L('BOM',{is:1}),L('VELHA')])]});await abre(p,'t1','hoje');assert.equal(await p.locator('#frm [type=checkbox]#tmudOk').count(),0);await caixas(p,1,[]);await guarda(p);
  const n=(await db(p,'tratamentos')).find(t=>t.id!=='t1');assert.equal(n.produtos[1].porConfirmar,true);assert.equal(n.produtos[0].is,1);
- tem(n.alertas.L,'conf',/VELHA · parcelas por confirmar/);tem(n.alertas.L,'inc',/BOM · IS por validar: registado 1 dia, mas são 7 dias/);assert.ok(n.alertas.em&&n.alertas.ed===ED);
+ tem(n.alertas.L,'conf',/VELHA · parcelas por confirmar/);tem(n.alertas.L,'inc',/BOM · Intervalo por validar: registado 1 dia, mas são 7 dias/);assert.ok(n.alertas.em&&n.alertas.ed===ED);
  const q=await app({tratamentos:[tr('t1','2027-08-01',[L('BOM',{porConfirmar:true})])]});await q.evaluate(async()=>(await import('./js/tratamentos.js')).openConfirmar('t1'));await q.locator('#cfP input').first().check({force:true});await q.click('#cfG');await q.waitForFunction(()=>!document.querySelector('#dlg').open);
  tem((await db(q,'tratamentos'))[0].alertas.L,'conf',/Ribeira: nenhum produto/);await fim(q);await fim(p)});
 caso('observação contraditória ou por identificar, e colheita sem quilos: guardam-se com alerta',async()=>{
@@ -81,10 +81,10 @@ caso('contagem sem densidade: grava o resto e fica essa linha por confirmar',asy
  assert.deepEqual([(await stock(p)).q,(await stock(p,'produtos:g')).q],[8,5]);assert.equal((await db(p,'entradas')).find(e=>e.tipo==='acerto').linhas.find(l=>l.ref==='produtos:g').contado,3);await fim(p)});
 
 // ---- sinais de conformidade ----
-caso('IS cumprido com incumprimentos ou dúvidas ao lado nunca fica verde',async()=>{
+caso('Intervalo cumprido com incumprimentos ou dúvidas ao lado nunca fica verde',async()=>{
  const verde=p=>p.locator('.isP .tag.t0').count();
  for(const[t,re]of[[[tr('t1','2027-08-01',[L('BOM',{dose:9})])],/1 incumprimento/],[[tr('t1','2027-08-01',[L('SOBICHADO')])],/1 incumprimento/],[[tr('t1','2027-08-01',[L('RETIRADO')])],/1 por confirmar/],[[2,3,4,5,6,7].map(m=>tr('t'+m,`2027-0${m}-01`,[L('BOM')])),/2 incumprimentos/]]){
-  const p=await app({tratamentos:t});const x=(await p.textContent('.isP')).replace(/\s+/g,' ');assert.match(x,/IS cumprido/);assert.match(x,re);assert.doesNotMatch(await p.textContent('main'),/Pode colher/);assert.equal(await verde(p),0);await fim(p)}
+  const p=await app({tratamentos:t});const x=(await p.textContent('.isP')).replace(/\s+/g,' ');assert.match(x,/Intervalo cumprido/);assert.match(x,re);assert.doesNotMatch(await p.textContent('main'),/Pode colher/);assert.equal(await verde(p),0);await fim(p)}
  const p=await app({tratamentos:[tr('t1','2027-08-01',[L('BOM')])]});assert.equal(await verde(p),2,'sem nada em aberto, verde');await fim(p)});
 caso('autorizações à data do tratamento: retirado, escoamento, validade e intervalo entre aplicações',async()=>{
  const p=await app({tratamentos:[tr('r1','2027-05-01',[L('RETIRADO')]),tr('r2','2027-07-01',[L('RETIRADO')]),tr('e1','2027-07-02',[L('ESCOA')]),tr('v1','2027-07-20',[L('VELHA')]),tr('v2','2027-08-05',[L('VELHA')]),tr('b1','2027-07-10',[L('BOM')]),tr('b2','2027-07-13',[L('BOM')]),tr('h1','2026-05-01',[L('SOBICHADO')])]}),A=id=>alertas(p,'tratamentos',id);
@@ -145,5 +145,5 @@ caso('Codex · apanha em branco: a entrega dentro do IS fica por confirmar; com 
 caso('fruta apanhada num ano e entregue no seguinte conta no ano da apanha; um total do ano fica no ano que diz',async()=>{
  const p=await app({producoes:[{id:'a',parcela:'p1',data:'2027-08-20',kg:10000},{id:'b',parcela:'p2',data:'2028-01-15',apanha:'2027-08-25',kg:8000},{id:'c',parcela:'p2',data:'2028-02-10',apanha:'',kg:2000},{id:'t',parcela:'p1',data:'2026-01-01',kg:5000,tot:1}]},'producoes','2028-03-01');
  assert.deepEqual(await p.evaluate(async()=>(await import('./js/registos.js')).prodAnos().map(o=>[o.ano,o.kg,o.tha])),[['2026',5000,5],['2027',20000,10]]);
- assert.deepEqual(await p.locator('#fa option').allTextContents(),['Todos os anos','2027','2026']);await p.selectOption('#fa','2027');assert.match(await p.textContent('main'),/20,0 t/);await fim(p)});
+ assert.deepEqual(await p.locator('#fa option').allTextContents(),['Ano: todos','2027','2026']);await p.selectOption('#fa','2027');assert.match(await p.textContent('main'),/20,0 t/);await fim(p)});
 test('informar, nunca impedir',{concurrency:4},t=>Promise.all(casos.map(([n,f])=>t.test(n,f))));

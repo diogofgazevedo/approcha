@@ -3,26 +3,44 @@ import {$,MOD,addD,esc,fdate,fn,num,today} from './util.js';
 import {S,all,cfg,put} from './dados.js';
 import {render,toast} from './main.js';
 import {porCompletar} from './frase.js';
-import {TN,areaProduto,fq_,meteoAt,openTrat,qtyOf,tratAll} from './tratamentos.js';
-import {abrirFicha,ondeTxt} from './registos.js';
+import {TN,areaProduto,fq_,meteoAt,openFert,openTrat,qtyOf,tratAll} from './tratamentos.js';
+import {abrirFicha,ondeTxt,openForm,repor} from './registos.js';
 import {aOfT} from './parcelas.js';
 import {carimbar} from './conformidade.js';
+import {rascunhos,retomar,tirar} from './memoria.js';
+import {openFrase} from './frase.js';
+import {cursoCard} from './curso.js';
+import {contaHoje} from './caderno.js';
 const onde=x=>ondeTxt(x)||'sem parcela';
 // por fazer: o que já devia estar feito e os próximos 7 dias
 export const porFazer=()=>[...tratAll().filter(x=>x.estado==='Planeado').map(x=>['tratamentos',x]),...['trabalhos','fertirrega'].flatMap(m=>all(m).filter(x=>x.estado==='Planeado').map(x=>[m,x]))]
  .filter(([,x])=>!x.data||x.data<=addD(today(),7)).sort((a,b)=>(a[1].data||'').localeCompare(b[1].data||''));
 // por completar: o que entrou por frase com algo em falta, e a fruta entregue há pouco ainda sem os quilos do recibo
 export function aCompletar(){
- const L=porCompletar().map(([mid,x])=>[mid,x,(x.faltam||[]).join(', ')||'dados']),ja=new Set(L.map(l=>l[1].id)),d=addD(today(),-60);
+ const L=porCompletar().filter(([,x])=>!num(x.curso)).map(([mid,x])=>[mid,x,(x.faltam||[]).join(', ')||'dados']),ja=new Set(L.map(l=>l[1].id)),d=addD(today(),-60);
  for(const x of all('producoes'))if(!ja.has(x.id)&&!x.tot&&num(x.kg)==null&&x.data>=d)L.push(['producoes',x,'quilos do recibo']);
  for(const x of all('despesas'))if(!ja.has(x.id)&&!x.hist&&num(x.valor)==null&&x.data>=d)L.push(['despesas',x,'valor']);
  return L.sort((a,b)=>(b[1].data||'').localeCompare(a[1].data||''))}
 const nome=(mid,x)=>mid==='tratamentos'?x.produto||'Tratamento':mid==='fertirrega'?x.adubo||'Fertirrega':['trabalhos','despesas','ocorrencias','maquinas'].includes(mid)?x.tipo||MOD[mid].sing:mid==='producoes'?'Colheita'+(num(x.palotes)!=null?' · '+fn(x.palotes,Number.isInteger(num(x.palotes))?0:1)+' palotes':''):MOD[mid].sing[0].toUpperCase()+MOD[mid].sing.slice(1);
 const lista=(L,f)=>L.slice(0,5).map(f).join('')+(L.length>5?`<details class="diMais"><summary>Mais ${L.length-5}</summary><div class="steps">${L.slice(5).map(f).join('')}</div></details>`:'');
+// fichas que ficaram a meio (a app fechou-se, o telemóvel desligou-se): continuar ou deitar fora
+function rascCard(){const R=rascunhos();if(!R.length)return'';const q=r=>{const d=new Date(r.em),h=d.toTimeString().slice(0,5);return d.toDateString()===new Date().toDateString()?'às '+h:fdate(new Date(r.em-d.getTimezoneOffset()*6e4).toISOString().slice(0,10))+' às '+h};
+ return `<div class="card sec rascC"><h2>Ficou por guardar</h2><div class="steps" style="margin-top:12px">${R.map(r=>`<div class="step"><span><b>${esc(r.t[0].toUpperCase()+r.t.slice(1))}</b><br><span class="note" style="margin:0">${r.mid==='frase'?'«'+esc(String(r.d).slice(0,80))+'» · ':''}a meio, ${q(r)}</span></span><span class="row" style="gap:6px"><button type="button" class="btn sm p" data-retoma="${esc(r.k)}">Continuar</button><button type="button" class="btn sm" data-deita="${esc(r.k)}">Deitar fora</button></span></div>`).join('')}</div></div>`}
+function retoma(k){const r=rascunhos().find(r=>r.k===k);if(!r)return;const x=r.id?S[r.mid]?.get(r.id):null;
+ if(r.id&&!x){tirar(k);render();toast('Esse registo já não existe');return}
+ retomar(k);
+ if(r.mid==='frase')openFrase(r.d);
+ else if(r.mid==='tratamentos')openTrat({...x,...r.d});
+ else if(r.mid==='fertirrega')openFert({...x,...r.d});
+ else{openForm(r.mid,x||{_novo:1});repor(r.d)}}
+// o dia num relance: cada número leva à lista respetiva
+export function resumoDia(porEnviar=0){const h=contaHoje(),C=aCompletar().length,T=[[h.feitas,'feito hoje','#diHoje'],[h.apontadas,'apontado hoje','#diHoje'],[C,'por completar','#diComp'],[porEnviar,'por enviar','']];
+ return `<div class="card diRes" id="diRes"><h2>O meu dia</h2>${T.some(t=>t[0])?`<div class="diResG">${T.map(([n,t,i])=>`<button type="button" ${i&&n?`data-ir="${i}"`:'disabled'}${t==='por enviar'?' id="diFila"':''} class="${n&&t.startsWith('por')?'ha':''}"><b>${n}</b><span>${t}</span></button>`).join('')}</div>`:''}${h.feitas||h.apontadas?'':'<p class="note" style="margin:8px 0 0">Hoje ainda não apontou nada.</p>'}</div>`}
+export const antesCards=()=>rascCard()+cursoCard();
 export function diaCard(){
  const F=porFazer(),C=aCompletar();if(!F.length&&!C.length)return '';
  return `<div class="card sec" id="diaCard">${F.length?`<h2>Por fazer</h2><div class="steps" style="margin-top:12px">${lista(F,([mid,x])=>`<div class="step"><button type="button" class="diN" data-abrir="${mid}:${esc(x.id)}"><b>${esc(nome(mid,x))}</b><span class="note">${esc(onde(x))} · ${x.data?fdate(x.data):'sem data'}${x.data&&x.data<today()?' · em atraso':''}</span></button><button type="button" class="btn sm p" data-feito="${mid}:${esc(x.id)}">Já fiz</button></div>`)}</div>`:''}
-  ${C.length?`<h2${F.length?' style="margin-top:18px"':''}>Falta completar</h2><div class="steps" style="margin-top:12px">${lista(C,([mid,x,q])=>`<div class="step"><button type="button" class="diN" data-abrir="${mid}:${esc(x.id)}"><b>${esc(nome(mid,x))}</b><span class="note">${esc(onde(x))} · ${fdate(x.data)} · falta ${esc(q)}</span></button><button type="button" class="btn sm" data-abrir="${mid}:${esc(x.id)}">Completar</button></div>`)}</div>`:''}</div>`}
+  ${C.length?`<h2 id="diComp"${F.length?' style="margin-top:18px"':''}>Falta completar</h2><div class="steps" style="margin-top:12px">${lista(C,([mid,x,q])=>`<div class="step"><button type="button" class="diN" data-abrir="${mid}:${esc(x.id)}"><b>${esc(nome(mid,x))}</b><span class="note">${esc(onde(x))} · ${fdate(x.data)} · falta ${esc(q)}</span></button><button type="button" class="btn sm" data-abrir="${mid}:${esc(x.id)}">Completar</button></div>`)}</div>`:''}</div>`}
 // «Já fiz» pergunta só o que o plano não sabe. Nada é obrigatório além da data: o que faltar fica com alerta.
 export function openFeito(mid,id){
  const x0=S[mid]?.get(id);if(!x0){toast('Esse registo já não existe');return}
@@ -53,5 +71,7 @@ export function openFeito(mid,id){
   F.oninput=null;$('#dlg').close();await put(mid,trat?carimbar(o,{antes:x0}):o);toast(trat?'Tratamento dado como feito':fert?'Fertirrega dada como feita':'Trabalho dado como feito')};
  $('#dlg').showModal()}
 const ficha=(mid,id)=>mid==='tratamentos'?S[mid].get(id)&&openTrat(S[mid].get(id)):abrirFicha(mid,id);
-document.addEventListener('click',e=>{const b=e.target.closest?.('[data-feito],[data-abrir]');if(!b)return;
+document.addEventListener('click',e=>{const d=e.target.closest?.('[data-retoma],[data-deita],[data-ir]');
+ if(d){if(d.dataset.retoma)retoma(d.dataset.retoma);else if(d.dataset.deita){tirar(d.dataset.deita);render()}else document.querySelector(d.dataset.ir)?.scrollIntoView({behavior:'smooth',block:'start'});return}
+ const b=e.target.closest?.('[data-feito],[data-abrir]');if(!b)return;
  const[mid,...id]=(b.dataset.feito||b.dataset.abrir).split(':');b.dataset.feito?openFeito(mid,id.join(':')):ficha(mid,id.join(':'))});

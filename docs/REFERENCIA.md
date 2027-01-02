@@ -45,6 +45,13 @@ Movido do CLAUDE.md a 21-12-2026 para o CLAUDE.md ficar curto; o texto é o mesm
 - `main.js` `SUJA`/`perguntaSair`: fechar uma ficha com coisas escritas pergunta primeiro.
 - `dia.js` usa `data-abrir`; `data-ficha` é do caderno (partilhar o nome abria a ficha e dava «já não existe»).
 
+### Dia a dia simples (2-1-2027)
+- `memoria.js` (só `localStorage`, neste aparelho): `ativas`/`ativar` = parcelas do último registo de hoje, marcadas no seguinte com «Mudar» (não em despesas nem ocorrências; correções não contam). `acompanhar`/`retomar`/`largar` = rascunhos da ficha aberta; fechar ou guardar tira-os; sair da sessão limpa tudo. Não cobrem fotografias nem as fichas de entrada de stock e orçamentos.
+- `curso.js`: «Começar» grava o registo com `curso` (ms), `lote` e `faltam:['duração']`; «Terminar» calcula as horas de todo o lote e tira esses campos. Passadas 14 h (rega) ou 10 h (trabalho) pergunta a hora. Alerta `curso` enquanto decorre; não entra em «por completar».
+- `dia.js`: `antesCards` (rascunhos e a decorrer) e `resumoDia` («O meu dia»). `alertas.js` `simples`: título e frase curta só para o Hoje; as notificações usam `t`/`s`, sem alteração.
+- `conformidade.js` alerta `exagero`: números que parecem engano de escrita. Não são limiares agronómicos e não impedem de guardar.
+- `unTxt` (util.js): unidade por extenso só para mostrar; grava-se o código curto. Listas do mais recente para o mais antigo; exportações por ordem de data.
+
 ### Os 35 casos do registo diário (2-1-2027)
 - `frase.js` `duvidaDe`: antes de dar uma frase por feita vê se nega, prevê ou duvida; nesse caso fica nota (`por confirmar` se houver dúvida) e não se cria operação. `segmentos` separa «podei a Encosta mas não a Laje». `frase` guarda sempre o texto inteiro; `lerTudo` nunca devolve vazio com duas palavras ou mais.
 - `semRelogio`/`horaDe`: «às 8h30» é hora do relógio (campo `hora` em regas e trabalhos), não duração; `entre` passa a meia-noite.

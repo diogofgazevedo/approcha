@@ -65,7 +65,7 @@ const RAIZ=path.resolve(process.env.PASTA||path.join(__dirname,'..')),T={'.js':'
  console.log('OK · Proteção por confirmar: alerta, calendário e esclarecimento das parcelas');
 
  p=await abre('regas','2026-08-24',db=>{db.regas=['p0','p4'].map((parcela,i)=>({id:'g'+i,data:'2026-08-20',parcela,horas:3,mm:27,m3:270*(i+1)}))});
- const k=(await p.locator('.kpi').allInnerTexts()).join(' | ');assert.match(k,/Dotação média\s+27 mm/i);assert.match(k,/Volume total\s+810 m³/i);await p.context().close();
+ const k=(await p.locator('.kpi').allInnerTexts()).join(' | ');assert.match(k,/Água média\s+27 mm/i);assert.match(k,/Volume total\s+810 m³/i);await p.context().close();
  console.log('OK · Regas: 27 mm em duas parcelas são 27 mm; volumes somados');
 
  // histórico: sem o ficheiro no site, com o ficheiro escolhido no aparelho, e sem o módulo (sem rede)

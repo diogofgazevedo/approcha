@@ -143,7 +143,7 @@ test('custos: por parcela e por quilo, e «pelo menos» quando falta um preço',
 test('modelo DGAV: as colunas certas, o que falta dito, e exporta na mesma',async()=>{
  const t={id:'t1',data:'2027-05-01',hora:'08:00',estado:'Realizado',alvo:'Pedrado (Venturia pirina)',estadoFen:'F2 – Plena floração (65)',parcelas:['p1','p2'],parcela:'p1',area:4,calda:750,caldaTotal:3000,habil:'H-1',produtos:[{nome:'Fungal A',pid:'a',sid:'AV-1',dose:2,un:'L/ha',parcelas:['p1']},{nome:'Fungal B',pid:'b',dose:1,un:'kg/ha'}],produto:'Fungal A + Fungal B'};
  const p=await app({tratamentos:[t],entradas:[{id:'e',data:'2027-04-01',tipo:'entrada',fornecedor:'Loja',autForn:'DT 9',linhas:[{ref:'produtos:a',q:5,u:'L'}]}]},'tratamentos');
- await p.click('#bDgav');assert.match(await p.textContent('#frm'),/1 linha tem dados em falta[\s\S]*n\.º de autorização do produto: 1/);
+ await p.evaluate(()=>{document.querySelector('.expo').open=true});await p.click('#bDgav');assert.match(await p.textContent('#frm'),/1 linha tem dados em falta[\s\S]*n\.º de autorização do produto: 1/);
  const[d]=await Promise.all([p.waitForEvent('download'),p.click('#fs')]),f=path.join(fs.mkdtempSync(path.join(os.tmpdir(),'dgav-')),'m.xlsx');await d.saveAs(f);assert.match(d.suggestedFilename(),/\.xlsx$/);
  const o=JSON.parse(execFileSync('python3',['-I','-c',`import zipfile,re,json,sys,html,xml.dom.minidom as m
 z=zipfile.ZipFile(sys.argv[1]);assert z.testzip() is None

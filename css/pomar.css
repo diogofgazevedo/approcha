@@ -58,9 +58,9 @@ main{margin-inline:auto;padding-top:18px}
 .diLinha{width:100%;display:grid;grid-template-columns:36px 1fr auto 10px;align-items:center;gap:12px;padding:12px 0;cursor:pointer;border:none;background:none;border-top:1px solid var(--line);color:var(--ink);font:14px/1.45 Inter,system-ui;text-align:left;overflow-wrap:anywhere}
 .diLinha svg{color:var(--arG);background:var(--arS);padding:8px;width:36px;height:36px;border-radius:12px}
 .diLinha b{display:inline-block;margin-right:8px}
-.diLinha small,.diPomar small,.diLinha time{display:block;color:var(--mute);font-size:13px}
+.diLinha small,.diPomar small,.diLinha time{display:block;color:var(--mute);font-size:14px}
 .diLinha small{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.diLinha em{font-style:normal;color:var(--amber);font-size:13px}
+.diLinha em{font-style:normal;color:var(--amber);font-size:14px}
 .diLinha>span:last-child{font-size:21px}
 .diFiltros,.diPomares{display:grid;grid-template-columns:1fr 1fr 1fr auto;gap:10px;margin-bottom:20px}
 .diFiltros>*{width:100%;min-height:44px}
@@ -119,11 +119,11 @@ main{margin-inline:auto;padding-top:18px}
  #phero .ep-meteo{grid-template-columns:1fr 1fr;margin-top:22px;gap:10px 0}
  #phero .ep-meteo .ep-grande{grid-area:1/1/2/3;align-items:start;flex-direction:column}
  #phero .ep-meteo>div:nth-child(even){border:0;padding-left:0}
- #phero .ep-est button{font-size:12px;padding:5px 9px}
- #main .arQuick button{font-size:13px;gap:7px}
- .diLinha{gap:8px;grid-template-columns:34px 1fr auto 10px;font-size:13px}
+ #phero .ep-est button{font-size:13px;padding:5px 9px}
+ #main .arQuick button{font-size:14px;gap:7px}
+ .diLinha{gap:8px;grid-template-columns:34px 1fr auto 10px;font-size:14px}
  .diLinha b{display:block}
- .diLinha time{font-size:12px}
+ .diLinha time{font-size:13px}
  .diDiaHoje{margin-bottom:12px}
  #main .diRec h2{font-size:19px}
  #main .diRec{padding:14px}
@@ -167,7 +167,7 @@ main{margin-inline:auto;padding-top:18px}
 #main .note>p{margin:0}
 .anoF{border-top:1px solid var(--line)}
 .anoF summary{font-size:16px;min-height:48px}
-.anoF summary span{margin-left:auto;font-weight:400;font-size:13px;color:var(--mute)}
+.anoF summary span{margin-left:auto;font-weight:400;font-size:14px;color:var(--mute)}
 .anoF .fg{padding-bottom:14px}
 .diVoltas summary,.diComo summary{min-height:40px;display:flex;align-items:center}
 .diVoltas summary:before,.diComo summary:before,.diMix summary:before{content:"›";margin-right:8px;font-size:18px;line-height:1;display:inline-block;transition:transform .15s}
@@ -235,7 +235,7 @@ main{margin-inline:auto;padding-top:18px}
 @media(min-width:901px){#main #phero[data-foto="inverno"]{background:linear-gradient(90deg,#07462e 34%,#07462e00 78%),linear-gradient(0deg,#021f16e0,#021f1650 60%,transparent),var(--capa) right 30%/68% auto no-repeat #07462e}}
 /* Aviso «Sem rede»: nunca tapa nem recebe toques; no telemóvel fica por cima da barra de baixo */
 #rede{pointer-events:none}
-@media(max-width:900px){#rede{top:auto;bottom:calc(98px + env(safe-area-inset-bottom));font-size:12.5px;max-width:92vw}}
+@media(max-width:900px){#rede{top:auto;bottom:calc(98px + env(safe-area-inset-bottom));font-size:14px;max-width:92vw}}
 @media(max-width:900px){body:has(#rede.off) #toast{bottom:calc(142px + env(safe-area-inset-bottom))}}
 
 /* Estado do sistema */
@@ -253,7 +253,7 @@ main{margin-inline:auto;padding-top:18px}
 #main .tipos a{flex:none;padding:8px 14px;border-radius:9px;font-size:14px;color:var(--mute);text-decoration:none}
 #main .tipos a.on{color:var(--ink);font-weight:600;background:color-mix(in srgb,var(--arG) 16%,transparent)}
 #main [data-det=painelMais]>summary{font-size:16px;color:var(--ink);min-height:44px}
-@media(max-width:650px){#main .tipos a{padding:9px 9px;font-size:13px}}
+@media(max-width:650px){#main .tipos a{padding:9px 9px;font-size:14px}}
 /* Produtos: os três tipos sempre à vista, em duas linhas se for preciso */
 #main .tipos.produtos a{display:flex;align-items:center;justify-content:center;text-align:center;min-height:44px;line-height:1.2}
 @media(max-width:650px){#main .tipos.produtos{display:grid;grid-template-columns:repeat(3,minmax(min-content,1fr));overflow:visible}#main .tipos.produtos a{padding:6px 4px}}

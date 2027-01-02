@@ -9,7 +9,7 @@ const tipos={tratamentos:'Tratamento',trabalhos:'Trabalho',registos:'Observaçã
 const parcs=x=>x.parcelas?.length&&Array.isArray(x.parcelas)?x.parcelas:x.parcela?[x.parcela]:[];
 const nomes=x=>parcs(x).length>1&&parcs(x).length>=S.parcelas.size?'Todo o pomar':parcs(x).map(k=>S.parcelas.get(k)?.nome||'Parcela removida').join(' · ')||(x.valor!==undefined?'Toda a exploração':x.maquina&&x.litros!==undefined?x.maquina:'');
 const numero=(n,u)=>n!=null&&n!==''?fn(+n,2).replace(/,00$/,'')+' '+u:'';
-const isNota=x=>{const r=isDe(x),on=r.fim&&r.fim>=today();const s=r.falta.filter(l=>l.sazonal);return [s.length?isFalta(s)+': '+isNomes(s):r.falta.length?isFalta(r.falta):'',on?'IS até '+fdate(r.fim):''].filter(Boolean).join(' · ')};
+const isNota=x=>{const r=isDe(x),on=r.fim&&r.fim>=today();const s=r.falta.filter(l=>l.sazonal);return [s.length?isFalta(s)+': '+isNomes(s):r.falta.length?isFalta(r.falta):'',on?'Não colher até '+fdate(r.fim):''].filter(Boolean).join(' · ')};
 function detalhe(k,x){
  const medidas={ocorrencias:[x.tipo,numero(x.estragos,'% de estragos'),x.fotos?.length?x.fotos.length+(x.fotos.length>1?' fotografias':' fotografia'):''],maquinas:[x.tipo,x.maquina,numero(x.horas,'h no contador'),numero(x.litros,'L'),numero(x.custo,'€')],regas:[numero(x.horas,'h'),numero(x.mm,'mm'),numero(x.m3,'m³')],producoes:[numero(x.palotes,'palotes'),numero(x.kg,'kg')||'quilos por confirmar'],despesas:[x.tipo,numero(x.valor,'€')||'valor por confirmar',x.fornecedor],
   tratamentos:[x.produtos?.length?x.produtos.length+' prod.':x.produto,numero(x.caldaTotal,'L'),x.alvo,k==='tratamentos'&&x.estado!=='Planeado'?isNota(x):''],
@@ -24,13 +24,15 @@ function linha({k,x},curta=false){
  const nota=detalhe(k,x),al=contaTags(alertas(k,x));
  return `<button class="diLinha" data-ficha="${k}" data-chave="${esc(x.id)}">
  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="${MOD[k].ic}"/></svg>
- <span><b>${tipos[k]}</b>${x.estado==='Planeado'?' <em>Planeado</em>':''} ${esc(nomes(x))}
+ <span><b>${tipos[k]}</b>${x.estado==='Planeado'?' <em>Planeado</em>':x.curso?' <em>A decorrer</em>':''} ${esc(nomes(x))}
  ${nota?'<small>'+esc(nota)+'</small>':''}${al?'<small>'+al+'</small>':''}</span>
  <time>${esc(curta&&x.data?fdate(x.data):x.hora||'')}</time><span aria-hidden="true">›</span></button>`;
 }
+const dia=t=>{const d=new Date(t);return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`},apontadas=()=>operacoes().filter(({x})=>x._upd&&!x.hist&&dia(x._upd)===today());
+export const contaHoje=()=>({apontadas:apontadas().length,feitas:operacoes().filter(({x})=>x.data===today()&&x.estado!=='Planeado'&&!x.curso).length});
 export function hoje(){
  // o que se apontou hoje, seja de que dia for: serve para rever à noite e corrigir o que ficou mal
- const dia=t=>{const d=new Date(t);return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`},H=operacoes().filter(({x})=>x._upd&&!x.hist&&dia(x._upd)===today()).sort((a,b)=>b.x._upd-a.x._upd);
+ const H=apontadas().sort((a,b)=>b.x._upd-a.x._upd);
  if(H.length)return `<section class="card diRec" id="diHoje"><div class="diHead"><h2>Apontou hoje (${H.length})</h2><a href="#caderno">Ver caderno ↗</a></div><p class="note">Confirme antes de fechar o dia. Toque para corrigir.</p>${H.slice(0,12).map(z=>linha(z,true)).join('')}${H.length>12?`<p class="note">E mais ${H.length-12} no caderno.</p>`:''}</section>`;
  return '';
 }
@@ -43,9 +45,9 @@ const op=(id,t,val)=>`<option value="${esc(id)}" ${val===id?'selected':''}>${esc
 export function caderno(){
  return `<div class="top"><div><h1>Caderno de campo</h1><p>Todas as operações por dia e por pomar</p></div><button class="btn p" data-voz>Ditar ou escrever</button></div>
  <section class="card"><div class="diFiltros">
- <select aria-label="Pomar" data-filtro="parcela"><option value="">Todos os pomares</option>${all('parcelas').map(p=>op(p.id,p.nome,filtros.parcela)).join('')}</select>
- <select aria-label="Operação" data-filtro="tipo"><option value="">Todas as operações</option>${Object.entries(tipos).map(([k,t])=>op(k,t,filtros.tipo)).join('')}</select>
- <input type="month" aria-label="Mês" data-filtro="mes" value="${esc(filtros.mes)}">
+ <select aria-label="Pomar" data-filtro="parcela"><option value="">Pomar: todos</option>${all('parcelas').map(p=>op(p.id,p.nome,filtros.parcela)).join('')}</select>
+ <select aria-label="Operação" data-filtro="tipo"><option value="">Tipo: todos</option>${Object.entries(tipos).map(([k,t])=>op(k,t,filtros.tipo)).join('')}</select>
+ <select aria-label="Mês" data-filtro="mes"><option value="">Mês: todos</option>${[...new Set(operacoes().map(({x})=>(x.data||'').slice(0,7)).filter(Boolean))].map(k=>op(k,new Date(k+'-15T12:00').toLocaleDateString('pt-PT',{month:'short',year:'numeric'}).replace('.','').replace(' de ',' '),filtros.mes)).join('')}</select>
  <button class="btn" id="diLimpar">Limpar</button></div><div id="diLista"></div></section>`;
 }
 export function ligarCaderno(m,abrir){

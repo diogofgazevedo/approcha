@@ -6,8 +6,8 @@ import {alertCard,alertOn} from './alertas.js';
 import {MPP,ORTO,aReal,geoOf,mCol,mParcs,mapBounds,o2px,polys} from './parcelas.js';
 import {seasonStart,setMetEst,setMetDia,setFrEst,setFrMod,PV,WTXT,fcTxt,frioData,necOf,prevAlerts,prevAnalysis,prevStrip,updTxt} from './meteo.js';
 import {openFrase} from './frase.js';
-import {diaCard} from './dia.js';
-import {emptyBox,pname,render} from './main.js';
+import {antesCards,diaCard,resumoDia} from './dia.js';
+import {REDE,emptyBox,pname,render} from './main.js';
 import {stockBaixo} from './stock.js';
 import {ondeTxt} from './registos.js';
 import {isAtivos,isFalta} from './tratamentos.js';
@@ -94,6 +94,8 @@ function vPainel(){
   ${prox.length?`<div class="steps" style="margin-top:12px">${prox.map(([t,d,h,c_])=>`<a class="step" href="#${h}" style="text-decoration:none;color:inherit"><span>${t}</span><span class="tag ${c_}">${d}</span></a>`).join('')}</div>`:'<p class="note">Sem trabalhos planeados nem intervalos de segurança a decorrer.</p>'}
   <div class="row" style="margin-top:12px;gap:6px">${pri.novos.map(k=>`<button class="btn sm" data-new="${k}">+ ${MOD[k].sing}</button>`).join('')}<a class="btn sm" href="#stock">Ver stock</a></div></div>`};
  return `${heroCard()}
+ ${antesCards()}
+ ${resumoDia(REDE.n)}
  ${ativos?alertCard():''}
  ${diaCard()}
  <div id="pHoje"></div>
@@ -106,20 +108,22 @@ function vPainel(){
 /* ---------- Lembretes de observação ---------- */
 // Depois de uma infeção, o modelo só se confirma indo ver. Aqui fica o que está à espera de confirmação.
 function lembCard(){
- const est=stationOf();let L=[];try{L=lembretes(est)}catch(e){console.error(e)}
- if(!L.length)return '';
+ const est=stationOf();let L0=[];try{L0=lembretes(est)}catch(e){console.error(e)}
+ if(!L0.length)return '';
+ // uma ida ao pomar responde a todas as infeções da mesma doença: um cartão por doença, com a mais forte à frente
+ const L=[...L0.reduce((m,a)=>m.set(a.k,[...(m.get(a.k)||[]),a]),new Map()).values()];
  const dn=d=>d===today()?'hoje':d===addD(today(),-1)?'ontem':fdate(d).slice(0,5);
  return `<div class="card alc"><div class="row" style="justify-content:space-between;align-items:center"><h2 style="margin:0">Ir ver no pomar <span class="alnum">${L.length}</span></h2><a class="btn sm" href="#registos">Observações</a></div>
- ${(I=>`<div class="all">${I.slice(0,2).join('')}</div>${I.length>2?`<details class="mais lembMais"><summary>Ver mais ${I.length-2}</summary><div class="all">${I.slice(2).join('')}</div></details>`:''}`)(L.map(a=>{
-  const nota=`Confirmar a infeção de ${a.nome.toLowerCase()} de ${fdate(a.ini)}${a.fim!==a.ini?' a '+fdate(a.fim):''}.`;
-  const quando=a.k==='fogo'&&a.sint?`sintomas esperados desde ${dn(a.sint)}`:`sintomas esperados de ${dn(a.de)} a ${dn(a.ate)}`;
+ ${(I=>`<div class="all">${I.slice(0,2).join('')}</div>${I.length>2?`<details class="mais lembMais"><summary>Ver mais ${I.length-2}</summary><div class="all">${I.slice(2).join('')}</div></details>`:''}`)(L.map(G=>{const a=G[0],quando=x=>fdate(x.ini).slice(0,5)+(x.fim!==x.ini?' a '+fdate(x.fim).slice(0,5):''),lista=G.map(quando).join(' e ');
+  const nota=`Confirmar ${G.length>1?'as infeções':'a infeção'} de ${a.nome.toLowerCase()} de ${G.map(x=>fdate(x.ini)+(x.fim!==x.ini?' a '+fdate(x.fim):'')).join(' e ')}.`;
+  const ver={ped:'manchas escuras nas folhas e nos frutos',stem:'manchas castanhas nas folhas e nos frutos',fogo:'rebentos secos, como queimados'}[a.k];
   return `<div class="alr n${a.lv===2?1:0}"><span class="ali t${a.lv===2?1:0}"><svg viewBox="0 0 24 24"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7-10-7-10-7z M12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6z"/></svg></span>
-  <div class="alt"><b>${a.nome}: ver se apareceram sintomas</b><span>Infeção ${a.lv===2?'forte':'leve'} a ${fdate(a.ini)}${a.fim!==a.ini?' (até '+fdate(a.fim)+')':''} · ${quando}. Diga o que viu — mesmo que esteja limpo, que é isso que acerta o modelo.</span></div>
+  <div class="alt"><b>${a.nome}: ir ver ao pomar</b><span>Procure ${ver}. Diga o que viu, mesmo que esteja limpo.</span><details class="mais"><summary>Porquê</summary><p>O tempo foi favorável à doença em ${lista}${a.lv===2?', com infeção forte':''}. É agora que os sintomas se devem ver${a.k==='fogo'&&a.sint?`, desde ${dn(a.sint)}`:`, de ${dn(G.map(x=>x.de).sort()[0])} a ${dn(G.map(x=>x.ate).sort().pop())}`}.</p></details></div>
   <div class="albt">
    <button class="btn sm p" data-lbalvo="${esc(a.alvo)}" data-lbnota="${esc(nota)}">Registar</button>
    <button class="btn sm" data-lbalvo="${esc(a.alvo)}" data-lbniv="0" data-lbnota="${esc(nota+' Sem sintomas.')}">Está limpo</button>
-   <button class="btn sm" data-lbx="${esc(a.key)}" aria-label="Dispensar este lembrete" title="Dispensar">×</button></div></div>`}))}
- <p class="note" style="margin:8px 0 0">O lembrete aparece quando os sintomas deviam ver-se (pedrado ${INCUB.ped[0]}–${INCUB.ped[1]} dias depois da infeção, estenfiliose ${INCUB.stem[0]}–${INCUB.stem[1]}, fogo bacteriano na data que o Maryblyt calcula) e desaparece sozinho ao fim de ${7} dias de folga.</p></div>`}
+   <button class="btn sm" data-lbx="${esc(G.map(x=>x.key).join(' '))}" aria-label="Dispensar este lembrete" title="Dispensar">×</button></div></div>`}))}
+</div>`}
 // Acerto dos modelos com o que se viu no pomar (página Modelos)
 function confCard(){
  const est=stationOf(),y=String(new Date().getFullYear());let R=[];try{R=confObs(est,y)}catch(e){console.error(e)}

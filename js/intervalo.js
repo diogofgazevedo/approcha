@@ -98,7 +98,7 @@ function contraUso(e,d){
  return d.tipo==='desconhecido'&&e.dias===0&&!/^[-–\s|]*$/.test(String(d.txt||'').split('/')[0])?{t:`registado ${esc}, mas ${diz}, sem explicar`,dias:null}:null}
 
 // Cada fitofármaco de um tratamento, com as parcelas que o levaram (todas as da passagem, se ainda não estiver confirmado).
-//  falta: impede de dizer «IS cumprido» · motivo: o registo contraria a DGAV · sazonal: é desta época e dá aviso
+//  falta: impede de dizer «Intervalo cumprido» · motivo: o registo contraria a DGAV · sazonal: é desta época e dá aviso
 export function isProdutos(x,hoje,parcela='',dgav=()=>null){
  const ps=(x.produtos||[]).filter(p=>!p.tp&&p.nome),sabe=Math.max(0,...ps.map(p=>isLinha(p).dias||0)),geral=numero(x.is)||0;
  return ps.filter(p=>abrange(x,p,parcela)).map(p=>{

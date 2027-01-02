@@ -1,6 +1,8 @@
 # Estado do projeto — 31-12-2026
 
-**Por publicar (ramo `claude/revisao-codex-35`, cache `approcha-v13`): os 35 casos do Codex.** Na v12 falhavam 22. O mais grave: uma observação em várias parcelas ficava só numa (v11 e v12; `fotos.guardar` dava o mesmo identificador a todas). Testes em `testes/diario-35.mjs`.
+**Publicado a 2-1-2027 (cache `approcha-v13`): simplificação para o dia a dia.** Versão anterior, para reverter: `803f3f9`. Parcelas lembradas no mesmo dia, rascunhos «Ficou por guardar», começar/terminar regas e trabalhos, «O meu dia», apagar na ficha, doses com total, alertas em palavras simples, letras maiores, listas do mais recente para o mais antigo. Testes em `testes/dia-a-dia.mjs`. Por confirmar num telemóvel real.
+
+**Na mesma publicação: os 35 casos do Codex.** Na v12 falhavam 22. O mais grave: uma observação em várias parcelas ficava só numa (v11 e v12; `fotos.guardar` dava o mesmo identificador a todas). Testes em `testes/diario-35.mjs`.
 
 **Publicado a 2-1-2027 (cache `approcha-v12`): segunda revisão do registo.** Versão anterior, para reverter: `0421b3e`. Cada quantidade fica com a sua parcela, «menos na…» exclui, nada do que se dita se perde (nota), Ocorrências e Máquinas, colheita por linhas, aviso ao fechar sem guardar, registos iguais, «Apontou hoje» no Painel.
 
