@@ -45,6 +45,19 @@ caso('R07b','apagado num aparelho e mudado noutro sem rede: a mudança não se p
 caso('R08','rega em duas parcelas e a app fecha durante o primeiro envio',async()=>{
  const p=await app();await falso(p,{atrasoEscrita:900});await abre(p,'regas');await marca(p,['p1','p2']);await poe(p,{horas:2});await p.click('#fs');await p.waitForTimeout(250);await reabre(p);
  assert.deepEqual((await aqui(p,'regas')).map(x=>x.parcela).sort(),['p1','p2']);assert.ok(await espera(async()=>(await db(p,'regas')).length===2));await fim(p)});
+// a leitura da lista começa antes de o envio acabar: o que acabou de chegar ao servidor não pode faltar no ecrã
+for(const[n,at]of[['lista lenta',{regas:600}],['lista muito lenta',{regas:1500}]])caso('R08b','reabrir com envios por acabar, '+n,async()=>{
+ const p=await app({regas:[r({id:'r0'})]});await p.waitForTimeout(1700);await falso(p,{atrasoEscrita:3000});await larga(p,'regas',r());await larga(p,'regas',r({id:'r2'}));await p.waitForTimeout(150);await reabre(p,{atraso:at,atrasoEscrita:60});
+ const ids=async()=>(await aqui(p,'regas')).map(x=>x.id).sort().join();assert.ok(await limpa(p));for(let i=0;i<12;i++){assert.equal(await ids(),'r0,r1,r2');await p.waitForTimeout(150)}await fim(p)});
+for(const copia of[false,true])caso('R08d','envio aceite antes de a lista abrir, '+(copia?'com':'sem')+' cópia no aparelho',async()=>{
+ const p=await app(copia?{regas:[r({id:'r0'})]}:{});await p.waitForTimeout(copia?1700:0);await falso(p,{atrasoEscrita:3000});await larga(p,'regas',r());await larga(p,'regas',r({id:'r2'}));await p.waitForTimeout(150);
+ // o servidor aceita logo e a leitura da lista demora
+ await reabre(p,{atraso:{regas:900}});assert.ok(await limpa(p));const n=copia?3:2;if(!copia)await espera(async()=>(await aqui(p,'regas')).length===n,3000);assert.equal((await aqui(p,'regas')).length,n);await fim(p)});
+caso('R05b','a criação chegou sem resposta e outro aparelho já a mudou: repetir não a desfaz',async()=>{
+ const p=await app();await falso(p,{perdeResposta:true});await larga(p,'regas',r());await p.waitForTimeout(200);await p.evaluate(()=>{const o=window.__FALSO.db.regas[0];window.__FALSO.db.regas[0]={...o,notas:'do outro'}});await p.evaluate(()=>dispatchEvent(new Event('online')));
+ assert.ok(await limpa(p));const[x]=await db(p,'regas');assert.equal(x.horas,2);assert.ok(x.notas==='do outro'||x.conflito?.some(c=>c.outro==='do outro'),JSON.stringify(x));await fim(p)});
+caso('R08c','enviado e fechado logo a seguir: sem rede ainda se vê',async()=>{
+ const p=await app();await p.waitForTimeout(1700);await grava(p,'regas',r());assert.ok(await limpa(p));await reabre(p,{offline:true});assert.equal((await aqui(p,'regas','r1'))?.horas,2);await fim(p)});
 caso('R09','sem rede, 2, 3 e 4 horas: segue só a versão final',async()=>{
  const p=await app();await falso(p,{offline:true});for(const n of[2,3,4])await grava(p,'regas',r({horas:n}));assert.equal((await porFila(p)).length,1);await reabre(p);assert.ok(await espera(async()=>await h(p)===4));assert.equal(await p.evaluate(()=>window.__FALSO.escritas),1);await fim(p)});
 caso('R10','dois aparelhos: o que chega do outro não tapa o que aqui está por enviar',async()=>{

@@ -89,29 +89,38 @@ function criarBD(){
    agendar(c);guardarCopia(c);
   }).subscribe();
  }
- const gT={};const guardarCopia=c=>{clearTimeout(gT[c]);gT[c]=setTimeout(()=>cache.has(c)&&IDB.gravarCol(c,cache.get(c),vDe(c)),1500)};
+ const gT={};const guardarCopia=c=>{clearTimeout(gT[c]);gT[c]=setTimeout(()=>{delete gT[c];cache.has(c)&&IDB.gravarCol(c,cache.get(c),vDe(c))},1500)};
+ // ao fechar ou sair da app, a cópia grava-se já
+ const gravarJa=()=>{for(const c in gT){clearTimeout(gT[c]);delete gT[c];if(cache.has(c))IDB.gravarCol(c,cache.get(c),vDe(c))}};window.addEventListener('pagehide',gravarJa);
  const local=(c,id,d)=>{if(!cache.has(c))return;vDe(c).delete(id);if(d===undefined)cache.get(c).delete(id);else cache.get(c).set(id,d);agendar(c);guardarCopia(c)};
  // ---- fila ----
  // P: o que está por enviar, por chave. n: a versão exata que se escreveu. b/v: o registo e a versão do servidor de que se partiu.
  // `erro`: o servidor recusou; fica guardado e só se tenta outra vez a pedido ou ao reabrir.
- const P=new Map(),toc=new Map();let seq=0,pede=false;
+ const P=new Map(),toc=new Map(),ult=new Map();let seq=0,pede=false;
  const recontar=()=>{nFila=P.size;nErro=[...P.values()].filter(x=>x.erro).length};
  const lerFila=async()=>{const ini=performance.now(),vivo=x=>x&&(x.solto||x.g>=ini),L=await IDB.fila(),K=new Set(L.map(x=>x.k));for(const x of L)if(!vivo(P.get(x.k)))P.set(x.k,x);for(const[k,x]of P)if(!K.has(k)&&!vivo(x))P.delete(k);recontar();return[...P.values()].sort((a,b)=>a.t-b.t)};
  const pronto=lerFila();
+ // ult: o que foi aceite antes de a lista da coleção estar aberta. A cópia do aparelho e a leitura em curso ainda não o têm.
+ const porUlt=(c,m,v,vale=()=>true)=>{for(const[k,u]of ult)if(u.c===c){if(!vale(u.id));else if(u.d===null)m.delete(u.id),v.delete(u.id);else{m.set(u.id,u.d);u.v==null?v.delete(u.id):v.set(u.id,u.v)}ult.delete(k)}};
  // o servidor respondeu a x. nv/dados: o que lá ficou
  async function fechar(x,nv,dados=x.dados){
   const base={v:nv??null,b:dados},junto=dados!==x.dados;
   const y=P.get(x.k);
   if(y&&y.n!==x.n)P.set(x.k,{...y,...(junto?{v:-1,b:x.dados}:base)});
   else if(y){P.delete(x.k);toc.set(x.k,performance.now());
-   if(cache.has(x.c)){const m=cache.get(x.c);if(dados===null)m.delete(x.id),vDe(x.c).delete(x.id);else{if(junto)m.set(x.id,dados),agendar(x.c);nv==null?vDe(x.c).delete(x.id):vDe(x.c).set(x.id,nv)}guardarCopia(x.c)}}
-  recontar();try{await IDB.fecharNaFila(x.k,x.n,null,junto?{v:-1,b:x.dados}:base)}catch(e){}}
+   if(cache.has(x.c)){const m=cache.get(x.c);if(dados===null)m.delete(x.id),vDe(x.c).delete(x.id);else{if(junto)m.set(x.id,dados),agendar(x.c);nv==null?vDe(x.c).delete(x.id):vDe(x.c).set(x.id,nv)}guardarCopia(x.c)}else ult.set(x.k,{c:x.c,id:x.id,d:dados,v:nv})}
+  recontar();
+  // a cópia do aparelho fica com ele antes de sair da fila: fechar já a app, sem rede, não o esconde
+  if(cache.has(x.c)&&!P.has(x.k)&&![...P.values()].some(y=>y.c===x.c))await IDB.gravarCol(x.c,cache.get(x.c),vDe(x.c));
+  try{await IDB.fecharNaFila(x.k,x.n,null,junto?{v:-1,b:x.dados}:base)}catch(e){}}
  // Um envio. Um registo que já existia só se muda se ninguém lhe tiver mexido; senão lê-se o que lá está e juntam-se as duas versões.
  async function enviarUm(x){
   const T=()=>sb.from('docs'),este=q=>q.eq('colecao',x.c).eq('id',x.id),linha={colecao:x.c,id:x.id};
   const falha=e=>{throw e};
-  if(!x.b&&x.dados!==null){const{data,error}=await T().upsert({...linha,dados:x.dados},{onConflict:'colecao,id'}).select('id,versao');if(error)falha(error);return fechar(x,data?.[0]?.versao)}
-  let v=x.v,d=x.dados,b=x.b;
+  let v=x.v;
+  // novo: só cria. Se já lá está (a resposta anterior perdeu-se), compara-se como outro qualquer
+  if(!x.b&&x.dados!==null){const{data,error}=await T().upsert({...linha,dados:x.dados},{onConflict:'colecao,id',ignoreDuplicates:true}).select('id,versao');if(error)falha(error);if(data?.length)return fechar(x,data[0].versao);v=-1}
+  let d=x.dados,b=x.b;
   for(let i=0;i<6;i++){
    if(v!=null&&v!==-1){const{data,error}=d===null?await este(T().delete()).eq('versao',v).select('id'):await este(T().update({dados:d})).eq('versao',v).select('id,versao');
     if(error)falha(error);if(data?.length)return fechar(x,data[0].versao,d)}
@@ -159,7 +168,7 @@ function criarBD(){
  // ao voltar a rede: enviar a fila e trazer de novo as coleções
  async function refrescar(){await enviar();if(offline)return;for(const c of ouvintes.keys())ler(c,true)}
  window.addEventListener('online',()=>refrescar());
- document.addEventListener('visibilitychange',()=>{if(!document.hidden&&(offline||nFila))refrescar()});
+ document.addEventListener('visibilitychange',()=>{if(document.hidden)gravarJa();else if(offline||nFila)refrescar()});
  setInterval(()=>{if(nFila>nErro&&navigator.onLine)enviar()},60000);
  async function ler(c,silencioso){
   try{const ini=performance.now(),tocado=id=>P.has(c+'|'+id)||toc.get(c+'|'+id)>=ini,   /* mudou aqui enquanto se lia */
@@ -167,6 +176,7 @@ function criarBD(){
    for(const id of antes)if(!ids.has(id)&&!tocado(id)){m.delete(id);v.delete(id)}              // apagado noutro sítio
    for(const r of docs)if(!tocado(r.id)&&!(v.get(r.id)>r.versao)){m.set(r.id,r.dados);r.versao==null?v.delete(r.id):v.set(r.id,r.versao)}   // o tempo real pode já ter trazido uma versão mais nova
    await pronto;const ag=cache.get(c);for(const k of toc.keys())if(k.startsWith(c+'|')){const id=k.slice(c.length+1);if(tocado(id)&&ag)ag.has(id)?m.set(id,ag.get(id)):m.delete(id)}
+   porUlt(c,m,v,tocado);
    for(const x of P.values())if(x.c===c){if(x.dados===null)m.delete(x.id);else m.set(x.id,x.dados)}
    cache.set(c,m);offline=false;estado();avisar(c);IDB.gravarCol(c,m,v)}
   catch(e){if(semRede(e)&&cache.has(c)){offline=true;estado();if(!silencioso)avisar(c,true)}else if(!silencioso)for(const x of ouvintes.get(c)||[])x.err(e)}
@@ -235,7 +245,7 @@ function criarBD(){
     const o={ok,err:err||(()=>{})};const novo=!ouvintes.has(c);if(novo)ouvintes.set(c,new Set());ouvintes.get(c).add(o);
     ligarTempoReal();
     if(cache.has(c))setTimeout(()=>ok(snap(c,offline)),0);
-    else if(novo)(async()=>{const gv=await IDB.lerCol('versoes:'+c),g=await IDB.lerCol(c);/* versões primeiro: outro separador pode gravar a meio */if(g&&!cache.has(c)){versoes.set(c,new Map(Object.entries(gv||{})));const m=new Map(Object.entries(g));await pronto;for(const x of P.values())if(x.c===c){if(x.dados===null)m.delete(x.id);else m.set(x.id,x.dados)}cache.set(c,m);avisar(c,true)}ler(c)})();
+    else if(novo)(async()=>{const gv=await IDB.lerCol('versoes:'+c),g=await IDB.lerCol(c);/* versões primeiro: outro separador pode gravar a meio */if(g&&!cache.has(c)){versoes.set(c,new Map(Object.entries(gv||{})));const m=new Map(Object.entries(g));await pronto;porUlt(c,m,vDe(c));for(const x of P.values())if(x.c===c){if(x.dados===null)m.delete(x.id);else m.set(x.id,x.dados)}cache.set(c,m);avisar(c,true)}ler(c)})();
     return()=>ouvintes.get(c)?.delete(o);
    }
   }}
