@@ -28,7 +28,7 @@ const segredos=x=>assert.doesNotMatch(JSON.stringify(x),/seg(App|Key|Vigia|Rel|B
 
 test('sombra: mesmo com todas as chaves, nunca fala com o Supabase nem lança o GitHub; o publicado está em sombra',async()=>{
  for(const modo of['sombra',null,'','Definitivo']){const m=mundo(modo);m.base.sync=T0-9*60*MIN;const antes=JSON.stringify(m.base);await m.passo(8);assert.equal(JSON.stringify(m.base),antes);assert.deepEqual(m.lancados,[]);assert.deepEqual([...new Set(m.pedidos)].sort(),['GET api.ecowitt.net','GET api.github.com'])}
- assert.match(fs.readFileSync('worker-tempo/wrangler.jsonc','utf8'),/"MODO": "sombra"/);
+ assert.match(fs.readFileSync('worker-tempo/wrangler.jsonc','utf8'),/"MODO": "definitivo"/);
  const m=mundo();delete m.env.SUPABASE_SERVICE_KEY;const r=await m.passo();assert.ok(!m.pedidos.some(p=>/b\.test/.test(p)));assert.deepEqual(r.faltam,['SUPABASE_SERVICE_KEY'],'sem a chave comporta-se como sombra e diz o que falta');
 });
 test('normal: grava de 15 em 15 min, com o canal da folha escolhido na app, e poucos pedidos',async()=>{

@@ -1,7 +1,6 @@
 # Fase 2 — tempo atual na Cloudflare
 
-**Estado: ensaio em modo sombra a decorrer, de 22-12-2026 10:00 a 24-12-2026 10:00.** Primeiras passagens confirmadas nas duas estações. CPU às 10:30 de 22-12: 1 ms, 8 invocações, zero erros (visto pelo dono).
-A passagem definitiva **só com nova aprovação do dono**.
+**Estado: modo definitivo desde 2-1-2027, aprovado pelo dono.** Ensaio final (26-12 a 2-1): 673 de 673 passagens, nenhuma interrompida, 28 pares à mesma hora sem diferenças; GitHub 187 de 673, mediana de 54 min entre leituras. CPU P99 por ver no painel da Cloudflare. Ensaio inicial: 22-12-2026 a 24-12-2026. Primeiras passagens confirmadas nas duas estações. CPU às 10:30 de 22-12: 1 ms, 8 invocações, zero erros (visto pelo dono).
 
 Objetivo: tempo atual mesmo de 15 em 15 min (o GitHub salta ~70 % das execuções agendadas) e um aviso se o GitHub parar.
 Histórico, previsão, modelos e alertas continuam no GitHub, com o mesmo código.
@@ -30,7 +29,7 @@ humectação foliar presente sempre que a ILAMAS22 responde; CPU abaixo de 10 ms
 Pedido pelo dono para a avaliação final: picos de CPU (Metrics, P99 e máximo, não só a mediana), regularidade das recolhas e consumo previsto
 depois da passagem definitiva **com a escrita no Supabase** (pedidos, tráfego, linhas), tudo dentro dos planos gratuitos.
 
-## Passagem definitiva (código pronto e desligado; por aprovar)
+## Passagem definitiva (ativa desde 2-1-2027)
 O código está no ramo `claude/gifted-hawking-cmf58s`. Sem `MODO=definitivo` **e** os segredos próprios, o Worker continua em sombra (`testes/mista.mjs`).
 
 | Falha | Quem cobre | Aviso |

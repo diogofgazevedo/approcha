@@ -38,5 +38,5 @@ test('aviso: aos 30, 14, 7, 3 e 1 dias, uma vez cada, de dia; token novo recome�
 });
 test('/credenciais só com assinatura válida',async()=>{const s=String(Math.floor(Date.now()/1e3)),as=k=>`Sombra ${s}.${createHmac('sha256',k).update('approcha-tempo:'+s).digest('hex')}`,pede=(a,method='GET')=>W.fetch(new Request('https://x.test/credenciais',{method,headers:a?{Authorization:a}:{}}),{RELATORIO_SECRET:'segRel'});
  for(const[a,m]of[[null],[as('outro')],[as('segRel'),'POST']])assert.equal((await pede(a,m)).status,404);const r=await pede(as('segRel'));assert.equal(r.status,200);assert.equal((await r.json()).SUPABASE_SERVICE_KEY.existe,false)});
-test('o Worker publicado sabe o endereço da base (é público, o mesmo da app) e está em sombra',async()=>{const fs=await import('node:fs'),l=f=>fs.readFileSync(f,'utf8'),w=l('worker-tempo/wrangler.jsonc'),u=/"SUPABASE_URL": "([^"]+)"/.exec(w)[1];
- assert.ok(l('js/config.js').includes(u));assert.doesNotMatch(w,/"MODO": "definitivo"/)});
+test('o Worker publicado sabe o endereço da base (é público, o mesmo da app) e está em modo definitivo',async()=>{const fs=await import('node:fs'),l=f=>fs.readFileSync(f,'utf8'),w=l('worker-tempo/wrangler.jsonc'),u=/"SUPABASE_URL": "([^"]+)"/.exec(w)[1];
+ assert.ok(l('js/config.js').includes(u));assert.match(w,/"MODO": "definitivo"/)});

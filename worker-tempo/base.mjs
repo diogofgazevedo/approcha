@@ -1,6 +1,6 @@
 import{juntar,iguais}from'./leituras.mjs';
 // Passagem definitiva: gravar o tempo atual na base e servir de relógio ao GitHub. Só corre com MODO=definitivo e as chaves
-// próprias (docs/FASE2.md). Em sombra, que é o que está publicado, nada disto é chamado (testes/mista.mjs verifica-o).
+// próprias (docs/FASE2.md). Em sombra nada disto é chamado (testes/mista.mjs verifica-o).
 const MIN=60e3;
 export const SYNC=50*MIN,ESPERAS=[0,15,30,60].map(m=>m*MIN);
 export const definitivo=env=>env.MODO==='definitivo'&&!!(env.SUPABASE_URL&&env.SUPABASE_SERVICE_KEY&&env.SUPABASE_DONO);
