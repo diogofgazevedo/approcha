@@ -20,7 +20,7 @@ export const GRUPOS={
  // tratamentos, produtos e autorizações, folha molhada, rótulos, rega, aplicações, balanços e observações
  campo:['revisao-app.cjs','revisao-apv.mjs','intervalo-app.mjs','informar-app.mjs','registo-app.mjs','catalogo-app.mjs','folha-app.cjs','rotulo-app.cjs','alertas-app.cjs','extremos-fichas.mjs'],
  // cópias e restauro, sincronização entre aparelhos e funcionamento sem rede
- dados:['copia-app.cjs','restauro-app.mjs','sincronizar-app.cjs','offline-app.cjs','push-app.cjs','revisao-codex.mjs?','extremos-sinc.mjs']
+ dados:['copia-app.cjs','restauro-app.mjs','sincronizar-app.cjs','offline-app.cjs','push-app.cjs','revisao-codex.mjs?','extremos-sinc.mjs','perguntas.mjs']
 };
 // não são testes: dados inventados, base falsa, este ficheiro e avaliações feitas à mão
 export const AUXILIARES=['extremo.mjs','antigo.mjs','dados.mjs','demo.mjs','grupo.mjs','supabase_falso.js','avaliar-fotos.cjs','avaliar-metricas.cjs','avaliar-texto.cjs','tesseract-real.cjs'];

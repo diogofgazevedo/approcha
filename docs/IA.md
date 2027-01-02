@@ -52,3 +52,12 @@ A chamada pelo binding `env.AI` e o Worker publicado ainda não foram testados.
 `git checkout aff5c78 -- css/estilo.css js/main.js js/registos.js js/stock.js js/util.js`, subir `V` em `sw.js`,
 commit e `git push origin main`. Os módulos novos ficam sem uso e a base de dados não precisa de nada. No CI, só o
 passo `testes/rotulo-app.cjs` passa a falhar (o botão do leitor deixa de existir).
+
+## Perguntas sobre o pomar: ensaio (2-1-2027, só dados inventados; nenhum ecrã o usa)
+A IA só traduz a pergunta num plano (JSON: consulta, parcelas, período…). `js/perguntas.js` valida o plano, faz as contas com as funções que a app
+já usa e escreve a resposta, com os registos de onde saiu e a pergunta «como foi entendida». A IA nunca vê registos, quilos nem euros: recebe a
+pergunta, a data e os nomes de parcelas, produtos e tipos. Não aconselha produtos nem doses e não escreve nada.
+Mistral Small 3.1 (o mesmo dos rótulos) contra Llama 3.3 70B, respostas certas à primeira: 1.º lote 24/30 e 25/30; 2.º lote (perguntas nunca vistas) 19/24 e
+16/24; 3.º lote (idem, só Mistral) 10/11. Planos do Mistral certos nos dois lotes novos: 35/35. ~32-35 Neurons por pergunta (contra 48), ~1,5 a 2 s.
+As falhas de conta foram corrigidas e ficaram em `testes/perguntas.mjs` com os planos guardados. Repetir: `testes/ensaios/perguntas.mjs`.
+Falta, se o dono quiser avançar: tarefa `agro.perguntar` no Worker, ecrã, `IA_UTILIZADORES`, e medir com perguntas dele.

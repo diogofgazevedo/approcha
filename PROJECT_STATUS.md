@@ -1,5 +1,7 @@
 # Estado do projeto — 31-12-2026
 
+**Ramo `claude/perguntas` (por cima de `claude/sem-virgulino`):** ensaio das perguntas à IA com dados inventados, sem ecrã (`js/perguntas.js`, resultados em `docs/IA.md`).
+
 **Por publicar (ramo `claude/sem-virgulino`, cache `approcha-v19`): sai o Virgulino** (botão do topo e nome). «Ditar ou escrever» fica no Hoje, em Registar e no Caderno. Por decidir com o dono: o que deve fazer o assistente de IA.
 
 **Publicado a 2-1-2027 (cache `approcha-v18`): a campanha acaba uma semana depois da última apanha**, em tratamentos, custos e época do fruto. Só muda contas; nenhum registo muda. Testes K01 e K02 em `testes/fase6.mjs`.
