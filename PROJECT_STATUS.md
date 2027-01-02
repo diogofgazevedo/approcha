@@ -1,6 +1,6 @@
 # Estado do projeto — 31-12-2026
 
-**Por publicar (ramo `claude/fim-campanha`, cache `approcha-v18`): a campanha acaba uma semana depois da última apanha**, em tratamentos, custos e época do fruto. Só muda contas; nenhum registo muda. Testes K01 e K02 em `testes/fase6.mjs`.
+**Publicado a 2-1-2027 (cache `approcha-v18`): a campanha acaba uma semana depois da última apanha**, em tratamentos, custos e época do fruto. Só muda contas; nenhum registo muda. Testes K01 e K02 em `testes/fase6.mjs`.
 
 **Publicado a 2-1-2027 (cache `approcha-v17`): preço pela data, dia mais simples e resto da fase 6.** Fase 6 (4 a 13): pausa e continuação de regas, trabalhos e tratamentos; «Repetir o último» e depósitos; «Levou adubo?» na rega; fotografia primeiro nas observações; colheita com o que fica por entregar para o dia seguinte (aviso ao sábado), recibo por carrada e pagamentos da campanha em tranches e liquidação; fatura só com fotografia e falta para o planeado; etiquetas do tempo; receita, margem e anos comparados; contador ao terminar e revisão por horas. Testes: `testes/fase6.mjs`. Por experimentar num telemóvel real. Antes, na mesma versão: T01 decidido pelo dono: cada produto conta ao preço da última compra até ao dia da aplicação; sem ela, o preço de hoje marcado «estimado»; sem preço, desconhecido. Só muda a conta. No Hoje, um só cartão com o que decorre, ficou a meio, está por fazer e por completar, e «Fechar o dia». Parcela ativa à vista. Seis registos grandes e valores «do costume». Testes: `testes/simples.mjs`.
 

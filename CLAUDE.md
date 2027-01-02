@@ -53,6 +53,7 @@ Ao criar um `return` antes de um `put`, um `required` ou um `disabled`, pergunta
 - Primeiro os testes locais ligados à alteração, depois `node testes/grupo.mjs`, e só então o envio. Juntar alterações relacionadas num só envio.
 - Enquanto o GitHub testa, avançar com outro trabalho já autorizado.
 - Um teste que falha: perceber a causa antes de repetir. Se for passageira, repetir só o grupo (*Re-run failed jobs*). Passar à segunda não é resolver: corrigir o teste ou a app.
+- O número da cache (`approcha-vN`) é só técnico: sobe a cada publicação para os telemóveis irem buscar os ficheiros novos. Não falar ao utilizador em versões; dizer o que mudou.
 - Decidir sozinho o que é técnico e pequeno. Pedir autorização só para publicar, dados reais, custos, infraestrutura e decisões importantes.
 
 ## Poupar tokens
