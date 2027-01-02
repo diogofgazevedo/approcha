@@ -1,4 +1,4 @@
-// O que a IA respondeu no ensaio de 2-1-2027, com parcelas e produtos INVENTADOS (ensaios/perguntas-dados.mjs)
+// O que a IA respondeu no ensaio de 2-1-2027, com parcelas e produtos INVENTADOS (perguntas-dados.mjs)
 export const PLANOS={
 "Quando é que tratei a Encosta pela última vez?":{"consulta": "ultimo", "tipo": "tratamentos", "parcelas": ["Encosta"], "campanha": 2027},
 "e com que foi que dei na laje da ultima vez":{"consulta": "ultimo", "parcelas": ["Laje"]},

@@ -1,5 +1,5 @@
 // Perguntas sobre o pomar (ensaio, js/perguntas.js): os planos que a IA deu no ensaio, guardados, com dados inventados. Sem rede e sem IA.
-import test from'node:test';import assert from'node:assert/strict';import fs from'node:fs';import{app,fim}from'./extremo.mjs';import{PLANOS as PL}from'./perguntas-planos.mjs';import{DADOS,PERGUNTAS,NOVAS}from'./ensaios/perguntas-dados.mjs';
+import test from'node:test';import assert from'node:assert/strict';import fs from'node:fs';import{app,fim}from'./extremo.mjs';import{PLANOS as PL}from'./ensaios/perguntas-planos.mjs';import{DADOS,PERGUNTAS,NOVAS}from'./ensaios/perguntas-dados.mjs';
 const faz=(p,t)=>p.evaluate(async t=>{const m=await import('./js/perguntas.js'),v=m.validar(t),r=m.responder(v);return{v,r,vis:[r.texto,...r.linhas,...r.avisos].join('\n').replace(/[\u00a0\u202f]/g,' ')}},t);
 // planos que só as instruções novas resolvem: a app faz certo o que lhe pedem
 const MUDA={'Reguei mais este ano ou no ano passado?':{comparar:2026},'e com que foi que dei na laje da ultima vez':{tipo:'tratamentos'},'A que preço está a pera?':{consulta:'nao_sei'}};
