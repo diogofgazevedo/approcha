@@ -30,10 +30,10 @@ export function blocoFotos(rec){
    $('#fotoL').onclick=e=>{const v=e.target.closest('[data-ver]');if(v){e.preventDefault();v.closest('.foto').classList.toggle('grande');return}
     const t=e.target.closest('[data-tira]');if(t){const[f]=L.splice(+t.dataset.tira,1);if(!f.nova)fora.push(f.id);desenha()}}},
   // a observação guarda-se sempre; uma fotografia que não se consiga gravar não a impede
-  async guardar(o){o.id=o.id||uid();
-   for(const f of L.filter(f=>f.nova))try{await col(o.id).doc(f.id).set({id:f.id,img:f.img})}catch(e){L=L.filter(x=>x!==f);toast('A fotografia não ficou guardada')}
+  async guardar(o){o.id=o.id||uid();let ok=L;
+   for(const f of L.filter(f=>f.nova))try{await col(o.id).doc(f.id).set({id:f.id,img:f.img})}catch(e){ok=ok.filter(x=>x!==f);toast('A fotografia não ficou guardada')}
    for(const id of fora)try{await col(o.id).doc(id).delete()}catch(e){}
-   if(L.length)o.fotos=L.map(f=>f.id);else delete o.fotos}
+   if(ok.length)o.fotos=ok.map(f=>f.id);else delete o.fotos}
  }}
 // Apagada a observação, as fotografias só saem passado o tempo de a repor com «Anular».
 export function limparFotos(mid,x){if(!DB||!x?.fotos?.length)return;

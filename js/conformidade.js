@@ -3,6 +3,7 @@
 // Cada alerta: {n, k, t, m, o, p, em}
 //  n  'inc' incumprimento confirmado · 'conf' informação por confirmar · 'info' aviso informativo
 //  k  assunto · t o que se passa · m porquê (o que diz a regra) · o origem · p produto · em data da verificação
+import {contadorRever} from './partilha.js';
 import {ALVOS,addD,esc,fdate,fn,num,today} from './util.js';
 import {S,all} from './dados.js';
 import {ambito} from './aplicacoes.js';
@@ -64,15 +65,18 @@ function catalogo(x,p,A){
 }
 
 // Passagens anteriores do mesmo produto na mesma parcela, para o intervalo entre aplicações
-function intervalo(x,p,A){
+// `g`: o que ficou verificado ao guardar. As outras aplicações contam sempre como estão hoje (pode ter-se metido uma com data
+// anterior); a regra é a da ficha e, sem ela, a do catálogo: se for de outra edição, não prova nada.
+function intervalo(x,p,A,g=null){
+ const daFicha=!!p.dgav?.usos?.length;if(!daFicha&&!CAT){A.push(...(g?.L||[]).filter(a=>a.k==='intervalo'&&a.p===p.nome).map(a=>({...a,em:g.em})));return}
  const us=(p.dgav?.usos?.length?p.dgav.usos:(c=>c&&p.ini?usosPorAlvo(c,p.ini):[])(CAT&&catHist(p.nome,sidDe(p)))),mins=us.map(u=>+((intOfU(u).match(/^(?:mín\. )?(\d+)/)||[])[1]||0));
  const min=mins.length?Math.min(...mins):0;if(!min||!x.data)return;
  const k=prodKey(p),a=ambito(x,p);let pior=null;
  for(const y of anterioresDe(k)){if(y.x.id===x.id||y.x.data>x.data||(y.x.data===x.data&&(y.x.hora||'')>=(x.hora||'')))continue;
   const b=ambito(y.x,y.p),comuns=a.ids.filter(i=>b.ids.includes(i));if(!comuns.length)continue;
   const n=dias(y.x.data,x.data);if(n>=min)continue;
-  const certo=!a.pendente&&!b.pendente;if(!pior||certo&&!pior.certo||n<pior.n)pior={n,certo,comuns,data:y.x.data}}
- if(pior)A.push({n:pior.certo?'inc':'conf',k:'intervalo',t:`${p.nome}: ${pior.n} ${pior.n===1?'dia':'dias'} depois da aplicação anterior (${fdate(pior.data)}), quando o mínimo são ${min}`,m:`Em ${pior.comuns.map(pname).join(', ')}${pior.certo?'':', com parcelas por confirmar'}.`,o:'DGAV',p:p.nome})}
+  const certo=!a.pendente&&!b.pendente&&(daFicha||!g||g.ed===edicao());if(!pior||certo&&!pior.certo||n<pior.n)pior={n,certo,comuns,data:y.x.data,pend:b.pendente}}
+ if(pior)A.push({n:pior.certo?'inc':'conf',k:'intervalo',t:`${p.nome}: ${pior.n} ${pior.n===1?'dia':'dias'} depois da aplicação anterior (${fdate(pior.data)}), quando o mínimo são ${min}`,m:`Em ${pior.comuns.map(pname).join(', ')}${pior.certo?'':a.pendente||pior.pend?', com parcelas por confirmar':'. O catálogo mudou desde o registo: confirme o intervalo que valia'}.`,o:'DGAV',p:p.nome})}
 
 // assinatura do que foi verificado: se a ficha mudar por outro lado, o que estava guardado deixa de valer
 const assina=x=>{let h=5381;for(const c of JSON.stringify([x.data,x.estado,num(x.calda),(x.produtos||[]).filter(p=>p.nome).map(p=>[p.nome,p.sid||'',p.ini||'',num(p.dose),p.un||''])]))h=(h*33^c.charCodeAt(0))>>>0;return h.toString(36)};
@@ -99,7 +103,9 @@ export function alertasTrat(x0,{conta}={}){
  if(eq&&x.data){if(!eq.ipp)A.push({n:'conf',k:'inspecao',t:`${eq.nome}: data da inspeção por indicar`,m:'O pulverizador tem de ter a inspeção em dia.',o:'Equipamentos',p:''});
   else if(eq.ipp<x.data)A.push({n:'inc',k:'inspecao',t:`${eq.nome}: inspeção válida só até ${fdate(eq.ipp)}`,m:`O tratamento é de ${fdate(x.data)}.`,o:'Equipamentos',p:''})}
  const fito=ps.filter(p=>!p.tp),isP=isProdutos(x,hoje,'',dgavDe),O=conta?null:ordem();
- for(const p of fito){
+ // de que linha é cada alerta: dois produtos podem ter o mesmo nome e autorizações diferentes
+ const marca=(p,f)=>{const n=A.length;f();const dup=parcs.length>1&&ps.some(q=>q!==p&&q.nome===p.nome);for(const a of A.slice(n)){a.q=[ps.indexOf(p)];if(dup&&!/^Em /.test(a.m))a.m=[`Em ${ambito(x,p).ids.map(pname).join(', ')}.`,a.m].filter(Boolean).join(' ')}};
+ for(const p of fito)marca(p,()=>{
   const mx=maxOf(p),c=conta?conta(p):(o=>o?{n:o.n,rever:o.pendente,certas:o.certas}:null)(O[x.id+'|'+prodKey(p)]);
   if(!mx)add('conf','maximo',`${p.nome} · máximo de aplicações por confirmar`,'',p.nome);
   else if(c){if(c.n===mx)A.push({n:'info',k:'maximo',t:`${p.nome} · ${c.rever?'confirmar parcelas · ':''}limite atingido · ${c.n} de ${mx}`,m:'Mais nenhuma aplicação nesta campanha.',o:'Limite de aplicações',p:p.nome});
@@ -109,14 +115,14 @@ export function alertasTrat(x0,{conta}={}){
   const e=isLinha(p),lp=isP.find(l=>l.p===p);
   if(num(p.dose)==null)add('conf','dose',`${p.nome}: dose por confirmar`,'Sem dose não se apura o consumo nem se compara com o máximo autorizado.',p.nome);
   if(!e.certo)add('conf','is',p.nome+' · intervalo de segurança por confirmar'+(e.epoca?' (só dispensado na época autorizada)':''),'',p.nome);
-  if(lp?.motivo&&CAT)A.push({n:lp.grave?'inc':'conf',k:'is',t:`${p.nome} · IS por validar: ${lp.motivo}`,m:'Fica registado como escreveu, mas a parcela não aparece com o IS cumprido.',o:'DGAV',p:p.nome})}
+  if(lp?.motivo&&CAT)A.push({n:lp.grave?'inc':'conf',k:'is',t:`${p.nome} · IS por validar: ${lp.motivo}`,m:'Fica registado como escreveu, mas a parcela não aparece com o IS cumprido.',o:'DGAV',p:p.nome})});
  if(fito.length&&!CAT)A.push({n:'conf',k:'catalogo',t:'Catálogo da DGAV não disponível: não foi possível ver se a dose, o IS ou a autorização mudaram.',m:'Verifica-se sozinho quando houver catálogo.',o:'DGAV',p:''});
  const g=x0.alertas,vale=!conta&&g&&g.s===assina(x);
  // num tratamento feito ficam as condições da DGAV verificadas quando se guardou; o catálogo de hoje não as reescreve
- if(vale&&g.ed&&!plano)A.push(...g.L.filter(a=>a.o==='DGAV'&&a.k!=='is'&&a.k!=='catalogo').map(a=>({...a,em:g.em})));
- else{for(const p of fito){catalogo(x,p,A);intervalo(x,p,A)}if(vale)A.push(...g.L.filter(a=>a.k==='mudou').map(a=>({...a,em:g.em})))}
+ if(vale&&g.ed&&!plano){A.push(...g.L.filter(a=>a.o==='DGAV'&&!['is','catalogo','intervalo'].includes(a.k)).map(a=>({...a,em:g.em})));for(const p of fito)marca(p,()=>intervalo(x,p,A,g))}
+ else{for(const p of fito)marca(p,()=>{catalogo(x,p,A);intervalo(x,p,A)});if(vale)A.push(...g.L.filter(a=>a.k==='mudou').map(a=>({...a,em:g.em})))}
  return arruma(A)}
-const arruma=A=>{const v=new Set();return A.filter(a=>!v.has(a.t)&&v.add(a.t)).map(a=>({em:today(),...a})).sort((a,b)=>ORDEM.indexOf(a.n)-ORDEM.indexOf(b.n))};
+const arruma=A=>{const v=new Map();return A.filter(a=>{const k=a.t+'|'+(a.q?a.m:''),b=v.get(k);if(!b){v.set(k,a);return true}if(a.q&&b.q)b.q=[...new Set([...b.q,...a.q])];return false}).map(a=>({em:today(),...a})).sort((a,b)=>ORDEM.indexOf(a.n)-ORDEM.indexOf(b.n))};
 
 // Para guardar com o registo: o que se verificou, quando, e com que edição do catálogo. Guardar outra vez uma ficha feita que
 // não mudou mantém a verificação da altura.
@@ -155,7 +161,7 @@ function repetidos(x){
  if(!REP){REP=new Map();setTimeout(()=>REP=null,0);for(const y of all('trabalhos'))if(!y.parcelas&&y.parcela){const k=chRep(y);REP.set(k,(REP.get(k)||new Set()).add(y.parcela))}}
  return REP.get(chRep(x))?.size||0}
 // Dois registos com os mesmos valores, no mesmo dia e nas mesmas parcelas: pode ter-se guardado duas vezes.
-const IGC={regas:['horas','mm','m3'],adubacoes:['adubo','qtd','un','tipo'],producoes:['kg','palotes','rec','apanha'],calibres:['diam'],despesas:['tipo','valor','fornecedor','fatura'],trabalhos:['tipo','estado','horas','custo','quem'],fertirrega:['adubo','horas','agua','estado'],maquinas:['tipo','maquina','horas','litros','custo'],ocorrencias:['tipo','estragos','notas']};
+const IGC={regas:['horas','hora','mm','m3'],adubacoes:['adubo','qtd','un','tipo'],producoes:['kg','palotes','rec','apanha'],calibres:['diam'],despesas:['tipo','valor','fornecedor','fatura'],trabalhos:['tipo','estado','horas','custo','quem'],fertirrega:['adubo','horas','agua','estado'],maquinas:['tipo','maquina','horas','litros','custo'],ocorrencias:['tipo','estragos','notas']};
 let IGU={};const chIg=(mid,x)=>{const v=IGC[mid].map(k=>x[k]??'');return v.some(y=>y!=='')&&x.data&&!x.hist&&!x.tot?[x.data,(x.parcelas?.length?[...x.parcelas].sort():[x.parcela||'']).join(),...v].join('|'):''};
 function iguais(mid,x){
  if(!IGC[mid])return 0;const k=chIg(mid,x);if(!k)return 0;
@@ -169,16 +175,19 @@ export function alertas(mid,x){
  {const n=iguais(mid,x);if(n>1)A.push({n:'conf',k:'igual',t:`${n} registos iguais no mesmo dia`,m:'Se guardou duas vezes, apague um. Se foram mesmo '+n+', fica como está.',o:'Registo',p:''})}
  if(['trabalhos','ocorrencias','maquinas'].includes(mid)&&!x.tipo)A.push({n:'conf',k:'tipo',t:mid==='trabalhos'?'Tipo de trabalho por confirmar':'Falta dizer o que foi',m:'',o:'Registo',p:''});
  if(mid==='maquinas'&&!x.maquina)A.push({n:'conf',k:'maquina',t:'Máquina por confirmar',m:'',o:'Registo',p:''});
+ if(mid==='maquinas'&&x.maquina&&num(x.horas)!=null&&contadorRever(all('maquinas').filter(y=>y.maquina===x.maquina)).some(y=>y.id===x.id))A.push({n:'conf',k:'contador',t:'Contador abaixo de uma leitura anterior',m:'Reveja as horas ou diga nas notas se o contador foi trocado. Até lá não se calculam os litros por hora.',o:'Registo',p:''});
+ if(mid==='regas'&&!x.hist&&[x.horas,x.mm,x.m3].every(v=>num(v)==null))A.push({n:'conf',k:'quantidade',t:'Duração ou volume por confirmar',m:'',o:'Registo',p:''});
  if(mid==='adubacoes'&&!x.adubo)A.push({n:'conf',k:'adubo',t:'Adubo por confirmar',m:'Não desconta no stock nem entra no custo.',o:'Registo',p:''});
  if(mid==='despesas'&&!x.tipo)A.push({n:'conf',k:'tipo',t:'Tipo de despesa por confirmar',m:'',o:'Registo',p:''});
  if(mid==='despesas'&&num(x.valor)==null)A.push({n:'conf',k:'valor',t:'Valor por confirmar',m:'Não entra nos custos.',o:'Registo',p:''});
+ if(mid==='fertirrega'&&!(x.adubos||[]).some(a=>a.nome)&&!x.adubo)A.push({n:'conf',k:'adubo',t:'Adubo por confirmar',m:'Não desconta no stock nem entra no custo.',o:'Registo',p:''});
  if(mid==='fertirrega')for(const a of x.adubos||[])if(a.nome&&num(a.q)==null)A.push({n:'conf',k:'quantidade',t:`${a.nome}: quantidade por confirmar`,m:'Não desconta no stock.',o:'Registo',p:a.nome});
  return arruma(A)}
 // O que pesa na próxima colheita de uma parcela, tirando o IS, que tem etiqueta própria
 export function alertasParcela(id){
  const c=concluidas(id),h=today(),out=[];
  for(const x of tratAll())if(x.estado==='Realizado'&&x.data&&x.data<=h&&isRelevante(x.data,h)&&!isColhida(x.data,h,c)&&(!x.parcelas.length||x.parcelas.includes(id)))
-  for(const a of alertasTrat(x)){if(a.k==='is'||a.n==='info')continue;const p=a.p&&x.produtos.find(p=>p.nome===a.p);if(p&&ambito(x,p).ids.length&&!ambito(x,p).ids.includes(id))continue;out.push({...a,x})}
+  for(const a of alertasTrat(x)){if(a.k==='is'||a.n==='info')continue;const ps=x.produtos.filter(p=>p.nome),P=a.q?a.q.map(i=>ps[i]).filter(Boolean):a.p?ps.filter(p=>p.nome===a.p):[];if(P.length&&P.every(p=>ambito(x,p).ids.length&&!ambito(x,p).ids.includes(id)))continue;out.push({...a,x})}
  return out}
 
 // ---- mostrar ----

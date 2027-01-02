@@ -15,6 +15,7 @@ export const porFazer=()=>[...tratAll().filter(x=>x.estado==='Planeado').map(x=>
 export function aCompletar(){
  const L=porCompletar().map(([mid,x])=>[mid,x,(x.faltam||[]).join(', ')||'dados']),ja=new Set(L.map(l=>l[1].id)),d=addD(today(),-60);
  for(const x of all('producoes'))if(!ja.has(x.id)&&!x.tot&&num(x.kg)==null&&x.data>=d)L.push(['producoes',x,'quilos do recibo']);
+ for(const x of all('despesas'))if(!ja.has(x.id)&&!x.hist&&num(x.valor)==null&&x.data>=d)L.push(['despesas',x,'valor']);
  return L.sort((a,b)=>(b[1].data||'').localeCompare(a[1].data||''))}
 const nome=(mid,x)=>mid==='tratamentos'?x.produto||'Tratamento':mid==='fertirrega'?x.adubo||'Fertirrega':['trabalhos','despesas','ocorrencias','maquinas'].includes(mid)?x.tipo||MOD[mid].sing:mid==='producoes'?'Colheita'+(num(x.palotes)!=null?' · '+fn(x.palotes,Number.isInteger(num(x.palotes))?0:1)+' palotes':''):MOD[mid].sing[0].toUpperCase()+MOD[mid].sing.slice(1);
 const lista=(L,f)=>L.slice(0,5).map(f).join('')+(L.length>5?`<details class="diMais"><summary>Mais ${L.length-5}</summary><div class="steps">${L.slice(5).map(f).join('')}</div></details>`:'');

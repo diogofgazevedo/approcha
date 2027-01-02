@@ -23,6 +23,7 @@ App de gestão de um pomar de pera Rocha (Póvoa/Lamas, Cadaval, 5,46 ha, nove p
 - Revisão e épocas: `node --test testes/revisao.mjs testes/epocas.mjs testes/feridas.mjs` e `node testes/revisao-app.cjs`. Alertas por alvo/parcela, regas e importação: `node --test testes/alertas-regas.mjs testes/parcelas-pendentes.mjs testes/intervalo.mjs testes/culturas.mjs testes/intervalo-app.mjs` e `node testes/alertas-app.cjs`.
 - Informar sem impedir (alertas, stock, produção, campanhas, prazos): `node --test testes/informar-app.mjs` (`RAIZ_APP=<pasta>` corre-o noutra versão da app).
 - Registo do dia a dia (frases, várias parcelas, «Já fiz», custos, fotografias, modelo DGAV): `node --test testes/partilha.mjs testes/registo-app.mjs`.
+- Os 35 casos do registo diário: `node --test testes/diario-35.mjs` (`RAIZ_APP=<pasta>` corre-os noutra versão).
 - Notificações: `node --test testes/push.mjs` e `node testes/push-app.cjs`.
 - Aspeto: `node testes/ecras.cjs [pasta]` (26 ecrãs, telemóvel e computador, claro e escuro, dados inventados; `ecras.cjs - - - regressoes`: só os erros já corrigidos, de 320 a 430 px) e `node testes/offline-app.cjs`.
 - Dados inventados para o `rapido.js`: `node testes/dados.mjs PASTA [dia]`. Catálogo DGAV: `python3 testes/test_catalogo.py` e `node --test testes/catalogo-app.mjs`.

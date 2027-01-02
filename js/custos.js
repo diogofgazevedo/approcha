@@ -5,7 +5,7 @@ import {S,all,flt} from './dados.js';
 import {FN,custos,fertCost,insLib,fold,tratAll} from './tratamentos.js';
 import {aReal} from './parcelas.js';
 import {quantidade,unidadeEfetiva} from './unidades.js';
-import {parcsDe,parteDe} from './partilha.js';
+import {contadorRever,parcsDe,parteDe} from './partilha.js';
 import {anoColhido} from './balancos.js';
 const area=id=>aReal(S.parcelas.get(id));
 export function custoAdubacao(x){
@@ -47,9 +47,10 @@ export function vCustos(){
 // Gasóleo por hora de cada máquina: o que se meteu depois da primeira leitura, a dividir pelas horas entre leituras.
 // Só com duas leituras do contador em abastecimentos, e a subir; senão não se diz.
 export function consumo(L){
- const A=L.filter(x=>x.tipo==='Abastecimento'&&num(x.horas)!=null).sort((a,b)=>num(a.horas)-num(b.horas)),h=A.length>1?num(A.at(-1).horas)-num(A[0].horas):0;
+ if(contadorRever(L).length)return null;
+ const A=L.filter(x=>x.tipo==='Abastecimento'&&num(x.horas)!=null&&x.data).sort((a,b)=>a.data.localeCompare(b.data)||num(a.horas)-num(b.horas)),h=A.length>1?num(A.at(-1).horas)-num(A[0].horas):0;
  const ini=A[0]?.data,fim=A.at(-1)?.data,M=L.filter(x=>x.tipo==='Abastecimento'&&x.data>=ini&&x.data<=fim&&x!==A[0]);
  return h>0&&M.length&&M.every(x=>num(x.litros)!=null)?sum(M.map(x=>num(x.litros)))/h:null}
 export function vMaquinas(){
  const M=new Map();for(const x of all('maquinas')){const k=x.maquina||'Por confirmar';M.has(k)?M.get(k).push(x):M.set(k,[x])}if(!M.size)return '';
- return `<div class="card" style="margin-bottom:16px"><h2>Por máquina</h2><div class="scroll"><table><thead><tr><th>Máquina</th><th class="n">Contador</th><th class="n">Gasóleo</th><th class="n">L por hora</th><th class="n">Custo</th></tr></thead><tbody>${[...M].map(([k,L])=>{const h=L.map(x=>num(x.horas)).filter(v=>v!=null),c=consumo(L);return `<tr><td>${esc(k)}</td><td class="n">${h.length?fn(Math.max(...h),0)+' h':'—'}</td><td class="n">${fn(sum(L.map(x=>num(x.litros)||0)),0)} L</td><td class="n">${c==null?'—':fn(c,1)}</td><td class="n">${eur(sum(L.map(x=>num(x.custo)||0)))}</td></tr>`}).join('')}</tbody></table></div><p class="note">Os litros por hora aparecem com dois abastecimentos em que se apontou o contador, com o depósito cheio das duas vezes.</p></div>`}
+ return `<div class="card" style="margin-bottom:16px"><h2>Por máquina</h2><div class="scroll"><table><thead><tr><th>Máquina</th><th class="n">Contador</th><th class="n">Gasóleo</th><th class="n">L por hora</th><th class="n">Custo</th></tr></thead><tbody>${[...M].map(([k,L])=>{const h=L.filter(x=>num(x.horas)!=null).sort((a,b)=>(a.data||'').localeCompare(b.data||'')||num(a.horas)-num(b.horas)).map(x=>num(x.horas)),c=consumo(L),mau=contadorRever(L);return `<tr><td>${esc(k)}</td><td class="n">${h.length?fn(h.at(-1),0)+' h':'—'}</td><td class="n">${fn(sum(L.map(x=>num(x.litros)||0)),0)} L</td><td class="n">${mau.length?'rever o contador':c==null?'—':fn(c,1)}</td><td class="n">${eur(sum(L.map(x=>num(x.custo)||0)))}</td></tr>`}).join('')}</tbody></table></div><p class="note">Os litros por hora aparecem com dois abastecimentos em que se apontou o contador, com o depósito cheio das duas vezes.</p></div>`}

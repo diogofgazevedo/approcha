@@ -422,7 +422,7 @@ function fogoCtx(est,ds,get){const trauma={},traumaJan={},dhPV={},f4c={},pv=PV()
  // dias com trabalhos que deixam feridas (poda, monda, enxertia, colheita)
  const fer=new Set();try{for(const t of all('trabalhos'))if(t.data&&t.estado!=='Planeado'&&FERIDA.includes(t.tipo))fer.add(t.data)}catch(e){}
  // janela de vigilância depois do acidente ou do corte: as feridas ficam abertas alguns dias
- const ab=d=>(trauma[d]===undefined?traumaDia(get(d),m[d]):trauma[d])||fer.has(d);
+ const ab=d=>(trauma[d]===undefined?traumaDia(get(d),m[d])||visto.has(d):trauma[d])||fer.has(d);
  const flor=florAno(est,ds[ds.length-1].slice(0,4));
  // o dia de hoje costuma estar incompleto: nesse caso vale o último dia fechado (o índice é de 4 dias)
  {let u=null;for(const d of ds){const z=f4cDia(get,d);if(z)u=z;f4c[d]=z||u}}

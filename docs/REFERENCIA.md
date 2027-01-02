@@ -45,6 +45,14 @@ Movido do CLAUDE.md a 21-12-2026 para o CLAUDE.md ficar curto; o texto é o mesm
 - `main.js` `SUJA`/`perguntaSair`: fechar uma ficha com coisas escritas pergunta primeiro.
 - `dia.js` usa `data-abrir`; `data-ficha` é do caderno (partilhar o nome abria a ficha e dava «já não existe»).
 
+### Os 35 casos do registo diário (2-1-2027)
+- `frase.js` `duvidaDe`: antes de dar uma frase por feita vê se nega, prevê ou duvida; nesse caso fica nota (`por confirmar` se houver dúvida) e não se cria operação. `segmentos` separa «podei a Encosta mas não a Laje». `frase` guarda sempre o texto inteiro; `lerTudo` nunca devolve vazio com duas palavras ou mais.
+- `semRelogio`/`horaDe`: «às 8h30» é hora do relógio (campo `hora` em regas e trabalhos), não duração; `entre` passa a meia-noite.
+- `atualizaMaquina` e `regaDe` (registos.js) servem a ficha e a frase. `contadorRever` (partilha.js): contador a descer não dá litros por hora.
+- `fotos.guardar` corre por registo, com cópias próprias das fotografias.
+- `conformidade.js`: `a.q` diz de que linha de produto é o alerta; `intervalo` conta sempre as outras aplicações como estão hoje, também num tratamento já verificado.
+- `fogoCtx`: o granizo apontado conta também quando é anterior ao período pedido.
+
 ## Tarefas agendadas — pormenor
 
 - `.github/workflows/hora.yml`: 4 vezes por hora, 24 h por dia (minutos 8, 23, 38, 53: o GitHub salta muitas execuções agendadas); o `hora.py` só faz histórico, previsão e alertas se a última sincronização (config/sync) tiver 50 min ou mais, nas outras vezes só o tempo atual. `sync/supabase.py baixar` traz as coleções do Supabase para `sync/db/`, `sync/hora.py` decide o que fazer nessa hora, `sync/supabase.py gravar` grava as escritas. No fim, sempre (mesmo com falhas), `sync/vigia.py` regista em `config/vigia` (Estado do sistema) se a tarefa falhar, um passo do hora.py der erro ou uma estação ficar 3 h sem leituras (não envia nada; testes com `VIGIA_LOCAL`).

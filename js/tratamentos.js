@@ -908,8 +908,8 @@ const rt=e.target.closest('[data-rt]');if(rt){const x=tratAll().find(t=>t.id===r
    if(p.parcelas)o.parcelas=p.parcelas;
    if(p.porConfirmar)o.porConfirmar=true;
    if(p.tp){o.tp=p.tp;if(p.comp)o.comp=p.comp}if(p.pid)o.pid=p.pid;if(p.sid)o.sid=p.sid;if(p.ini)o.ini=p.ini;if(p.subst)o.subst=p.subst;if(p.dose!=='')o.dose=num(p.dose)??p.dose;if(p.un)o.un=p.un;if(p.is!=='')o.is=num(p.is);if(!p.tp){for(const k of ['isTipo','isTxt','isNota'])if(p[k])o[k]=p[k];if(p.isOk&&(p.isTipo==='condicionado'||num(p.is)!=null))o.isOk=1;const k=CAT&&catByName(p.nome,p.sid),us=k&&p.ini?usosDe(k,p.ini):[],mesma=rec.id&&rec.produtos.some(q=>q.nome===p.nome&&(q.ini||'')===(p.ini||'')&&(!q.sid||!p.sid||q.sid===p.sid)),feito=original?.estado!=='Planeado'&&mesma;/* num tratamento já feito, o catálogo de hoje não passa por ser o da altura */if(feito||!us.length){if(p.dgav&&mesma)o.dgav=p.dgav}else o.dgav={ed:CAT.meta?.ed||CAT.meta?.atualizado||'',lu:k.lu||'',val:k.val||'',usos:copiaUsos(us)}}const lg=p.tp?null:libOf(p),g=p.tp?'':p.grupo||(mesmaAut(lg,p)&&lg.grupo);if(g)o.grupo=g;return o});
-  if(!ps.length){toast('Indique pelo menos um produto');return}
-  if(!E.alvo.value){const p0=ps.find(isFito);if(p0){const c=catHist(p0.nome,p0.sid);E.alvo.value=p0.ini?ALVOS.find(a=>a!=='Outro'&&alvoMatch(a,p0.ini,c?.func))||'Outro':'Outro'}else E.alvo.value=ps[0].ini||(ps[0].tp==='adj'?'Adjuvante':'Nutrição foliar')}
+  if(!E.alvo.value&&ps.length){   // sem produto guarda-se na mesma, com alerta: pode ainda não se saber o nome
+   const p0=ps.find(isFito);if(p0){const c=catHist(p0.nome,p0.sid);E.alvo.value=p0.ini?ALVOS.find(a=>a!=='Outro'&&alvoMatch(a,p0.ini,c?.func))||'Outro':'Outro'}else E.alvo.value=ps[0].ini||(ps[0].tp==='adj'?'Adjuvante':'Nutrição foliar')}
   const parcs=parcSel();try{const a=JSON.parse(localStorage.getItem('ar_ult')||'{}');a.tratamentos={_parcs:parcs};localStorage.setItem('ar_ult',JSON.stringify(a))}catch(e){}
   const o={...(copy?{}:rec)};delete o.rev;delete o.faltam;delete o.substancia;delete o.dose;delete o.condicoes;
   Object.assign(o,{data:E.data.value,hora:E.hora.value,estado:E.plan.checked?'Planeado':'Realizado',alvo:E.alvo.value,estadoFen:E.estadoFen.value,just:E.just.value,
@@ -1096,12 +1096,12 @@ function openFert(rec={},copy=false){
  F.onsubmit=async e=>{e.preventDefault();if(!F.reportValidity())return;readA();
   for(const a of A.filter(a=>!a.pid&&a.nome)){const ex=insLib().find(l=>fold(l.nome)===fold(a.nome));if(ex){a.pid=ex.id;continue}
    const v=parseNPK(a.npk)||{};const n=await put('insumos',{nome:a.nome,cat:'Adubo de fertirrega',...(a.npk?{comp:a.npk}:{}),...v,un:FUN.slice(0,2).includes(a.un)?a.un:''});a.pid=n.id}
-  const ad=A.filter(a=>a.nome).map(a=>({pid:a.pid,nome:a.nome,q:num(a.q),un:a.un}));if(!ad.length){toast('Indique pelo menos um adubo');return}
+  const ad=A.filter(a=>a.nome).map(a=>({pid:a.pid,nome:a.nome,q:num(a.q),un:a.un}));
   const parcs=parcSel(),o={...(copy?{}:rec)};
   Object.assign(o,{data:E.data.value,estado:E.plan.checked?'Planeado':'Realizado',parcelas:parcs,parcela:parcs[0]||'',area:num(E.area.value),adubos:ad,
    adubo:ad.map(a=>a.nome).join(' + '),agua:num(E.agua.value),horas:num(E.horas.value),ph:num(E.ph.value),ce:num(E.ce.value),notas:E.notas.value.trim()});
   const nu=fertNut(o);for(const[k]of NUT)o[k]=nu[k]!=null?+nu[k].toFixed(2):null;
-  const u=ad[0].un;if(u&&u!==c.fertUn)put('config',{...c,id:'geral',fertUn:u});
+  const u=ad[0]?.un;if(u&&u!==c.fertUn)put('config',{...c,id:'geral',fertUn:u});
   $('#dlg').close();await put('fertirrega',o);toast('Fertirrega guardada')};
  $('#dlg').showModal();if(rec.area==null)sumArea();calc();
 }

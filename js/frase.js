@@ -8,9 +8,9 @@ import {dividir,JUNTO,parcsDe} from './partilha.js';
 import {aReal} from './parcelas.js';
 import {$,ALVOS,BBCH,MOD,addD,esc,fdate,fn,num,pd,today,uid} from './util.js';
 import {S,all,put} from './dados.js';
-import {CAT,catByName,loadCat,prodLib} from './tratamentos.js';
+import {CAT,NUT,catByName,fertNut,loadCat,prodLib} from './tratamentos.js';
 import {pname,render,toast} from './main.js';
-import {abrirFicha} from './registos.js';
+import {abrirFicha,atualizaMaquina,regaDe} from './registos.js';
 
 const fold=s=>String(s||'').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/\s+/g,' ').trim();
 const pal=s=>fold(s).split(/[^a-z0-9]+/).filter(Boolean);
@@ -21,7 +21,7 @@ const SEM=['domingo','segunda','terca','quarta','quinta','sexta','sabado'];
 function dataDe(t){const d=dataAchada(t);return d||today()}
 // Devolve null quando a frase não diz data nenhuma, para se poder herdar a da frase anterior.
 // `futuro`: numa frase sobre o que está por fazer, «segunda» e «dia 20» são os próximos.
-const FUTURO=/\bamanha\b|\b(?:vou|vamos|irei|iremos)\b|\b(?:tenho|temos) (?:de|que)\b|\bpara a semana\b|\bproxim[oa]\b|\bplane(?:ar|ado|ada|ei)\b/;
+const FUTURO=/\bamanha\b|\b(?:vai|vao|quero|queremos|faltam?|preciso|precisamos)(?: de)? \w+[aei]r\b|\b(?:vou|vamos|irei|iremos)\b|\b(?:tenho|temos) (?:de|que)\b|\bpara a semana\b|\bproxim[oa]\b|\bplane(?:ar|ado|ada|ei)\b/;
 const FEITO=/\b\w{2,}(?:ei|ou|eu|iu|amos|emos|aram|eram|iram)\b|\b(?:vi|colhi|fiz|pus|andei)\b/;
 const ehPlano=t=>FUTURO.test(fold(t));
 function dataAchada(t,futuro=ehPlano(t)){
@@ -56,15 +56,15 @@ function parcelasDe(t){
  const P=all('parcelas').filter(p=>nomeP(p)),acha=x=>P.filter(p=>(' '+pal(x).join(' ')+' ').includes(' '+nomeP(p)+' ')).map(p=>p.id);
  if(!P.length)return{ids:[],todas:false};
  // «em todas menos na Laje»: o que vem a seguir fica de fora. «Menos de 3 horas» não é isso.
- const f=fold(t),m=f.match(/\b(?:menos|exceto|excepto|salvo|tirando|sem ser)\s+(?=(?:n?[ao]s?|em|d[ao]s?)\s)/),fora=m?acha(f.slice(m.index)):[],a=fora.length?f.slice(0,m.index):f;
+ const f=fold(t),m=f.match(/\b(?:menos|exceto|excepto|salvo|tirando|sem ser)\s+(?=(?:n?[ao]s?|em|d[ao]s?)\s)/)||f.match(new RegExp('\\b(?:menos|exceto|excepto|salvo|tirando|sem ser)\\s+(?='+P.map(p=>pal(p.nome).join('[^a-z0-9]+')).join('|')+')')),fora=m?acha(f.slice(m.index)):[],a=fora.length?f.slice(0,m.index):f;
  const ids=acha(a).filter(i=>!fora.includes(i)),tudo=/\b(todas|todo o pomar|pomar todo|pomar inteiro|toda a exploracao)\b/.test(a)||!ids.length&&(/\btudo\b/.test(a)||fora.length>0);
  return tudo?{ids:P.map(p=>p.id).filter(i=>!fora.includes(i)),todas:!fora.length}:{ids,todas:false};
 }
 // «3000 kg na Encosta e 2000 na Laje»: cada quantidade com a sua parcela. Devolve uma frase por grupo, null se não há nada a
 // separar, ou `{dubio}` quando há várias quantidades da mesma coisa e não se sabe de quem são.
 const UNQ='kg|quilos?|kilos?|toneladas?|palotes?|horas?|h|mm|m3|litros?|pessoas?|homens?|mulheres';
-function reparte(t){
- const f=fq(t),cheio=m=>' '.repeat(m.length);
+function reparte(t0){
+ const t=semRelogio(t0),f=fq(t),cheio=m=>' '.repeat(m.length);
  let g=f.replace(/\bdia \d{1,2}(?: de [a-z]+)?|\b\d{1,2} de (?:jan|fev|mar|abr|mai|jun|jul|ago|set|out|nov|dez)[a-z]*|\b\d{1,2}[\/-]\d{1,2}(?:[\/-]\d{2,4})?|\bha \d+ dias?|\b(?:recibo|fatura|guia|lote|talhao|n\.?[ºo]?|numero)\s*(?:n\.?[ºo]?\s*)?:?\s*\d+/g,cheio);
  const T=[];
  for(const p of all('parcelas')){const n=pal(p.nome).join('[^a-z0-9]+');if(!n)continue;for(const m of g.matchAll(new RegExp('(?<![a-z0-9])'+n+'(?![a-z0-9])','g')))T.push({p:p.nome,i:m.index,fim:m.index+m[0].length})}
@@ -148,15 +148,29 @@ const nPt=x=>{let v=String(x).replace(/ /g,'');if(/^[1-9]\d{0,2}(\.\d{3})+(,\d+)
 const EXT={um:1,uma:1,dois:2,duas:2,tres:3,quatro:4,cinco:5,seis:6,sete:7,oito:8,nove:9,dez:10,onze:11,doze:12,quinze:15,vinte:20};
 const fq=t=>fold(t).replace(/\b(um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito|nove|dez|onze|doze|quinze|vinte)(?= (?:horas?|pessoas?|homens?|mulheres|trabalhadores|palotes?|kg|quilos?|kilos?|litros?|toneladas?|mm|capturas?|e meia)\b)/g,m=>EXT[m]);
 const qtd=(t,un)=>{const m=fq(t).match(new RegExp(NUM+un));return m?nPt(m[1]):null};
+// «às 8h30» é uma hora do relógio, não são oito horas e meia de trabalho. «Das 8 às 11» fica: diz quanto durou.
+const H='\\d{1,2}(?:\\s?[h:]\\s?\\d{2}|\\s?h(?:oras?)?(?!\\p{L}))?(?:\\s+e meia)?';
+const RELOGIO=new RegExp(`((?<!\\p{L})das?\\s+${H}\\s+(?:até\\s+)?(?:[àáa]s?)\\s+${H})|(?<!\\p{L})(?:[àá]s?|pelas?)\\s+${H}|(?<!\\p{L})as\\s+\\d{1,2}\\s?[h:]\\s?\\d{2}`,'giu');
+const semRelogio=t=>String(t).replace(RELOGIO,(m,dura)=>dura||' ');
+// a hora a que começou: «comecei às 8h30», «das 8h30 às 10h», «às 8h30 reguei…». A hora a que acabou não serve de início
+function horaDe(t){
+ const f=fold(t),h=(a,b,c)=>+a<24&&(+b||0)<60?String(a).padStart(2,'0')+':'+(c?'30':String(b||0).padStart(2,'0')):'';
+ let m=f.match(/\bdas? (\d{1,2})(?: ?[h:] ?(\d{2})?| horas?)?( e meia)? (?:as|ate as|a) \d/)||f.match(new RegExp(COMECA+'.*?\\bas? (\\d{1,2})(?: ?[h:] ?(\\d{2})?| horas?)?( e meia)?\\b'));
+ if(m)return h(m[1],m[2],m[3]);if(new RegExp(ACABA).test(f))return '';
+ const r=[...String(t).matchAll(RELOGIO)].find(x=>!x[1]);m=r&&fold(r[0]).match(/(\d{1,2})(?: ?[h:] ?(\d{2}))?.*?(e meia)?$/);return m?h(m[1],m[2],m[3]):''}
+const COMECA='\\b(?:comecei|comecamos|comecou|iniciei|iniciamos|abri|abrimos|abriu|liguei|ligamos|ligou)\\b',ACABA='\\b(?:fechei|fechamos|fechou|desliguei|desligamos|desligou|acabei|acabamos|acabou|terminei|terminamos|terminou|parei|paramos)\\b';
 // «3 horas e meia», «3h30», «meia hora», «45 minutos», «das 8 às 11»
+// «das 9 à 1» são 4 horas; «das 20h às 6h» passa a meia-noite
+const entre=m=>{const a=+m[1]+(m[3]?.5:(+m[2]||0)/60);let b=+m[4]+(m[6]?.5:(+m[5]||0)/60);if(a>=24||b>24)return null;if(b<=a)b+=12;if(b<=a)b+=12;return b>a&&b-a<24?Math.round((b-a)*100)/100:null};
 function horasDe(t){
- const f=fq(t);let m=f.match(/\bdas? (\d{1,2})(?:[h:](\d{2})?| horas?)?( e meia)? (?:as|ate as|a) (\d{1,2})(?:[h:](\d{2})?| horas?)?( e meia)?/);
- if(m){const a=+m[1]+(m[3]?.5:(+m[2]||0)/60);let b=+m[4]+(m[6]?.5:(+m[5]||0)/60);if(b<=a)b+=12;if(a<24&&b>a&&b<=24)return Math.round((b-a)*100)/100}
+ let f=fq(t),m=f.match(/\bdas? (\d{1,2})(?:[h:](\d{2})?| horas?)?( e meia)? (?:as|ate as|a) (\d{1,2})(?:[h:](\d{2})?| horas?)?( e meia)?/);
+ if(m){const d=entre(m);if(d)return d}
+ m=f.match(new RegExp(COMECA+'.*?\\bas? (\\d{1,2})(?:[h:](\\d{2})?| horas?)?( e meia)?\\b.*?'+ACABA+'.*?\\bas? (\\d{1,2})(?:[h:](\\d{2})?| horas?)?( e meia)?'));
+ if(m){const d=entre(m);if(d)return d}
+ f=fq(semRelogio(t));
  m=f.match(/(?<![\d.,])(\d+(?:[.,]\d+)?) ?(?:h|horas?)\b ?(?:(?:e )?(\d{1,2})(?: ?(?:m|min|minutos))?\b(?! ?(?:pessoas|homens|mulheres|kg|l\b|litros|mm|ha\b|%))|(e meia)\b|(e um quarto)\b)?/)||f.match(/(?<![\d.,])(\d+)h(\d{2})\b/);
  if(m)return Math.round((nPt(m[1])+(m[3]?.5:m[4]?.25:(+m[2]||0)/60))*100)/100;
  if(/\bmeia hora\b/.test(f))return .5;
- m=f.match(/\b(?:abri|liguei|comecei)\b.*?\bas (\d{1,2})(?:[h:](\d{2}))?.*?\b(?:fechei|desliguei|acabei)\b.*?\bas (\d{1,2})(?:[h:](\d{2}))?/);
- if(m){const a=+m[1]+(+m[2]||0)/60;let b=+m[3]+(+m[4]||0)/60;if(b<=a)b+=12;if(b>a&&b<=24)return Math.round((b-a)*100)/100}
  m=f.match(/(?<![\d.,])(\d+) ?(?:min|minutos)\b/);return m?Math.round(+m[1]/60*100)/100:null;
 }
 const PES='\\s*(?:pessoas|homens?|mulheres|trabalhadores)\\b';
@@ -217,6 +231,27 @@ const VERBOS=[
 // O que aconteceu no pomar sem ser trabalho: granizo, geada, análises…
 const OCORR=[['Granizo',/\bgraniz|\bsaraiv/],['Geada',/\bge(?:ou|ada|adas)\b/],['Vento forte',/\bvento forte|\bventania|\bvendaval|\btemporal/],['Alagamento',/\balag|\binund/],
  ['Análise de solo',/\banalises? .{0,12}\b(?:solo|terra)/],['Análise foliar',/\banalises? .{0,12}\b(?:folha|foliar)/],['Análise de água',/\banalises? .{0,12}\bagua/],['Roubo ou estragos',/\broub|\bjavali|\bcoelhos?\b/]];
+// uma rede ou um seguro contra o granizo não é granizo que caiu
+const ocDe=f=>{const g=f.replace(/\b(?:redes?|seguros?|telas?|canh\w+)\b.{0,25}\b(?:graniz\w+|gead\w+)|\b(?:anti|contra)[ -]*(?:[oa] )?(?:graniz\w+|gead\w+)/g,' ');return OCORR.find(([,re])=>re.test(g))?.[0]};
+// ---- o que não aconteceu, ou não se sabe ------------------------------------
+// Antes de dar uma frase como feita: se nega, prevê ou duvida, fica o texto como nota e não se cria operação nenhuma.
+const NEGA=/\b(?:nao|nunca|nem|jamais)\b|\b(?:esqueci|esqueceu|esquecemos)\b|\b(?:deixei|deixou|deixamos) de\b|\b(?:adiei|adiou|adiamos|cancelei|cancelou|cancelamos|desisti|desistimos|evitei|faltou|faltaram)\b|\bem vez de\b|\b(?:sem|por) (?:podar|regar|tratar|adubar|mondar|colher|aplicar|cortar)\b/;
+const INCERTO=/\b(?:talvez|se calhar|acho|achamos|julgo|julgamos|penso|creio|suponho|pareceu?|parecem|pareceram|provavel\w*|possivel\w*|duvido|deve ter|devem ter|dizem|disseram|disse que|ouvi dizer|consta que|suspeit\w+|desconfi\w+|queria|queriamos|devia|deviamos|gostava|era para|estava para|tentei|tentamos|sera que)\b|\b(?:ia|iamos) \w+[aei]r\b|\bquase (?:caiu|houve|geou)\b|\bse (?:nao )?(?:chover|houver|cair|vier|der|estiver|tiver|for|puder)\b/;
+const PREVE=/\b(?:previs\w+|preve|preveem|meteorologia|ipma)\b|\b(?:risco|alerta|aviso|ameaca|perigo|hipotese|possibilidade|probabilidade)s?\b.{0,12}\bde\b|\b(?:vai|vao|deve|devem|pode|podem|podera)\b/;
+const NAOVI=/\b(?:nao|nem) (?:se )?(?:vi|vimos|viu|ve|ha|havia|tem|tinha|encontrei|encontramos|encontrou|apareceu|apareceram|detetei|detetamos|apanhei)\b/;
+// '' = pode ser um registo; 'naovi' = observação sem sintomas; 'nega' = não se fez; 'duvida' = por confirmar
+function duvidaDe(t){
+ // o porquê não muda o que se fez: «tratei a Encosta porque não choveu»
+ const f=fold(t).replace(/\bnao so\b/g,' ').replace(/\b(?:porque|pois|ja que|visto que|quando|enquanto|embora|apesar de)\b[^,;]*/g,' ');
+ const op=VERBOS.find(([re])=>re.test(f))?.[1],faz=op&&op!=='registos',oc=ocDe(f);
+ if(/\?\s*$/.test(t)||INCERTO.test(f))return 'duvida';
+ if(alvoDe(t)&&/\best(?:a|ao|ava|avam) limp[ao]s?\b/.test(f)&&!faz)return 'naovi';
+ const nv=NAOVI.test(f);
+ if(NEGA.test(f)){const resto=f.replace(NAOVI,' '),feito=FEITO.test(nv?resto:f.replace(/\b(?:nao|nunca|nem)(?: \w+){1,2}/,' '));
+  if(nv&&!oc&&!(faz&&feito)&&(alvoDe(t)||/\b(?:nada|sintomas?|sinais|pragas?|doencas?|lagartas?|manchas?|ataques?|insetos?|capturas?)\b/.test(f)))return 'naovi';
+  return feito?'duvida':'nega'}
+ if(!(faz&&(FEITO.test(f)||ehPlano(t)))&&PREVE.test(f))return 'duvida';
+ return oc&&!faz&&(ehPlano(t)||(dataAchada(t)||'')>today())?'duvida':''}
 // Máquinas: só quando a frase fala de uma máquina e de a tratar («cortei a erva com o destroçador» é trabalho)
 const MAQ=/\b(?:trator|tractor|pulverizador|atomizador|rocadora|motorrocadora|destrocador|reboque|carrinha|bomba|motor|maquinas?|alfaia|fresa|plataforma|contador|filtros?|pneus?|bateria|gasoleo|gasolina)\b/;
 const MAQT=[['Abastecimento',/\bgasoleo|\bgasolina|\babastec/],['Avaria ou reparação',/\bavari|\brepar|\barranj|\bpartiu/],['Limpeza ou calibração',/\blimp|\blav(?:ei|ou|amos|ar)\b|\bcalibr/],['Revisão',/\boleo|\bfiltros?\b|\brevis|\bpneus?\b|\bbateria/],['Leitura do contador',/\bcontador/]];
@@ -247,9 +282,15 @@ function dicaDe(t){const f=fold(t);
 // Parte-se nas pausas fortes e, no "e", só quando dos dois lados há mesmo um trabalho.
 const temVerbo=s=>VERBOS.some(([re])=>re.test(fold(s)));
 function segmentos(t){
- const fortes=String(t).split(/(?<!\d)[.]|[.](?!\d)|[;!?\n]+|\be depois\b|\be tambem\b|\be ainda\b|\bdepois disso\b/i);
+ const fortes=String(t).split(/(?<!\d)[.]|[.](?!\d)|[;!\n]+|(?<=\?)|\be depois\b|\be tambem\b|\be ainda\b|\bdepois disso\b/i);
  const out=[];
- for(const parte of fortes){const p=parte.trim();if(!p)continue;
+ // «podei a Encosta mas não a Laje», «reguei, acho que 3 horas»: o que se nega ou se duvida separa-se do que se fez
+ const V=new RegExp('\\s*(?:,|\\be\\b|,?\\s*\\bmas\\b)\\s*(?=(?:\\S+\\s+){0,1}?(?:não|nao|nunca|acho|talvez|se calhar|parece)(?![\\p{L}]))','iu');
+ const partes=fortes.flatMap(p=>{const L=[];for(const s of p.split(V)){
+   // «não tratei a Encosta, tratei a Laje»
+   const c=/^\s*(?:ainda |hoje |ontem )?(?:não|nao|nunca)\s/iu.test(s)?s.split(/,\s*(?:mas\s+)?|\s+mas\s+/i):[s];let cur=c[0];
+   for(const x of c.slice(1))temVerbo(x)&&FEITO.test(fold(x))&&!NEGA.test(fold(x))?(L.push(cur),cur=x):cur+=', '+x;L.push(cur)}return L});
+ for(const parte of partes){const p=parte.trim();if(!p)continue;
   const bits=p.split(/\s+e\s+/i);let cur=bits[0];
   for(let i=1;i<bits.length;i++){
    if(temVerbo(bits[i])&&temVerbo(cur)){out.push(cur.trim());cur=bits[i]}
@@ -271,10 +312,11 @@ function lerFrase(txt){
 // Um pedaço de frase -> os registos que ele dá. Herda a data e as parcelas do pedaço anterior.
 function umRegisto(txt,inteira,partida,hData,hIds,solto=false){
  const t=String(txt||'').trim();if(!t)return[];
- let dubio=false;
+ const duvida=solto?'':duvidaDe(t);if(duvida&&duvida!=='naovi')return[];
+ let dubio=/\b\d+ ou \d+\b/.test(fq(t));
  if(!solto&&!produtosDe(t).length){const G=reparte(t);
   if(Array.isArray(G)){const d=dataAchada(t)||hData,quem=quemDe(t);return G.flatMap(g=>umRegisto(g,inteira,partida,d,null,true)).map(r=>{r.campos.notas=partida?t:inteira;if(quem&&r.mid==='trabalhos')r.campos.quem=quem;return r})}
-  dubio=!!G?.dubio}
+  dubio=dubio||!!G?.dubio}
  const f=fold(t),dita=dataAchada(t),herda=hData||dataAchada(inteira)||today();
  // «Colhi 200 kg. Amanhã vou podar»: o que já se fez não herda a data do que está por fazer
  const data=dita||(herda>today()&&!ehPlano(t)&&FEITO.test(f)?today():herda);
@@ -285,12 +327,12 @@ function umRegisto(txt,inteira,partida,hData,hIds,solto=false){
  let mid=null,extra={};
  for(const [re,m,ex] of VERBOS)if(re.test(f)){mid=m;extra={...ex};break}
  if(dubio)N.kg=N.palotes=N.horas=N.mm=N.pessoas=null;
- const oc=OCORR.find(([,re])=>re.test(f))?.[0],mq=MAQ.test(f)&&MAQT.find(([,re])=>re.test(f))?.[0];
+ const oc=ocDe(f),mq=MAQ.test(f)&&MAQT.find(([,re])=>re.test(f))?.[0];
  const pagou=N.euros!=null&&/\bpag(uei|ou|amos|aram|ar)\b|\bcomprei\b|\bdespesas?\b|\bcustou\b|\bgastei\b/.test(f);
- const ehMaq=mq&&!(mq==='Abastecimento'&&N.litros==null&&N.euros!=null)&&!(mq==='Limpeza ou calibração'&&/\bcalibre\b/.test(f));
- if(ehMaq){mid='maquinas';const c=qtd(t,'\\s*(?:h|horas?) (?:no|do|de) (?:conta|contador|trabalho)')??(/\bcontador\b/.test(f)?qtd(f.slice(f.indexOf('contador')),''):null);
-  extra={tipo:mq,maquina:maquinaDe(t),...(c!=null?{horas:c}:{}),...(mq==='Abastecimento'&&N.litros!=null?{litros:N.litros}:{}),...(N.euros!=null?{custo:N.euros}:{})}}
- else if(oc&&!prods.length&&(!mid||mid==='registos'||/^Análise/.test(oc))){mid='ocorrencias';extra={tipo:oc,...(N.pc!=null?{estragos:N.pc}:{})}}
+ const ehMaq=!duvida&&mq&&!(mq==='Abastecimento'&&N.litros==null&&N.euros!=null)&&!(mq==='Limpeza ou calibração'&&/\bcalibre\b/.test(f));
+ if(ehMaq){mid='maquinas';const porL=/(?:€|euros?) ?(?:o|por|\/|cada|ao) ?(?:l|litro)\b/.test(f);const c=qtd(t,'\\s*(?:h|horas?) (?:no|do|de) (?:conta|contador|trabalho)')??(/\bcontador\b/.test(f)?qtd(f.slice(f.indexOf('contador')),''):null);
+  extra={tipo:mq,maquina:maquinaDe(t),...(c!=null?{horas:c}:{}),...(mq==='Abastecimento'&&N.litros!=null?{litros:N.litros}:{}),...(N.euros!=null?porL?N.litros!=null?{custo:Math.round(N.euros*N.litros*100)/100}:{}:{custo:N.euros}:{})}}
+ else if(oc&&!pagou&&!prods.length&&(!mid||mid==='registos'||/^Análise/.test(oc))){mid='ocorrencias';extra={tipo:oc,...(N.pc!=null?{estragos:N.pc}:{})}}
  else if(prods.length&&!/\bcomprei|\bcompramos|\bchegou/.test(f))mid='tratamentos';     // nomeou um produto: é tratamento
  else if(prods.length)return[];                                                       // compra de um produto: é do stock
  else if(adubo&&pagou)return[];
@@ -298,7 +340,8 @@ function umRegisto(txt,inteira,partida,hData,hIds,solto=false){
  else if(pagou&&!(mid==='trabalhos'&&/\bcustou\b|\bgastei\b/.test(f))){mid='despesas';extra={tipo:GASTO.find(([,re])=>re.test(f))?.[0]||'Outra',valor:N.euros}}
  // «vi 3 bichados na armadilha» é uma contagem; «troquei as armadilhas» é um trabalho
  let capt=null;
- if(/\barmadilh|\bferomona/.test(f)&&!/\b(?:mont|coloq|coloc|pus|pusemos|troq|troc|mud|instal|renov|retir|tirei)/.test(f)){
+ if(duvida==='naovi'){mid='registos';extra={};if(/\barmadilh|\bferomona/.test(f))capt=0}
+ else if(/\barmadilh|\bferomona/.test(f)&&!/\b(?:mont|coloq|coloc|pus|pusemos|troq|troc|mud|instal|renov|retir|tirei)/.test(f)){
   const m=fq(t).replace(/\bdia \d+|\bha \d+ dias?|\d+[\/-]\d+\S*|armadilhas? (?:n\S* )?\d+/g,' ').match(/(?<![\d.,])(\d+)\b(?!\s*(?:h|horas?|armadilhas?|kg|l)\b)/);
   if(m||/\b(?:nenhum|nenhuma|nada|sem capturas|vazia)\b/.test(f)){capt=m?+m[1]:0;mid='registos';extra={}}}
  if(mid==='entrega'||mid==='colheita'){const fruta=N.kg!=null||N.palotes!=null||mid==='entrega';
@@ -330,10 +373,11 @@ function umRegisto(txt,inteira,partida,hData,hIds,solto=false){
   if(!prods.length||prods.some(p=>!D.de(p)))falta.push('dose');
   if(feno)campos.estadoFen=feno;
  }
- if(mid==='regas'){if(N.mm!=null)campos.mm=N.mm;if(N.horas)campos.horas=N.horas;
-  if(N.mm==null&&N.horas==null)falta.push('quantidade')}
+ if(mid==='regas'){if(N.mm!=null)campos.mm=N.mm;if(N.horas)campos.horas=N.horas;const h=horaDe(t);if(h)campos.hora=h;
+  if(N.mm==null&&N.horas==null)falta.push(h?'duração':'quantidade')}
  if(mid==='trabalhos'){campos.estado=plano?'Planeado':'Feito';
-  if(N.horas)campos.horas=N.horas;if(N.pessoas)campos.pessoas=N.pessoas;
+  const h=horaDe(t);if(h)campos.hora=h;
+  if(N.horas)campos.horas=N.horas;else if(new RegExp(COMECA).test(f)&&h)falta.push('horas');if(N.pessoas)campos.pessoas=N.pessoas;
   const q=quemDe(t)||comQuem(t);if(q)campos.quem=q;if(N.euros!=null)campos.custo=N.euros;
   // «8 horas com 3 pessoas» tanto são 8 como 24: não se adivinha; «6 horas cada» são as de cada um
   if(N.horas&&N.pessoas>1&&/\bcada(?! (?:parcela|pomar))\b/.test(f))campos.horas=Math.round(N.horas*N.pessoas*100)/100;
@@ -357,9 +401,9 @@ function umRegisto(txt,inteira,partida,hData,hIds,solto=false){
   if(N.palotes!=null)campos.palotes=N.palotes;{const r=f.match(/\brecibo\s*(?:n\S*\s*)?:?\s*(\d+)/);if(r)campos.rec=r[1]}if(N.kg!=null)campos.kg=N.kg;else falta.push('quilos');
   campos.apanha=/\bentreg/.test(f)?'':data}
  if(mid==='registos'){if(N.pc!=null)campos.nivel=N.pc;if(feno)campos.estado=feno;if(capt!=null)campos.armadilha=capt;
-  const nada=/\bnao (?:vi|vimos|ha|encontrei|apareceu)\b|\bsem sintomas\b|\besta limp[ao]\b/.test(f);if(capt==null&&nada)campos.sintomas='Não vi sintomas';else if(capt==null&&alvo)campos.sintomas='Vi sintomas';
+  const nada=duvida==='naovi'||/\bsem sintomas\b|\besta limp[ao]\b/.test(f);if(capt==null&&nada)campos.sintomas='Não vi sintomas';else if(capt==null&&alvo)campos.sintomas='Vi sintomas';
   if(alvo)campos.alvo=alvo;else if(!feno||capt!=null||N.pc!=null)falta.push('praga ou doença')}
- const um=(p,c={},g=[])=>({mid,falta:[...falta,...g],plano,todas,campos:{...campos,...c,parcela:p}});
+ const um=(p,c={},g=[])=>({mid,falta:[...falta,...g],plano,frase:inteira,todas,campos:{...campos,...c,parcela:p}});
  if(dubio&&['regas','trabalhos','producoes'].includes(mid))for(let k=falta.length;k--;)if(['quantidade','quilos','horas'].includes(falta[k]))falta.splice(k,1);
  if(dubio&&['regas','trabalhos','producoes'].includes(mid))falta.push('quantidade (ouvi mais do que uma)');
  if(mid==='fertirrega')return[um(ids[0]||'',{parcelas:ids})];
@@ -379,16 +423,20 @@ import {carimbar} from './conformidade.js';
 async function guardar(lista){
  const g=[];
  for(const r of lista){
-  const o={...r.campos,id:uid(),frase:r.campos.notas};
+  let o={...r.campos,id:uid(),frase:r.frase||r.campos.notas};   // o que se escreveu, por inteiro, fica sempre no registo
+  if(r.mid==='regas')o=regaDe(o);if(r.mid==='fertirrega'){const nu=fertNut(o);for(const[k]of NUT)o[k]=nu[k]!=null?+nu[k].toFixed(2):null}
   if(r.falta.length){o.rev=1;o.faltam=r.falta}          // só fica marcado se faltar mesmo alguma coisa
-  await put(r.mid,r.mid==='tratamentos'?carimbar(o):o);g.push({mid:r.mid,id:o.id})}
+  await put(r.mid,r.mid==='tratamentos'?carimbar(o):o);if(r.mid==='maquinas')await atualizaMaquina(o);g.push({mid:r.mid,id:o.id})}
  return g;
 }
 // O que se disse e não deu registo nenhum não se perde: fica como nota, no caderno
 function notasDe(txt){const t=String(txt||'').trim(),segs=segmentos(t),hData=dataAchada(t);
- return segs.filter(s=>pal(s).length>=3&&!dicaDe(s)&&!umRegisto(s,t,true,null,null).length).map(s=>{const ids=parcelasDe(s).ids,d=dataAchada(s)||hData||today();
-  return{mid:'ocorrencias',falta:[],plano:false,campos:{data:d>today()?today():d,tipo:'Nota',parcelas:ids,parcela:ids.length===1?ids[0]:'',notas:s}}})}
-const lerTudo=t=>[...lerFrase(t),...notasDe(t)];
+ return segs.filter(s=>{const d=duvidaDe(s),q=d&&d!=='naovi';return (q||pal(s).length>=3&&!dicaDe(s))&&!umRegisto(s,t,true,null,null).length}).map(s=>notaDe(s,t,hData))}
+// um pedaço que sozinho não diz nada («não a Laje») guarda a frase toda
+const notaDe=(s,t,hData=dataAchada(t))=>{const ids=parcelasDe(s).ids,d=dataAchada(s)||hData||today();
+ return{mid:'ocorrencias',falta:duvidaDe(s)==='duvida'?['confirmar o que aconteceu']:[],plano:false,frase:t,campos:{data:d>today()?today():d,tipo:'Nota',parcelas:ids,parcela:ids.length===1?ids[0]:'',notas:temVerbo(s)||pal(s).length>=4?s:t}}};
+// nada do que se escreve fica sem se poder guardar
+const lerTudo=t=>{const L=[...lerFrase(t),...notasDe(t)],x=String(t||'').trim();return L.length||pal(x).length<2?L:[notaDe(x,x)]};
 // Registos que entraram por frase e ainda não foram completados.
 function porCompletar(){
  const out=[];
@@ -400,10 +448,10 @@ function porCompletar(){
 // ---- interface --------------------------------------------------------------
 const EXEMPLOS=['Hoje andei a gradar nas parcelas todas','Ontem tratei com Score 200 ml por hectare, gastei 3000 litros','Reguei 3 horas e meia na Lameira','Vi 3 bichados na armadilha da Lameira','Amanhã vou podar a Lameira'];
 function resumoDe(r){
- const m=MOD[r.mid],q=r.campos;
+ const m=MOD[r.mid],q=r.mid==='regas'?regaDe(r.campos):r.campos;
  const L=parcsDe(q),n=(v,d)=>fn(v,Number.isInteger(v)?0:d),onde=L.length>1&&L.length===S.parcelas.size?'todo o pomar':L.length?L.map(pname).join(', '):['despesas','ocorrencias'].includes(r.mid)?'toda a exploração':r.mid==='maquinas'?q.maquina||'máquina por dizer':'sem parcela';
  const det=[q.tipo,r.mid==='registos'?(q.estado||'').split(' (')[0]:'',q.alvo,q.adubo,q.produtos?.map(p=>p.nome+(p.dose!==''?' '+n(p.dose,3)+' '+p.un.replace('/hL','/100 L'):'')).join(' + '),q.caldaTotal?n(q.caldaTotal,2)+' L de calda':q.calda?n(q.calda,0)+' L/ha de calda':null,
-  q.adubos?.[0]?.q!=null?n(q.adubos[0].q,2)+' '+q.adubos[0].un:null,r.mid==='ocorrencias'&&q.tipo==='Nota'?'«'+q.notas+'»':null,q.diam?q.diam+' mm':null,r.mid==='registos'&&q.sintomas==='Não vi sintomas'?'sem sintomas':null,q.litros!=null?n(q.litros,1)+' L':null,q.estragos!=null?q.estragos+' % de estragos':null,q.qtd!=null?n(q.qtd,2)+' '+(q.un||'(unidade por dizer)'):null,q.mm!=null?fn(q.mm,1)+' mm':null,q.armadilha!=null?q.armadilha+(q.armadilha===1?' captura':' capturas'):null,q.nivel!=null?n(q.nivel,1)+' %':null,
+  q.adubos?.[0]?.q!=null?n(q.adubos[0].q,2)+' '+q.adubos[0].un:null,r.mid==='ocorrencias'&&q.tipo==='Nota'?'«'+q.notas+'»':null,q.diam?q.diam+' mm':null,r.mid==='registos'&&q.sintomas==='Não vi sintomas'?'sem sintomas':null,q.litros!=null?n(q.litros,1)+' L':null,q.estragos!=null?q.estragos+' % de estragos':null,q.qtd!=null?n(q.qtd,2)+' '+(q.un||'(unidade por dizer)'):null,q.hora?'às '+q.hora:null,q.mm!=null?fn(q.mm,1)+' mm':null,q.m3!=null?fn(q.m3,1)+' m³':null,q.armadilha!=null?q.armadilha+(q.armadilha===1?' captura':' capturas'):null,q.nivel!=null?n(q.nivel,1)+' %':null,
   q.horas!=null?n(q.horas,2)+(r.mid==='maquinas'?' h no contador':' h'):null,q.pessoas?q.pessoas+(q.pessoas>1?' pessoas':' pessoa'):null,q.quem,q.palotes!=null?n(q.palotes,1)+' palotes':null,q.kg!=null?fn(q.kg,0)+' kg':null,q.valor!=null?fn(q.valor,2)+' €':q.custo!=null?fn(q.custo,2)+' €':null].filter(Boolean).join(' · ');
  return `${r.plano?'<span class="tag t1">Por fazer</span> ':''}<b>${esc(m?.t||r.mid)}</b>${det?' · '+esc(det):''} · ${esc(onde)} · ${fdate(q.data)}`;
 }
@@ -468,7 +516,8 @@ function openFrase(){
   if(!ta.value.trim()){prev.innerHTML='';return}
   if(!lista.length){const d=dicaDe(ta.value);prev.innerHTML=d?`<p class="note">${d}</p>`:'<p class="note">Ainda não percebi o que foi feito. Diga o trabalho ("gradar", "podar", "reguei") ou o nome do produto.</p>';return}
   const falta=[...new Set(lista.flatMap(r=>r.falta))];
-  prev.innerHTML=`<div class="tl">Vou guardar ${lista.length===1?'1 registo':lista.length+' registos'}</div>
+  const dica=dicaDe(ta.value);
+  prev.innerHTML=`${dica?`<p class="note">${dica}</p>`:''}<div class="tl">Vou guardar ${lista.length===1?'1 registo':lista.length+' registos'}</div>
    <div class="steps">${lista.slice(0,6).map(r=>`<div class="step"><span>${resumoDe(r)}</span></div>`).join('')}
    ${lista.length>6?`<div class="step"><span class="note" style="margin:0">… e mais ${lista.length-6}</span></div>`:''}</div>
    ${(q=>q?`<p class="note" style="margin-top:8px">${q.kgTot!=null?fn(q.kgTot,0)+' kg são':fn(q.palotesTot,0)+' palotes são'} o total, ${q.kg!=null||q.palotes!=null?'repartido pela área de cada parcela. Se for em cada uma, escreva «em cada»':'mas falta a área de alguma parcela para o repartir'}.</p>`:'')(lista.find(r=>r.campos.kgTot!=null||r.campos.palotesTot!=null)?.campos)}
@@ -492,4 +541,4 @@ function openFrase(){
  bg.onclick=()=>grava(false);bd.onclick=()=>grava(true);
  $('#dlg').showModal();setTimeout(()=>ta.focus(),60);
 }
-export {temVoz,lerFrase,notasDe,segmentos,dataAchada,temVerbo,porCompletar,openFrase,resumoDe,fold,dataDe,parcelasDe,produtosDe,numeros,alvoDe};
+export {temVoz,lerFrase,lerTudo,notasDe,segmentos,dataAchada,temVerbo,porCompletar,openFrase,resumoDe,fold,dataDe,parcelasDe,produtosDe,numeros,alvoDe};

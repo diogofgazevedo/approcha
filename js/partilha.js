@@ -22,3 +22,8 @@ export function contaRega(horas,debito,area){
  if(!(horas>0)||!(debito>0))return null;const m3=Math.round(horas*debito*100)/100;
  return {m3,mm:area>0?Math.round(m3/(area*10)*100)/100:null};
 }
+// Leituras do contador por ordem de data: devolve os registos em que ele desce em relação a uma leitura anterior.
+// Ou um dos valores está errado, ou o contador foi trocado; até se rever não se fazem contas por hora.
+export function contadorRever(L){
+ const h=x=>x.horas==null||x.horas===''?null:+x.horas;let mx=-Infinity;
+ return L.filter(x=>h(x)!=null&&x.data).sort((a,b)=>a.data.localeCompare(b.data)||h(a)-h(b)).filter(x=>{const mau=h(x)<mx;mx=Math.max(mx,h(x));return mau})}
