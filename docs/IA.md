@@ -58,6 +58,6 @@ A IA só traduz a pergunta num plano (JSON: consulta, parcelas, período…). `j
 já usa e escreve a resposta, com os registos de onde saiu e a pergunta «como foi entendida». A IA nunca vê registos, quilos nem euros: recebe a
 pergunta, a data e os nomes de parcelas, produtos e tipos. Não aconselha produtos nem doses e não escreve nada.
 Mistral Small 3.1 (o mesmo dos rótulos) contra Llama 3.3 70B, respostas certas à primeira: 1.º lote 24/30 e 25/30; 2.º lote (perguntas nunca vistas) 19/24 e
-16/24; 3.º lote (idem, só Mistral) 10/11. Planos do Mistral certos nos dois lotes novos: 35/35. ~32-35 Neurons por pergunta (contra 48), ~1,5 a 2 s.
+16/24; 3.º lote (idem, só Mistral) 10/11. Planos do Mistral certos nos dois lotes novos: 33/35 (falhou o preço da pera, lido como receita, e uma comparação de anos; instruções corrigidas, a comparação não foi repetida com a IA). ~32-35 Neurons por pergunta (contra 48), ~1,5 a 2 s.
 As falhas de conta foram corrigidas e ficaram em `testes/perguntas.mjs` com os planos guardados. Repetir: `testes/ensaios/perguntas.mjs`.
 Falta, se o dono quiser avançar: tarefa `agro.perguntar` no Worker, ecrã, `IA_UTILIZADORES`, e medir com perguntas dele.
