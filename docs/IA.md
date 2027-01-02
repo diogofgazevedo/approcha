@@ -9,7 +9,7 @@ fertilização, produção, finanças e registo de operações depois). Hoje só
   ou sem quota, devolve a alternativa local (Tesseract no caso dos rótulos).
 - `worker/ia.mjs` (servidor, configurado em `wrangler.jsonc`, publicado; a IA fica fechada até existir o segredo): rotas `POST /api/ia/<tarefa>` e
   `GET /api/ia/uso`; o resto dos pedidos são os ficheiros do site. O servidor escolhe o modelo pelo tipo da tarefa
-  (`IA_MODELO_VISAO`; `IA_MODELO_CONVERSA` reservado para o Virgulino).
+  (`IA_MODELO_VISAO`; `IA_MODELO_CONVERSA` reservado para um futuro assistente).
 - `worker/consumo.mjs`: Durable Object com o único contador diário de Neurons, comum a todos os módulos.
 - `sw.js` nunca guarda `/api/*` em cache.
 

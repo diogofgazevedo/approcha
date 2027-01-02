@@ -1,5 +1,5 @@
 // Serviço central de IA da AppRocha (Cloudflare Worker), configurado em wrangler.jsonc: só recebe /api/*; o resto são
-// os ficheiros do site. Serve o leitor de rótulos e, depois, o assistente Virgulino. Ver docs/IA.md. Princípios:
+// os ficheiros do site. Serve o leitor de rótulos e, depois, o assistente. Ver docs/IA.md. Princípios:
 //  · autenticação do Supabase por JWKS (ou pelo servidor Auth); nunca se partilha o segredo de assinatura;
 //  · sem chaves: o modelo é chamado pelo binding env.AI (conta do próprio Worker);
 //  · o servidor escolhe o modelo por tarefa; o cliente só diz a tarefa;
@@ -13,7 +13,7 @@ const erro=(status,codigo,mensagem)=>J({ok:false,codigo,mensagem},status);
 // ---- tarefas: a única parte que cresce quando a IA servir mais módulos --------------------------------------
 // tipo: visao | texto | voz. `custo`: Neurons reservados antes da chamada (acertados com o consumo real).
 // um modelo por tipo de tarefa, trocável por variável (IA_MODELO_VISAO, IA_MODELO_CONVERSA). «conversa» fica
-// reservada para o Virgulino: ainda não há nenhuma tarefa que a use.
+// reservada para um futuro assistente: ainda não há nenhuma tarefa que a use.
 export const MODELOS={visao:'@cf/mistralai/mistral-small-3.1-24b-instruct',conversa:'@cf/meta/llama-3.3-70b-instruct-fp8-fast'};
 export const modeloDe=(env,tipo)=>env['IA_MODELO_'+tipo.toUpperCase()]||MODELOS[tipo];
 // Neurons por token (entrada, saída), só para quando o modelo não comunica o consumo

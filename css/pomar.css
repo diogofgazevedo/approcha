@@ -22,10 +22,10 @@ main{margin-inline:auto;padding-top:18px}
 #main .subnav a:hover{border-color:var(--arG)}
 .diBar,.diHead,.diBar button{display:flex;align-items:center;gap:12px}
 .diBar{margin:0 0 22px;padding-bottom:14px;border-bottom:1px solid var(--line)}
+.diBar #diNovo{margin-left:auto}
 .diBar>a{display:none}
 .diBar>span{font-size:14px;font-weight:600;color:var(--mute)}
-.diBar button[data-voz]{margin-left:auto;background:var(--card);border:1px solid var(--line);color:var(--arG);font:600 14px Inter,system-ui;border-radius:30px;padding:8px 14px;cursor:pointer;min-height:42px}
-.diBar button[data-voz]:hover,.diLinha:hover{background:var(--arS)}
+.diLinha:hover{background:var(--arS)}
 .diBar svg,.diLinha svg{width:24px;height:24px;stroke:currentColor;fill:none;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round}
 .diBar svg{stroke-width:2.6}
 #fab{display:none}
