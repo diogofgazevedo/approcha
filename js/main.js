@@ -9,6 +9,7 @@ import {sessao,entrar,sair,abrirBD} from './bd.js';
 import {DB,DES,S,all,cfg,del,expandMeteo,flt,loadLocal,mode,put,putMany,saveLocal,setDB,setMode} from './dados.js';
 import {FEN,P,rcBind,vModelos} from './modelos.js';
 import {treatAlerts} from './alertas.js';
+import {barraAtiva,openAtiva} from './ativa.js';
 import {curMod,ondeTxt,openForm,openQuick,rowsOf,vMod} from './registos.js';
 import {limparFotos} from './fotos.js';
 import {vStock,afterStock} from './stock.js';
@@ -125,7 +126,7 @@ function render(){
    <button id="arFrase"><svg viewBox="0 0 24 24"><path d="M9 5a3 3 0 0 1 6 0v7a3 3 0 0 1-6 0zM5 10v2a7 7 0 0 0 14 0v-2M12 19v3"/></svg>Ditar ou escrever</button>
    <button id="arTrat"><svg viewBox="0 0 24 24">${NIC.tratar}</svg>Tratamento</button>
    <button id="arLer"><svg viewBox="0 0 24 24"><path d="M3 6h4l2-3h6l2 3h4v14H3z M16 13a4 4 0 1 1-8 0 4 4 0 1 1 8 0"/></svg>Ler rótulo</button>
-  </section>`);
+  </section>${barraAtiva()}`);
   if($('#arTrat')){
    $('#arTrat').onclick=()=>openTrat();
    $('#arFrase').onclick=()=>openFrase();
@@ -336,12 +337,16 @@ for(const ev of['input','change'])$('#frm').addEventListener(ev,e=>{if(e.isTrust
 // o que se vai escrevendo fica guardado no aparelho: se a app fechar a meio, o Hoje propõe continuar
 for(const ev of['input','change','click'])$('#frm').addEventListener(ev,e=>{if(e.isTrusted&&suja()&&!e.target.closest('#fx,#fc,#fs,.sairQ'))memoria.mexeu()});
 window.addEventListener('pagehide',()=>memoria.jaEscrever());document.addEventListener('visibilitychange',()=>document.hidden&&memoria.jaEscrever());
-$('#frm').addEventListener('click',e=>{if(!e.target.closest('[data-mudarp]'))return;const F=$('#frm');F.querySelectorAll('input[name=parcela],input[name=parc]').forEach(c=>{if(c.checked){c.checked=false;c.dispatchEvent(new Event('input',{bubbles:true}));c.dispatchEvent(new Event('change',{bubbles:true}))}});F.querySelector('.ativasN')?.remove()});
+$('#frm').addEventListener('click',e=>{if(!e.target.closest('[data-mudarp]'))return;const F=$('#frm');F.querySelectorAll('input[name=parcela],input[name=parc]').forEach(c=>{if(c.checked){c.checked=false;c.dispatchEvent(new Event('input',{bubbles:true}));c.dispatchEvent(new Event('change',{bubbles:true}))}});F.querySelector('.ativasN')?.remove();F.querySelector('input[name=parcela],input[name=parc]')?.closest('.chips')?.scrollIntoView({block:'center'})});
+// o topo da ficha diz sempre as parcelas que estão marcadas nela
+$('#frm').addEventListener('change',e=>{if(!/^parc(ela)?$/.test(e.target.name||''))return;const n=$('#frm .ativasN span');if(n){const ids=[...$('#frm').querySelectorAll('input[name=parcela]:checked,input[name=parc]:checked')].map(c=>c.value);n.innerHTML=ids.length?'Nesta ficha: <b>'+esc(memoria.nomesDe(ids))+'</b>':'Sem parcela escolhida'}});
+document.addEventListener('click',e=>{if(!e.target.closest?.('[data-parcat]'))return;const q=$('#dlg').open;if(q)$('#dlg').close();setTimeout(()=>openAtiva(q?()=>openQuick(NIC):null),q?40:0)});
 $('#frm').addEventListener('click',e=>{
  if(e.target.closest('[data-fica]')){e.stopPropagation();$('#frm .sairQ').remove();return}
  const sai=e.target.closest('[data-sai]');if(sai){e.stopPropagation();SUJA=false;SAI=true;($('#frm #fx')||$('#frm #fc')).click();SAI=false;return}
  if(!SAI&&suja()&&e.target.closest('#fx,#fc')){e.preventDefault();e.stopPropagation();perguntaSair()}},true);
 $('#dlg').addEventListener('cancel',e=>{if(suja()){e.preventDefault();perguntaSair()}},true);
+let ESPEROU=false;
 const REDE={n:0,erros:0,offline:false};
 // O servidor recusou o que se acabou de guardar: durante uns segundos nenhuma mensagem de «guardado» a tapa.
 let RECUSA=-1e9;const recente=()=>performance.now()-RECUSA<4000;
@@ -370,7 +375,8 @@ window.addEventListener('approcha-fila',e=>{const d=e.detail||{};
  if(!b){document.body.insertAdjacentHTML('beforeend','<div id="rede" role="status" hidden></div>');b=document.getElementById('rede')}
  const t=REDE.offline?'Sem rede'+(REDE.n?' · '+REDE.n+(REDE.n>1?' registos':' registo')+' por enviar':' · a mostrar os dados guardados no aparelho'):REDE.erros?`${REDE.erros} ${REDE.erros>1?'registos não aceites':'registo não aceite'} · ver`:REDE.n?'A enviar '+REDE.n+(REDE.n>1?' registos':' registo')+'…':'';
  b.hidden=!t||LOGIN;b.textContent=t;b.classList.toggle('off',REDE.offline||!!REDE.erros);b.onclick=REDE.erros?()=>{location.hash='estado'}:null;b.style.cursor=REDE.erros?'pointer':'';
- if(!REDE.offline&&era&&!REDE.n)toast('Registos feitos sem rede já foram enviados');
+  // só se houve mesmo registos à espera de rede: guardar com rede também passa pela fila, e esta mensagem tapava o «Anular»
+ if(REDE.offline&&REDE.n)ESPEROU=true;if(!REDE.offline&&era&&!REDE.n&&ESPEROU){ESPEROU=false;toast('Registos feitos sem rede já foram enviados')}
  if(REDE.offline&&/sincroniz|carregar|confirmar|lenta/.test(mode)){setMode('sem rede · dados guardados no aparelho');renderCalmo()}
  else if(!REDE.offline&&/sem rede/.test(mode)){setMode('base de dados partilhada');renderCalmo()}});
 if('serviceWorker' in navigator&&!window.claude&&isSecureContext)addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}));

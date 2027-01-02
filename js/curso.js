@@ -4,7 +4,7 @@ import {$,TRAB,esc,num,pad,today,uid,ds} from './util.js';
 import {all,putTodos} from './dados.js';
 import {render,toast} from './main.js';
 import {ondeTxt,regaDe} from './registos.js';
-import {ativar,ativas,notaAtivas} from './memoria.js';
+import {ativar,ativas,ativasNoTopo,notaAtivas} from './memoria.js';
 const hm=t=>{const d=new Date(t);return pad(d.getHours())+':'+pad(d.getMinutes())};
 export const tempo=ms=>{const m=Math.max(0,Math.round(ms/6e4)),h=Math.floor(m/60);return h?h+' h'+(m%60?' '+pad(m%60)+' min':''):m+' min'};
 // depois disto é mais certo ter-se esquecido de tocar em «Terminar»: pergunta a hora
@@ -14,14 +14,14 @@ export function emCurso(){const m=new Map();for(const mid of['regas','trabalhos'
  return[...m.values()].sort((a,b)=>a.ini-b.ini)}
 const nome=g=>g.mid==='regas'?'Rega':g.L[0].tipo||'Trabalho',onde=g=>[...new Set(g.L.map(ondeTxt))].filter(Boolean).join(', ')||'sem parcela';
 export function cursoCard(){const G=emCurso();if(!G.length)return'';
- return `<div class="card sec" id="cursoCard"><h2>A decorrer</h2><div class="steps" style="margin-top:12px">${G.map(g=>`<div class="step"><span><b>${esc(nome(g))}</b><br><span class="note" style="margin:0">${esc(onde(g))} · desde as ${hm(g.ini)}${ds(new Date(g.ini))!==today()?' de '+ds(new Date(g.ini)).slice(5).split('-').reverse().join('/'):''} · há ${tempo(Date.now()-g.ini)}</span></span><button type="button" class="btn p" data-fimc="${esc(g.k)}">Terminar</button></div>`).join('')}</div></div>`}
+ return `<section class="diSec" id="cursoCard"><h3>A decorrer</h3><div class="steps" style="margin-top:12px">${G.map(g=>`<div class="step"><span><b>${esc(nome(g))}</b><br><span class="note" style="margin:0">${esc(onde(g))} · desde as ${hm(g.ini)}${ds(new Date(g.ini))!==today()?' de '+ds(new Date(g.ini)).slice(5).split('-').reverse().join('/'):''} · há ${tempo(Date.now()-g.ini)}</span></span><button type="button" class="btn p" data-fimc="${esc(g.k)}">Terminar</button></div>`).join('')}</div></section>`}
 export function openComecar(mid){
  const A=ativas(),rega=mid==='regas';
  $('#frm').innerHTML=`<div class="row" style="justify-content:space-between"><h2>Começar ${rega?'rega':'trabalho'}</h2><button type="button" class="btn sm" id="fx">Fechar</button></div>
- <div class="tq1"><div class="tl">Onde?</div>${A.length?notaAtivas:''}<div class="chips">${all('parcelas').map(p=>`<label class="chip"><input type="checkbox" name="parcela" value="${esc(p.id)}" ${A.includes(p.id)?'checked':''}>${esc(p.nome)}</label>`).join('')}<button type="button" class="chip qall">Todas</button></div></div>
+ <div class="tq1"><div class="tl">Onde?</div>${A.length?notaAtivas():''}<div class="chips">${all('parcelas').map(p=>`<label class="chip"><input type="checkbox" name="parcela" value="${esc(p.id)}" ${A.includes(p.id)?'checked':''}>${esc(p.nome)}</label>`).join('')}<button type="button" class="chip qall">Todas</button></div></div>
  <div class="fg">${rega?'':`<label>Trabalho<select name="tipo"><option value=""></option>${TRAB.map(t=>`<option>${esc(t)}</option>`).join('')}</select></label>`}<label>Começou às<input type="time" name="hora" value="${hm(Date.now())}" required></label></div>
  <div class="row qbt"><button type="button" class="btn" id="fc">Cancelar</button><button class="btn p" id="fs">Começar</button></div>`;
- const F=$('#frm'),fim=()=>{$('#dlg').close();render()};$('#fx').onclick=fim;$('#fc').onclick=fim;
+ const F=$('#frm'),fim=()=>{$('#dlg').close();render()};ativasNoTopo();$('#fx').onclick=fim;$('#fc').onclick=fim;
  F.querySelector('.qall').onclick=()=>{const cb=[...F.querySelectorAll('[name=parcela]')],t=!cb.every(x=>x.checked);cb.forEach(x=>x.checked=t)};
  F.onsubmit=async e=>{e.preventDefault();if(!F.reportValidity())return;
   const ids=[...F.querySelectorAll('[name=parcela]:checked')].map(x=>x.value),[h,m]=F.elements.hora.value.split(':').map(Number),t=new Date();t.setHours(h,m,0,0);

@@ -2,11 +2,11 @@ import {$,MOD,PARADO,horaLida,addD,det,esc,fdate,fn,pad,pd,sum,today,year} from 
 import {S,all,cfg,days,lastDay,stationOf,wet} from './dados.js';
 import {PRIORIDADES,aVista,destaques,fotoPainel,fasePainel,tempoCompacto,faixaEpoca} from './epocas.js';
 import {fen,fenObs,INCUB,LV,P,alertsFor,col,confObs,dhDay,et0,lembretes,models,riskCalCard,stemIdx} from './modelos.js';
-import {alertCard,alertOn} from './alertas.js';
+import {alertCard,alertOn,treatAlerts} from './alertas.js';
 import {MPP,ORTO,aReal,geoOf,mCol,mParcs,mapBounds,o2px,polys} from './parcelas.js';
 import {seasonStart,setMetEst,setMetDia,setFrEst,setFrMod,PV,WTXT,fcTxt,frioData,necOf,prevAlerts,prevAnalysis,prevStrip,updTxt} from './meteo.js';
 import {openFrase} from './frase.js';
-import {antesCards,diaCard,resumoDia} from './dia.js';
+import {resumoDia} from './dia.js';
 import {REDE,emptyBox,pname,render} from './main.js';
 import {stockBaixo} from './stock.js';
 import {ondeTxt} from './registos.js';
@@ -94,10 +94,8 @@ function vPainel(){
   ${prox.length?`<div class="steps" style="margin-top:12px">${prox.map(([t,d,h,c_])=>`<a class="step" href="#${h}" style="text-decoration:none;color:inherit"><span>${t}</span><span class="tag ${c_}">${d}</span></a>`).join('')}</div>`:'<p class="note">Sem trabalhos planeados nem intervalos de segurança a decorrer.</p>'}
   <div class="row" style="margin-top:12px;gap:6px">${pri.novos.map(k=>`<button class="btn sm" data-new="${k}">+ ${MOD[k].sing}</button>`).join('')}<a class="btn sm" href="#stock">Ver stock</a></div></div>`};
  return `${heroCard()}
- ${antesCards()}
- ${resumoDia(REDE.n)}
- ${ativos?alertCard():''}
- ${diaCard()}
+ ${resumoDia(REDE.n,ativos?treatAlerts().length:0)}
+ ${ativos?`<div id="alCard">${alertCard()}</div>`:''}
  <div id="pHoje"></div>
  ${lembCard()}
  ${ativos?'':alertCard()}

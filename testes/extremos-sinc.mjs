@@ -58,6 +58,10 @@ caso('R05b','a criação chegou sem resposta e outro aparelho já a mudou: repet
  assert.ok(await limpa(p));const[x]=await db(p,'regas');assert.equal(x.horas,2);assert.ok(x.notas==='do outro'||x.conflito?.some(c=>c.outro==='do outro'),JSON.stringify(x));await fim(p)});
 caso('R08c','enviado e fechado logo a seguir: sem rede ainda se vê',async()=>{
  const p=await app();await p.waitForTimeout(1700);await grava(p,'regas',r());assert.ok(await limpa(p));await reabre(p,{offline:true});assert.equal((await aqui(p,'regas','r1'))?.horas,2);await fim(p)});
+caso('R11','guardar e apagar com rede não fala de falta de rede nem tapa o «Anular»; com a rede de volta, diz que enviou',async()=>{
+ const p=await app({regas:[r()]});await p.evaluate(()=>{window.__m=[];new MutationObserver(()=>window.__m.push(document.querySelector('#tmsg').textContent)).observe(document.querySelector('#tmsg'),{childList:true,characterData:true,subtree:true})});
+ await abre(p,'regas','r1');await p.click('[data-apaga]');await p.waitForFunction(()=>!window.__FALSO.db.regas.length);await p.waitForTimeout(300);assert.equal(await p.textContent('#tbtn'),'Anular');await p.click('#tbtn');assert.ok(await espera(async()=>(await db(p,'regas')).length===1));assert.ok(!(await p.evaluate(()=>window.__m)).some(t=>/sem rede/.test(t)));
+ await falso(p,{offline:true});await grava(p,'regas',r({id:'r5'}));await falso(p,{offline:false});await p.evaluate(()=>dispatchEvent(new Event('online')));assert.ok(await espera(async()=>(await p.evaluate(()=>window.__m)).some(t=>/já foram enviados/.test(t))));await fim(p)});
 caso('R09','sem rede, 2, 3 e 4 horas: segue só a versão final',async()=>{
  const p=await app();await falso(p,{offline:true});for(const n of[2,3,4])await grava(p,'regas',r({horas:n}));assert.equal((await porFila(p)).length,1);await reabre(p);assert.ok(await espera(async()=>await h(p)===4));assert.equal(await p.evaluate(()=>window.__FALSO.escritas),1);await fim(p)});
 caso('R10','dois aparelhos: o que chega do outro não tapa o que aqui está por enviar',async()=>{

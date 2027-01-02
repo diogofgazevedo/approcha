@@ -28,7 +28,7 @@ const limpa=p=>p.evaluate(()=>JSON.parse(localStorage.getItem('ar_rasc')||'[]').
 describe('o dia a dia',{concurrency:4},()=>{
 test('as parcelas do último registo de hoje vêm marcadas no seguinte, com «Mudar»; custos não; amanhã começa vazio',async()=>{
  const p=await app();await abre(p,'regas');assert.deepEqual(await marcadas(p),[]);await marca(p,['p1','p3']);await poe(p,{horas:2});await guarda(p);
- for(const m of['trabalhos','registos','tratamentos','fertirrega','adubacoes']){await abre(p,m);assert.deepEqual(await marcadas(p),['p1','p3'],m);assert.match(await p.textContent('.ativasN'),/último registo de hoje/);await fecha(p)}
+ for(const m of['trabalhos','registos','tratamentos','fertirrega','adubacoes']){await abre(p,m);assert.deepEqual(await marcadas(p),['p1','p3'],m);assert.match(await p.textContent('.ativasN'),/A trabalhar em Encosta, Laje/);await fecha(p)}
  for(const m of['despesas','ocorrencias']){await abre(p,m);assert.deepEqual(await marcadas(p),[],m);await fecha(p)}
  await abre(p,'trabalhos');await p.click('[data-mudarp]');assert.deepEqual(await marcadas(p),[]);await marca(p,['p2']);await poe(p,{tipo:'Poda'});await guarda(p);
  await abre(p,'registos');assert.deepEqual(await marcadas(p),['p2']);await fecha(p);

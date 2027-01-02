@@ -12,6 +12,10 @@ for(const w of[320,360,390,430])caso('L03',w+' px: trinta ecrãs, claro e escuro
   for(const r of ROTAS){await p.evaluate(r=>{location.hash=r},r);await p.waitForFunction(r=>document.querySelector('#main').dataset.vista===r||r==='entradas'||true,r);await p.waitForTimeout(60);
    const f=await p.evaluate(async w=>{for(let i=0;i<20&&document.documentElement.scrollWidth>w;i++)await new Promise(r=>setTimeout(r,50));const fora=Math.max(document.documentElement.scrollWidth,document.body.scrollWidth);if(fora<=w)return '';
     const e=[...document.querySelectorAll('#main *')].filter(e=>e.getBoundingClientRect().right>w+1&&e.checkVisibility()&&!e.closest('.scroll')).slice(0,3).map(e=>e.tagName+'.'+String(e.className?.baseVal??e.className).slice(0,30));return fora+' '+e.join(' ')},w);if(f)mau.push(`${tema} ${r}: ${f}`)}}
+ // parcela ativa, «Registar» e fechar o dia: nenhum texto sai da sua caixa
+ await p.evaluate(async()=>{(await import('./js/memoria.js')).ativar(['p1','p2','p3']);location.hash='painel'});await p.waitForTimeout(200);await p.evaluate(async()=>{(await import('./js/main.js')).render()});
+ const sai=()=>p.evaluate(()=>[...document.querySelectorAll('.parcAt,.ativasN,.q6 .qbtn,.diFim .btn,#frm .qbt .btn,.diDois .btn')].filter(e=>e.checkVisibility()&&(e.scrollWidth>e.clientWidth+1||[...e.children].some(c=>c.getBoundingClientRect().right>e.getBoundingClientRect().right+1))).map(e=>e.className+' '+e.textContent.trim().slice(0,20)));
+ for(const abre of[()=>{},()=>document.querySelector('#regCentro').click(),()=>document.querySelector('[data-fecho]').click(),async()=>(await import('./js/registos.js')).openForm('regas')]){await p.evaluate(()=>{const d=document.querySelector('#dlg');d.open&&d.close()});await p.evaluate(abre);await p.waitForTimeout(80);mau.push(...await sai())}
  assert.deepEqual(mau,[]);await fim(p)});
 // com o teclado aberto o telemóvel deixa pouco mais de metade da altura
 for(const[n,vp]of[['deitado',{width:667,height:375}],['teclado aberto',{width:390,height:380}],['ecrã pequeno com teclado',{width:320,height:290}]])caso('L04',n+': onze fichas com o «Guardar» ao alcance',async()=>{

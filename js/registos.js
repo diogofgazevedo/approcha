@@ -10,11 +10,12 @@ import {vColheita} from './colheita.js';
 import {openFrase} from './frase.js';
 import {JUNTO,contaRega,dividir,parcsDe,parteDe} from './partilha.js';
 import {blocoFotos,limparFotos} from './fotos.js';
-import {acompanhar,ativar,ativas,notaAtivas,retomado} from './memoria.js';
+import {barraAtiva} from './ativa.js';
+import {acompanhar,ativar,ativas,ativasNoTopo,notaAtivas,retomado} from './memoria.js';
 import {emCurso} from './curso.js';
 import {vCustos,vMaquinas} from './custos.js';
 import {aOf,aReal,mapCard} from './parcelas.js';
-import {ename,pname,render,toast} from './main.js';
+import {ename,pname,render,sujar,toast} from './main.js';
 let curMod=null;
 export const ondeTxt=x=>{const L=parcsDe(x);return L.length>1&&L.length===S.parcelas.size?'Todo o pomar':L.map(pname).join(', ')};
 function cellVal(m,r,k){
@@ -340,7 +341,8 @@ function openForm(mid,rec={},copy=false){
  <div class="row qbt"><button type="button" class="btn" id="fc">Cancelar</button>${novoR?'<button class="btn" id="fs2" value="mais">Guardar e registar outro</button>':''}<button class="btn p" id="fs" value="ok">Guardar</button></div>`;
  const F=$('#frm'),close=()=>{$('#dlg').close();render()};
  $('#fx').onclick=close;$('#fc').onclick=close;ligarApagar(F,mid,rec.id);
- if(usouA){const cb=F.querySelector('input[name=parcela]');cb?.closest('.chips')?.insertAdjacentHTML('beforebegin',notaAtivas)}
+ if(usouA){const cb=F.querySelector('input[name=parcela]');cb?.closest('.chips')?.insertAdjacentHTML('beforebegin',notaAtivas());ativasNoTopo()}
+ if(novoR&&!copy)porCostume(mid,F);
  acompanhar(mid,rec.id,(rec.id?'Editar ':'')+m.sing,()=>[...F.elements].filter(e=>e.name&&e.type!=='file').map(e=>/radio|checkbox/.test(e.type)?[e.name,e.value,e.checked]:[e.name,e.value]));
  F.querySelectorAll('[data-qd]').forEach(b=>b.onclick=()=>{const i=F.querySelector('.qd input');i.value=addD(today(),+b.dataset.qd);F.querySelectorAll('[data-qd]').forEach(x=>x.classList.toggle('on',x===b))});
  F.querySelector('.qd input')?.addEventListener('input',e=>F.querySelectorAll('[data-qd]').forEach(x=>x.classList.toggle('on',addD(today(),+x.dataset.qd)===e.target.value)));
@@ -450,20 +452,31 @@ export function repor(L){const F=$('#frm'),diz=(e,...t)=>t.forEach(n=>e.dispatch
 export function abrirFicha(mid,id){const x=S[mid]?.get(id);if(x)openForm(mid,x);else toast('Esse registo já não existe')}
 // folha "Registar": um toque para cada tipo de atividade + repetir as últimas
 const QK=[['tratamentos','Tratamento','tratar'],['trabalhos','Trabalho','caderno'],['registos','Observação','riscos'],['calibres','Calibre','colheita'],['regas','Rega','tempo'],['adubacoes','Adubação','caderno'],['fertirrega','Fertirrega','caderno'],['producoes','Colheita','colheita'],['despesas','Despesa','armazem'],['ocorrencias','Ocorrência','riscos'],['maquinas','Máquina','armazem']];
+// os seis do dia a dia à frente, com o nome que se lhes dá no pomar
+const Q6=[['regas','Rega'],['tratamentos','Tratamento'],['trabalhos','Trabalho'],['producoes','Colheita'],['registos','Vi algo'],['despesas','Gasto']];
+// «Do costume»: os valores que mais se usaram, para tocar em vez de escrever. Nunca se preenchem sozinhos.
+const COST={regas:['horas'],trabalhos:['tipo','horas'],producoes:['palotes'],despesas:['valor']};
+function costume(mid,k){const n=new Map();for(const x of all(mid).filter(x=>x.data&&x.estado!=='Planeado'&&x.data<=today()).sort((a,b)=>b.data.localeCompare(a.data)).slice(0,80)){const v=k==='tipo'?x[k]:num(x[k]);if(v!=null&&v!=='')n.set(v,(n.get(v)||0)+1)}
+ return[...n].filter(([,c])=>c>1).sort((a,b)=>b[1]-a[1]).slice(0,4).map(([v])=>v).sort((a,b)=>typeof a==='number'?a-b:0)}
+function porCostume(mid,F){for(const k of COST[mid]||[]){const e=F.elements[k],L=costume(mid,k),u={horas:' h',valor:' €'}[k]||'';if(!e?.tagName||!L.length)continue;
+  (e.closest('label')||e).insertAdjacentHTML('afterend',`<div class="cost" role="group" aria-label="Do costume"><span class="note">Do costume</span>${L.map(v=>`<button type="button" class="chip" data-cost="${k}" data-v="${esc(typeof v==='number'?vir(v):v)}">${esc(typeof v==='number'?fn(v,Number.isInteger(v)?0:2)+u:v)}</button>`).join('')}</div>`)}
+ F.querySelectorAll('[data-cost]').forEach(b=>b.onclick=()=>{const e=F.elements[b.dataset.cost];e.value=b.dataset.v;for(const t of['input','change'])e.dispatchEvent(new Event(t,{bubbles:true}));sujar()})}
 function openQuick(NIC){
  const rec=[];for(const[mid]of QK){if(!S[mid])continue;const L=all(mid).filter(x=>x.data&&x.estado!=='Planeado'&&x.data<=today()).sort((a,b)=>(b.data||'').localeCompare(a.data||''));if(L[0])rec.push([mid,L[0]])}
  rec.sort((a,b)=>(b[1].data||'').localeCompare(a[1].data||''));
  const desc=(mid,x)=>mid==='tratamentos'?(x.produto||x.produtos?.map(p=>p.nome).join(' + ')||'Tratamento'):mid==='trabalhos'?x.tipo||'Trabalho':mid==='adubacoes'?x.adubo||'Adubação':mid==='despesas'?x.tipo||'Despesa':mid==='ocorrencias'?x.tipo||'Ocorrência':mid==='maquinas'?[x.tipo,x.maquina].filter(Boolean).join(' · ')||'Máquina':mid==='registos'?(x.alvo&&x.alvo!=='—'?x.alvo.split(' (')[0]:x.estado||'Observação'):MOD[mid].sing[0].toUpperCase()+MOD[mid].sing.slice(1);
  const onde=x=>(x.parcelas?.length?x.parcelas:x.parcela?[x.parcela]:[]).map(pname).join(', ');
  $('#frm').innerHTML=`<div class="row" style="justify-content:space-between"><h2>O que fez hoje?</h2><button type="button" class="btn sm" id="fx" aria-label="Fechar">Fechar</button></div>
- <button type="button" class="qbtn qfat" id="qfz" style="margin-bottom:12px"><svg viewBox="0 0 24 24"><path d="M4 5h16v11H9l-5 4z"/></svg><span>Escrever numa frase — "hoje andei a gradar nas parcelas todas"</span></button>
+ ${barraAtiva()}
+ <div class="qgrid q6">${Q6.map(([mid,t])=>`<button type="button" class="qbtn" data-q="${mid}"><svg viewBox="0 0 24 24">${mid==='tratamentos'?NIC.tratar:`<path d="${MOD[mid].ic}"/>`}</svg><span>${t}</span></button>`).join('')}</div>
+ <button type="button" class="qbtn qfat" id="qfz"><svg viewBox="0 0 24 24"><path d="M4 5h16v11H9l-5 4z"/></svg><span>Ditar ou escrever numa frase</span></button>
  <div class="row qcom"><button type="button" class="btn" data-comecar="regas">Começar rega</button><button type="button" class="btn" data-comecar="trabalhos">Começar trabalho</button></div>
- <div class="qgrid">${QK.map(([mid,t,ic])=>`<button type="button" class="qbtn" data-q="${mid}"><svg viewBox="0 0 24 24">${mid==='tratamentos'?NIC.tratar:`<path d="${MOD[mid].ic}"/>`}</svg><span>${t}</span></button>`).join('')}
+ <div class="tl" style="margin-top:18px">Outros registos</div><div class="qgrid qout">${QK.filter(([mid])=>!Q6.some(q=>q[0]===mid)).map(([mid,t])=>`<button type="button" class="qbtn" data-q="${mid}"><svg viewBox="0 0 24 24"><path d="${MOD[mid].ic}"/></svg><span>${t}</span></button>`).join('')}
  <a class="qbtn qfat" href="#stock"><svg viewBox="0 0 24 24"><path d="M6 3h8l4 4v14H6zM14 3v4h4M9 13h6M9 17h6"/></svg><span>Chegou uma fatura? Dar entrada no stock</span></a></div>
  ${rec.length?`<div class="tl" style="margin-top:18px">Repetir para hoje <span class="note" style="margin:0">— abre já preenchido, é só confirmar</span></div><div class="qrep">${rec.slice(0,4).map(([mid,x])=>`<button type="button" class="qr" data-qr="${mid}" data-id="${esc(x.id)}"><b>${esc(desc(mid,x))}</b><span>${esc(MOD[mid].sing)} · ${fdate(x.data)}${onde(x)?' · '+esc(onde(x)):''}</span></button>`).join('')}</div>`:''}`;
  const F=$('#frm');$('#fx').onclick=()=>$('#dlg').close();
  F.onsubmit=e=>e.preventDefault();
- F.querySelector('.qfat').onclick=()=>$('#dlg').close();
+ F.querySelector('a.qfat').onclick=()=>$('#dlg').close();
  $('#qfz').onclick=()=>{$('#dlg').close();setTimeout(()=>openFrase(),40)};
  F.querySelectorAll('[data-q]').forEach(b=>b.onclick=()=>{$('#dlg').close();setTimeout(()=>openForm(b.dataset.q),40)});
  F.querySelectorAll('[data-qr]').forEach(b=>b.onclick=()=>{const mid=b.dataset.qr,x=S[mid].get(b.dataset.id);$('#dlg').close();setTimeout(()=>mid==='tratamentos'?openTrat(x,'hoje'):openForm(mid,x,true),40)});

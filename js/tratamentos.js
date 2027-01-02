@@ -2,7 +2,7 @@ import {abrange,ambito,anteriores,aplicacoes} from './aplicacoes.js';
 import {mais,$,ADJ_FIN,ADU_FIN,ALVOS,BBCH,fenNorm,MOD,addD,det,esc,fdate,fn,insAdj,num,pad,porLer,sum,today,uid,unTxt,vir,year} from './util.js';
 import {DB,S,all,cfg,flt,put,putMany,putTodos,stationOf} from './dados.js';
 import {eqList,ligarApagar,setCurMod,uniAdu} from './registos.js';
-import {acompanhar,ativar,ativas,notaAtivas,retomado} from './memoria.js';
+import {acompanhar,ativar,ativas,ativasNoTopo,notaAtivas,retomado} from './memoria.js';
 import {aOfT,aReal} from './parcelas.js';
 import {catalogoInteiro} from './copia.js';
 import {serve,soPereira} from './culturas.js';
@@ -12,6 +12,7 @@ import {copiaUsos,isColhida,isLinha,isParcela,isProdutos,isResumo,isTexto,lerUso
 import {baseTeor,nutriente,porHectare} from './unidades.js';
 import {livroDgav} from './dgav.js';
 import {compraDe} from './stock.js';
+import {precoEm} from './precos.js';
 import {PV,prevAnalysis} from './meteo.js';
 import {emptyBox,pname,render,renderCalmo,route,saveFile,toast} from './main.js';
 /* ---------- Tratamentos: caderno fitossanitário ---------- */
@@ -89,13 +90,17 @@ function areaProduto(x,p,parcela=''){
 // Não se sabe em que parcelas ficou, e por isso também não a área nem o que se gastou. Sem parcelas escritas, serve a área que se
 // tenha indicado; senão, a quantidade calculada sobre a área toda é só um máximo.
 const porApurar=(x,p)=>ambito(x,p).pendente&&!(!(x.parcelas||[]).filter(Boolean).length&&!p.porConfirmar&&num(x.area)>0);
+// preço de um produto no dia do tratamento; planeado: o de hoje
+const precoT=(x,p,l,u)=>precoEm((p.tp?'insumos:':'produtos:')+l.id,l,x.estado==='Planeado'?null:x.data||'',u);
+// est: a parte do `certo` contada com o preço de hoje, por não haver compra até esse dia
 // {certo, ate}: o que se sabe ter custado, e o máximo do que está por confirmar. null = nada que se possa calcular
 function custos(x,parcela=''){
- const t=TN(x),r={certo:null,ate:null};
+ const t=TN(x),r={certo:null,ate:null,est:0};
  for(const p of t.produtos){
   if(!abrange(t,p,parcela))continue;
   const l=libOf(p),q=qtyOf(p,areaProduto(t,p,parcela),+t.calda||0);
-  if(l&&num(l.preco)!=null&&q){const k=porApurar(t,p)?'ate':'certo';r[k]=(r[k]||0)+q.v*num(l.preco)}
+  const c=l&&q&&precoT(t,p,l,q.u);
+  if(c){const k=porApurar(t,p)?'ate':'certo';r[k]=(r[k]||0)+q.v*c.v;if(c.est&&k==='certo')r.est+=q.v*c.v}
  }
  return r;
 }
@@ -175,10 +180,10 @@ function vTrat(){
  const camps=[...new Set([...T.map(x=>campOf(x.data)),campNow()])].filter(v=>v!=null).sort((a,b)=>b-a);
  const plan=T.filter(x=>x.estado==='Planeado').sort((a,b)=>a.data<b.data?-1:1);
  const pis=parcIS(),ativos=pis.filter(x=>x.fim&&x.fim>=today()),porC=pis.filter(x=>x.falta.length);
- const gastos=st.R.map(x=>custos(x,tf.parcela)),certo=gastos.map(c=>c.certo).filter(v=>v!=null),ate=sum(gastos.map(c=>c.ate));
+ const gastos=st.R.map(x=>custos(x,tf.parcela)),certo=gastos.map(c=>c.certo).filter(v=>v!=null),ate=sum(gastos.map(c=>c.ate)),est=sum(gastos.map(c=>c.est));
  const alertas=[...Object.values(st.prod).filter(p=>p.max&&p.n>=p.max).map(p=>avisoProduto(p,ano)),
   ...st.res.map(x=>[1,`${x.alvo.split(' (')[0]}: 3 tratamentos seguidos com o grupo ${x.g} — rode o modo de ação`])];
- const kp=[['Realizados na campanha '+ano,st.R.length],['Planeados',plan.length],['Custo em produtos'+(tf.parcela?' · parcela':'')+(ate?' · parcial':''),[certo.length?fn(sum(certo),0)+' €':ate?'':'–',ate?'até '+fn(ate,0)+' € por confirmar':''].filter(Boolean).join(' · ')],['Parcelas em IS',[ativos.length?ativos.length+' de '+pis.length:porC.length?'':'Nenhuma',porC.length?porC.length+' por confirmar':''].filter(Boolean).join(' · ')]];
+ const kp=[['Realizados na campanha '+ano,st.R.length],['Planeados',plan.length],['Custo em produtos'+(tf.parcela?' · parcela':'')+(ate?' · parcial':''),[certo.length?fn(sum(certo),0)+' €':ate?'':'–',est>.5?fn(est,0)+' € com preço estimado':'',ate?'até '+fn(ate,0)+' € por confirmar':''].filter(Boolean).join(' · ')],['Parcelas em IS',[ativos.length?ativos.length+' de '+pis.length:porC.length?'':'Nenhuma',porC.length?porC.length+' por confirmar':''].filter(Boolean).join(' · ')]];
  const VP=voltas(cN),vmax=Math.max(0,...VP.values());
  const nParc=all('parcelas').length;
  const SA=semAlvo(),nSA=SA.reduce((k,o)=>k+o.n,0),tSA=T.filter(x=>!x.alvo&&(x.produtos||[]).some(p=>!p.tp&&p.nome&&!p.ini)).length;
@@ -645,7 +650,7 @@ function openTrat(rec={},copy=false){
  <div class="tq"><label>Quando?<input type="date" name="data" value="${esc(rec.data||today())}" required></label>
   <label class="chip" style="align-self:end"><input type="checkbox" name="plan" ${plan0?'checked':''}>Ainda por fazer (planeado)</label></div>
  <div class="tq1"><div class="tl">Onde? <span class="note" id="tarea" style="margin:0"></span></div>${parc.length?`<div class="chips">${parc.map(p=>`<label class="chip"><input type="checkbox" name="parc" value="${esc(p.id)}" ${rec.parcelas.includes(p.id)?'checked':''}>${esc(p.nome)}</label>`).join('')}${parc.length>1?'<button type="button" class="chip qall" id="tall">Todas</button>':''}</div>`:'<p class="note">Registe primeiro as parcelas.</p>'}</div>
- ${usouA?notaAtivas:''}<div id="tmud" aria-live="polite"></div>
+ ${usouA?notaAtivas():''}<div id="tmud" aria-live="polite"></div>
  <label class="arVolume">Calda gasta no total<input name="totalL" inputmode="decimal" placeholder="Litros" autocomplete="off"><span>L</span></label>
  <input type="hidden" name="alvo" value="${esc(rec.alvo||'')}">
  <div class="tq1"><div class="tl">Produtos <span class="tag t9" id="pcount">${P_.length}</span></div><div class="arCols"><span>Produto</span><span>Dose e unidade</span></div><div id="prows">${P_.map(prow).join('')}</div>
@@ -670,7 +675,7 @@ function openTrat(rec={},copy=false){
   <label class="w" style="margin-top:10px;display:block">Notas<textarea name="notas">${esc(rec.notas||'')}</textarea></label></details>
  ${rec.id&&!copy?'<div class="row apagaF"><button type="button" class="btn sm x" data-apaga>Apagar este registo</button></div>':''}
  <div class="arSave"><div id="arAvisos" aria-live="polite"></div><div class="row" style="justify-content:flex-end;margin-top:14px"><button type="button" class="btn" id="fc">Cancelar</button><button class="btn p" id="fs" value="ok">Guardar</button></div></div>`;
- const F=$('#frm'),E=F.elements,escutar=eventosFicha(F);
+ const F=$('#frm'),E=F.elements,escutar=eventosFicha(F);ativasNoTopo();setTimeout(()=>E.data?.addEventListener('change',()=>calc()),0);
  // As caixas de âmbito não têm atributo name. Se só estas mudarem,
  // preservar até os campos antigos que não existem na ficha atual.
  const original=rec.id&&S.tratamentos.get(rec.id);
@@ -753,8 +758,8 @@ function openTrat(rec={},copy=false){
    el.innerHTML=h+isPedido(p)});const pc=$('#pcount');if(pc)pc.textContent=P_.filter(p=>p.nome).length||P_.length;
   let custo=0,hasC=false,ate=0;
   const ar=$('#tarea');if(ar)ar.textContent=area?fn(area,2)+' ha':'';
-  const pl=P_.filter(p=>p.nome),rows=pl.map(p=>{const q=qtyOf(p,areaProduto(atual,p),calda),l=libOf(p);const qd=cap&&calda?qtyOf(p,cap/calda,calda):null;const cc=q&&l&&num(l.preco)!=null?q.v*num(l.preco):null;const pa=porApurar(atual,p)?'até ':'';if(cc!=null){if(pa)ate+=cc;else{custo+=cc;hasC=true}}
-    return `<tr><td>${esc(p.nome)}${tpTag(p)}</td><td>${q?pa:''}${fq_(q)}</td><td>${fq_(qd)}</td><td>${cc!=null?pa+fn(cc,2)+' €':'–'}</td></tr>`}).join('');
+  const pl=P_.filter(p=>p.nome),rows=pl.map(p=>{const q=qtyOf(p,areaProduto(atual,p),calda),l=libOf(p);const qd=cap&&calda?qtyOf(p,cap/calda,calda):null;const pc_=q&&l?precoT({estado:F.querySelector('[name=estado]:checked')?.value||F.elements.estado?.value||atual.estado,data:F.elements.data?.value||atual.data},p,l,q.u):null,cc=pc_?q.v*pc_.v:null;const pa=porApurar(atual,p)?'até ':'';if(cc!=null){if(pa)ate+=cc;else{custo+=cc;hasC=true}}
+    return `<tr><td>${esc(p.nome)}${tpTag(p)}</td><td>${q?pa:''}${fq_(q)}</td><td>${fq_(qd)}</td><td>${cc!=null?pa+fn(cc,2)+' €'+(pc_.est?' (estimado)':''):'–'}</td></tr>`}).join('');
   $('#tcalc').innerHTML=`<div class="tsum">${[tot?`<span><b>${fn(tot,0)} L</b> de calda${dep?` · <b>${dep}</b> depósito${dep>1?'s':''}`:''}</span>`:area?'':'<span class="note" style="margin:0">Escolha as parcelas para calcular as quantidades</span>',
     isF?`<span>Fim do maior IS conhecido em <b>${fdate(isF)}</b></span>`:'',isP.some(l=>l.falta)?`<span>${isFalta(isP.filter(l=>l.falta))}: <b>${esc(isNomes(isP.filter(l=>l.falta)))}</b></span>`:'',hasC?`<span>Custo <b>${fn(custo,0)} €</b></span>`:'',ate?`<span>Custo por confirmar: até <b>${fn(ate,0)} €</b></span>`:''].filter(Boolean).join('')}</div>
    ${pl.length&&area?`<details><summary>Quantidades a pôr no pulverizador</summary><div class="scroll"><table style="margin-top:6px"><thead><tr><th>Produto</th><th>Total</th><th>Por depósito cheio</th><th>Custo</th></tr></thead><tbody>${rows}</tbody></table></div></details>`:''}
@@ -1005,7 +1010,9 @@ function fertConsulta(){
 }
 function fertNut(x){if(x.origemAdubacao)return unidadesAdubacao(x.origemAdubacao);x=FN(x);const a={};for(const d of x.adubos)nutAdd(a,insOf(d),kgHa(d.q,d.un,+x.area||0));return a}
 function fertTot(d,area){const q=num(d.q);if(q==null)return null;const u=String(d.un||'').startsWith('kg')?'kg':'L';if(/total/.test(d.un))return{v:q,u};return area?{v:q*area,u}:null}
-function fertCost(x){x=FN(x);let c=0,ok=false;for(const d of x.adubos){const l=insOf(d),t=fertTot(d,+x.area||0);if(l&&num(l.preco)!=null&&t){c+=t.v*num(l.preco);ok=true}}return ok?c:null}
+const precoF=(x,l,u)=>precoEm('insumos:'+l.id,l,x.estado==='Planeado'?null:x.data||'',u);
+function fertCusto(x){x=FN(x);let c=0,est=0,ok=false;for(const d of x.adubos){const l=insOf(d),t=fertTot(d,+x.area||0),p=l&&t&&precoF(x,l,t.u);if(p){c+=t.v*p.v;if(p.est)est+=t.v*p.v;ok=true}}return ok?{v:c,est}:null}
+const fertCost=x=>fertCusto(x)?.v??null;
 const parseNPK=t=>{const m=String(t||'').match(/(\d+(?:[.,]\d+)?)\s*-\s*(\d+(?:[.,]\d+)?)\s*-\s*(\d+(?:[.,]\d+)?)/);return m?{n:num(m[1]),p:num(m[2]),k:num(m[3])}:null};
 const nutTxt=(a,d=1)=>NUT.filter(([k])=>a[k]!=null).map(([k,l])=>`${l} <b>${fn(a[k],d)}</b>`).join(' · ');
 // unidades por parcela num ano: fertirrega + adubações + adubos foliares dos tratamentos
@@ -1025,9 +1032,9 @@ function vFert(){
  const anos=[...new Set([...T.map(x=>year(x.data)),hoje])].filter(Boolean).sort().reverse();
  const ano=tf.ano||r.map(x=>year(x.data)).filter(Boolean).sort().pop()||hoje;
  const feitos=r.filter(x=>x.estado==='Realizado'),plan=r.filter(x=>x.estado==='Planeado');
- const agua=sum(feitos.map(x=>x.agua)),custos=feitos.map(fertCost).filter(v=>v!=null);
+ const agua=sum(feitos.map(x=>x.agua)),custos=feitos.map(fertCusto).filter(v=>v!=null),est=sum(custos.map(c=>c.est));
  const np=nutParc(ano),ps=all('parcelas').sort((a,b)=>String(a.nome).localeCompare(String(b.nome),'pt'));
- const kp=[['Registos realizados'+(tf.ano?' · '+ano:''),feitos.length],['Planeados',plan.length],['Água registada',agua?fn(agua,0)+' m³':'–'],[custos.length&&custos.length<feitos.length?'Custo parcial':'Custo em adubos',custos.length?fn(sum(custos),2)+' €':'–']];
+ const kp=[['Registos realizados'+(tf.ano?' · '+ano:''),feitos.length],['Planeados',plan.length],['Água registada',agua?fn(agua,0)+' m³':'–'],[custos.length&&custos.length<feitos.length?'Custo parcial':'Custo em adubos',custos.length?fn(sum(custos.map(c=>c.v)),2)+' €'+(est>.005?' · '+fn(est,2)+' € estimado':''):'–']];
  const importadas=r.filter(x=>x.origemAdubacao).length;
  const tot=o=>{const t={};for(const s of['fr','ad','fo'])for(const k in (o?.[s]||{}))t[k]=(t[k]||0)+o[s][k];return t};
  return `<div class="top"><div><h1>Fertirrega</h1><p>Adubos no sistema de rega: quantidades, unidades fertilizantes por hectare e custo</p></div>
@@ -1075,7 +1082,7 @@ function openFert(rec={},copy=false){
  <div class="tq"><label>Quando?<input type="date" name="data" value="${esc(rec.data||today())}" required></label>
   <label class="chip" style="align-self:end"><input type="checkbox" name="plan" ${rec.estado==='Planeado'?'checked':''}>Ainda por fazer (planeada)</label></div>
  <div class="tq1"><div class="tl">Onde? <span class="note" id="tarea" style="margin:0"></span></div>${parc.length?`<div class="chips">${parc.map(p=>`<label class="chip"><input type="checkbox" name="parc" value="${esc(p.id)}" ${rec.parcelas.includes(p.id)?'checked':''}>${esc(p.nome)}</label>`).join('')}${parc.length>1?'<button type="button" class="chip qall" id="tall">Todas</button>':''}</div>`:'<p class="note">Registe primeiro as parcelas.</p>'}</div>
- ${usouA?notaAtivas:''}<div class="tq1"><div class="tl">Que adubos?</div><div id="prows">${A.map(row).join('')}</div>
+ ${usouA?notaAtivas():''}<div class="tq1"><div class="tl">Que adubos?</div><div id="prows">${A.map(row).join('')}</div>
   <div class="row" style="margin-top:10px"><button type="button" class="btn sm" id="padd">+ Adubo</button></div></div>
  <div class="calc" id="tcalc"></div>
  <details class="tmore"><summary>Mais detalhes <span class="note" style="margin:0">— área, água, duração, pH, CE, notas</span></summary>
@@ -1087,12 +1094,12 @@ function openFert(rec={},copy=false){
   <label class="w" style="display:block">Notas<textarea name="notas">${esc(rec.notas||'')}</textarea></label></details>
  ${rec.id&&!copy?'<div class="row apagaF"><button type="button" class="btn sm x" data-apaga>Apagar este registo</button></div>':''}
  <div class="row qbt"><button type="button" class="btn" id="fc">Cancelar</button><button class="btn p" id="fs" value="ok">Guardar</button></div>`;
- const F=$('#frm'),E=F.elements,escutar=eventosFicha(F);
+ const F=$('#frm'),E=F.elements,escutar=eventosFicha(F);ativasNoTopo();setTimeout(()=>E.data?.addEventListener('change',()=>calc()),0);
  const readA=()=>{A=[...F.querySelectorAll('.prow')].map(r=>{const o={};r.querySelectorAll('[data-k]').forEach(e=>o[e.dataset.k]=e.value.trim());const l=S.insumos.get(o.pid);if(l)o.nome=l.nome;else if(o.pid==='__novo')o.pid='';return o})};
  const parcSel=()=>[...F.querySelectorAll('input[name=parc]:checked')].map(e=>e.value);
  const calc=()=>{readA();const area=num(E.area.value)||0;$('#tarea').textContent=area?fn(area,2)+' ha':'';
   A.forEach((a,i)=>{const el=F.querySelector(`[data-info="${i}"]`);if(el)el.innerHTML=info(a)});
-  const tot={};let custo=0,hc=false;for(const a of A){let l=insOf(a);if(!l&&a.npk){const v=parseNPK(a.npk);if(v)l=v}nutAdd(tot,l,kgHa(a.q,a.un,area));const L=insOf(a),t=fertTot(a,area);if(L&&num(L.preco)!=null&&t){custo+=t.v*num(L.preco);hc=true}}
+  const tot={};let custo=0,hc=false;for(const a of A){let l=insOf(a);if(!l&&a.npk){const v=parseNPK(a.npk);if(v)l=v}nutAdd(tot,l,kgHa(a.q,a.un,area));const L=insOf(a),t=fertTot(a,area);const pr=L&&t?precoF({estado:F.querySelector('[name=estado]:checked')?.value||E.estado?.value||rec.estado,data:E.data?.value||rec.data},L,t.u):null;if(pr){custo+=t.v*pr.v;hc=true}}
   $('#tcalc').innerHTML=`<div class="tsum">${nutTxt(tot)?`<span>Por hectare: ${nutTxt(tot)}</span>`:`<span class="note" style="margin:0">${area?'Escolha os adubos e as quantidades':'Escolha as parcelas'}</span>`}${hc?`<span>Custo <b>${fn(custo,0)} €</b></span>`:''}</div>`};
  // a área sai das parcelas escolhidas. Sem nenhuma, ou faltando a área de uma, deixa de haver conta; a que se escreveu à mão fica
  let areaA=rec.area!=null&&Math.abs(num(rec.area)-sum(rec.parcelas.map(id=>aReal(S.parcelas.get(id)))))<.001?vir(num(rec.area)):'';
@@ -1253,4 +1260,4 @@ function afterCat(){
  document.querySelectorAll('[data-catadd]').forEach(b=>b.onclick=async()=>{const c=CAT.by.get(b.dataset.catadd);if(!c)return;
   const alvo=CF.i?ALVOS.find(a=>alvoMatch(a,CF.i))||'':'';await put('produtos',libFromCat(c,alvo));toast(c.nome+' adicionado à sua lista de produtos')});
 }
-export {alvoDe,openConfirmar,areaProduto,UNID,JUST,TEST,tf,TN,tratAll,prodLib,insLib,libOf,TPN,tpTag,isFito,isEnd,substs,qtyOf,fdz,fq_,custoOf,campStart,campOf,campLbl,campNow,tratNums,tfCamp,tratStats,parcIS,tratRows,vTrat,janTag,meteoAt,catByName,catHist,libFito,prodKey,maxOf,splitSA,subsList,prodsOfSA,fold,prodSearch,prodOpts,cbSync,combo,cbAll,pinfo,openTrat,csvTrat,cadernoHtml,FUN,NUT,aduLib,insOf,kgHa,nutAdd,FN,fertNut,fertTot,fertCost,parseNPK,nutTxt,nutParc,fertRows,vFert,csvFert,afterFert,openFert,afterTrat,CAT,catSub,CF,loadCat,nrm,alvoMatch,catOf,isAtivos,isDe,isFalta,isTags,foraDe,dgavDe,doseDe,usosPorAlvo,precisaCat,isNomes,usosDe,nums,isOfU,porApurar,custos,sidDe,variasTxt,mesmoNome,nOfU,intOfU,nTxt,maxIni,prodOrd,doseOfU,usoTxt,libFromCat,vCat,afterCat};
+export {alvoDe,openConfirmar,areaProduto,UNID,JUST,TEST,tf,TN,tratAll,prodLib,insLib,libOf,TPN,tpTag,isFito,isEnd,substs,qtyOf,fdz,fq_,custoOf,campStart,campOf,campLbl,campNow,tratNums,tfCamp,tratStats,parcIS,tratRows,vTrat,janTag,meteoAt,catByName,catHist,libFito,prodKey,maxOf,splitSA,subsList,prodsOfSA,fold,prodSearch,prodOpts,cbSync,combo,cbAll,pinfo,openTrat,csvTrat,cadernoHtml,FUN,NUT,aduLib,insOf,kgHa,nutAdd,FN,fertNut,fertTot,fertCost,fertCusto,parseNPK,nutTxt,nutParc,fertRows,vFert,csvFert,afterFert,openFert,afterTrat,CAT,catSub,CF,loadCat,nrm,alvoMatch,catOf,isAtivos,isDe,isFalta,isTags,foraDe,dgavDe,doseDe,usosPorAlvo,precisaCat,isNomes,usosDe,nums,isOfU,porApurar,custos,sidDe,variasTxt,mesmoNome,nOfU,intOfU,nTxt,maxIni,prodOrd,doseOfU,usoTxt,libFromCat,vCat,afterCat};

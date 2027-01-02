@@ -1,7 +1,7 @@
 // O dia a dia no Painel: o que está planeado passa a feito com um toque («Já fiz»), e o que ficou por completar abre logo a ficha.
 import {$,MOD,addD,esc,fdate,fn,num,porLer,today,vir} from './util.js';
 import {S,all,cfg,put} from './dados.js';
-import {render,sujar,toast} from './main.js';
+import {REDE,render,sujar,toast} from './main.js';
 import {porCompletar} from './frase.js';
 import {TN,areaProduto,fq_,meteoAt,openFert,openTrat,qtyOf,tratAll} from './tratamentos.js';
 import {abrirFicha,ondeTxt,openForm,repor} from './registos.js';
@@ -9,8 +9,8 @@ import {aOfT} from './parcelas.js';
 import {carimbar} from './conformidade.js';
 import {rascunhos,retomar,tirar} from './memoria.js';
 import {openFrase} from './frase.js';
-import {cursoCard} from './curso.js';
-import {contaHoje} from './caderno.js';
+import {cursoCard,emCurso} from './curso.js';
+import {contaHoje,feitasHoje} from './caderno.js';
 const onde=x=>ondeTxt(x)||'sem parcela';
 // por fazer: o que já devia estar feito e os próximos 7 dias
 export const porFazer=()=>[...tratAll().filter(x=>x.estado==='Planeado').map(x=>['tratamentos',x]),...['trabalhos','fertirrega','despesas'].flatMap(m=>all(m).filter(x=>x.estado==='Planeado').map(x=>[m,x]))]
@@ -23,10 +23,10 @@ export function aCompletar(){
  for(const x of all('regas'))if(!ja.has(x.id)&&!x.hist&&!num(x.curso)&&[x.horas,x.mm,x.m3].every(v=>num(v)==null)&&x.data>=d)L.push(['regas',x,'duração ou volume']);
  return L.filter(l=>!l[1].semDado).sort((a,b)=>(b[1].data||'').localeCompare(a[1].data||''))}
 const nome=(mid,x)=>mid==='tratamentos'?x.produto||'Tratamento':mid==='fertirrega'?x.adubo||'Fertirrega':['trabalhos','despesas','ocorrencias','maquinas'].includes(mid)?x.tipo||MOD[mid].sing:mid==='producoes'?'Colheita'+(num(x.palotes)!=null?' · '+fn(x.palotes,Number.isInteger(num(x.palotes))?0:1)+' palotes':''):MOD[mid].sing[0].toUpperCase()+MOD[mid].sing.slice(1);
-const lista=(L,f)=>L.slice(0,5).map(f).join('')+(L.length>5?`<details class="diMais"><summary>Mais ${L.length-5}</summary><div class="steps">${L.slice(5).map(f).join('')}</div></details>`:'');
+const lista=(L,f)=>L.slice(0,3).map(f).join('')+(L.length>3?`<details class="diMais"><summary>Mais ${L.length-3}</summary><div class="steps">${L.slice(3).map(f).join('')}</div></details>`:'');
 // fichas que ficaram a meio (a app fechou-se, o telemóvel desligou-se): continuar ou deitar fora
 function rascCard(){const R=rascunhos();if(!R.length)return'';const q=r=>{const d=new Date(r.em),h=d.toTimeString().slice(0,5);return d.toDateString()===new Date().toDateString()?'às '+h:fdate(new Date(r.em-d.getTimezoneOffset()*6e4).toISOString().slice(0,10))+' às '+h};
- return `<div class="card sec rascC"><h2>Ficou por guardar</h2><div class="steps" style="margin-top:12px">${R.map(r=>`<div class="step"><span><b>${esc(r.t[0].toUpperCase()+r.t.slice(1))}</b><br><span class="note" style="margin:0">${r.mid==='frase'?'«'+esc(String(r.d).slice(0,80))+'» · ':''}a meio, ${q(r)}</span></span><span class="row" style="gap:6px"><button type="button" class="btn sm p" data-retoma="${esc(r.k)}">Continuar</button><button type="button" class="btn sm" data-deita="${esc(r.k)}">Deitar fora</button></span></div>`).join('')}</div></div>`}
+ return `<section class="diSec rascC"><h3>Ficou por guardar</h3><div class="steps" style="margin-top:12px">${R.map(r=>`<div class="step"><span><b>${esc(r.t[0].toUpperCase()+r.t.slice(1))}</b><br><span class="note" style="margin:0">${r.mid==='frase'?'«'+esc(String(r.d).slice(0,80))+'» · ':''}a meio, ${q(r)}</span></span><span class="row" style="gap:6px"><button type="button" class="btn sm p" data-retoma="${esc(r.k)}">Continuar</button><button type="button" class="btn sm" data-deita="${esc(r.k)}">Deitar fora</button></span></div>`).join('')}</div></section>`}
 function retoma(k){const r=rascunhos().find(r=>r.k===k);if(!r)return;const x=r.id?S[r.mid]?.get(r.id):null;
  if(r.id&&!x){tirar(k);render();toast('Esse registo já não existe');return}
  retomar(k);
@@ -35,13 +35,33 @@ function retoma(k){const r=rascunhos().find(r=>r.k===k);if(!r)return;const x=r.i
  else if(r.mid==='fertirrega')openFert({...x,...r.d});
  else{openForm(r.mid,x||{_novo:1});repor(r.d)}}
 // o dia num relance: cada número leva à lista respetiva
-export function resumoDia(porEnviar=0){const h=contaHoje(),C=aCompletar().length,T=[[h.feitas,'feito hoje','#diHoje'],[h.apontadas,'apontado hoje','#diHoje'],[C,'por completar','#diComp'],[porEnviar,'por enviar','']];
- return `<div class="card diRes" id="diRes"><h2>O meu dia</h2>${T.some(t=>t[0])?`<div class="diResG">${T.map(([n,t,i])=>`<button type="button" ${i&&n?`data-ir="${i}"`:'disabled'}${t==='por enviar'?' id="diFila"':''} class="${n&&t.startsWith('por')?'ha':''}"><b>${n}</b><span>${t}</span></button>`).join('')}</div>`:''}${h.feitas||h.apontadas?'':'<p class="note" style="margin:8px 0 0">Hoje ainda não apontou nada.</p>'}</div>`}
-export const antesCards=()=>rascCard()+cursoCard();
+// Um só cartão: o que está a decorrer, o que ficou a meio, o que há para fazer e o que falta completar. Em baixo, fechar o dia.
+export function resumoDia(porEnviar=0,alertas=0){const h=contaHoje(),C=aCompletar().length,f=fechado(),T=[[h.feitas,'feito hoje','#diHoje'],[h.apontadas,'apontado hoje','#diHoje'],[C,'por completar','#diComp'],[porEnviar,'por enviar','']];
+ return `<div class="card diRes" id="diRes"><h2>O meu dia</h2>${alertas?`<button type="button" class="diAl" data-ir="#alCard">${alertas===1?'1 alerta de tratamento':alertas+' alertas de tratamento'} <span aria-hidden="true">›</span></button>`:''}${T.some(t=>t[0])?`<div class="diResG">${T.map(([n,t,i])=>`<button type="button" ${i&&n?`data-ir="${i}"`:'disabled'}${t==='por enviar'?' id="diFila"':''} class="${n&&t.startsWith('por')?'ha':''}"><b>${n}</b><span>${t}</span></button>`).join('')}</div>`:''}${h.feitas||h.apontadas?'':'<p class="note" style="margin:8px 0 0">Hoje ainda não apontou nada.</p>'}${cursoCard()}${rascCard()}${diaCard()}<div class="diFim"><button type="button" class="btn" data-fecho>${f?'Rever o dia':'Fechar o dia'}</button>${f?`<span class="note">Fechado às ${esc(f)}</span>`:''}</div></div>`}
 export function diaCard(){
  const F=porFazer(),C=aCompletar();if(!F.length&&!C.length)return '';
- return `<div class="card sec" id="diaCard">${F.length?`<h2>Por fazer</h2><div class="steps" style="margin-top:12px">${lista(F,([mid,x])=>`<div class="step"><button type="button" class="diN" data-abrir="${mid}:${esc(x.id)}"><b>${esc(nome(mid,x))}</b><span class="note">${esc(onde(x))} · ${x.data?fdate(x.data):'sem data'}${x.data&&x.data<today()?' · em atraso':''}</span></button><button type="button" class="btn sm p" data-feito="${mid}:${esc(x.id)}">Já fiz</button></div>`)}</div>`:''}
-  ${C.length?`<h2 id="diComp"${F.length?' style="margin-top:18px"':''}>Falta completar</h2><div class="steps" style="margin-top:12px">${lista(C,([mid,x,q])=>`<div class="step"><button type="button" class="diN" data-abrir="${mid}:${esc(x.id)}"><b>${esc(nome(mid,x))}</b><span class="note">${esc(onde(x))} · ${fdate(x.data)} · falta ${esc(q)}</span></button><button type="button" class="btn sm" data-abrir="${mid}:${esc(x.id)}">Completar</button><button type="button" class="btn sm" data-naosei="${mid}:${esc(x.id)}" title="Não sei nem vou saber: sai desta lista e fica com o alerta">Não sei</button></div>`)}</div>`:''}</div>`}
+ return `<section class="diSec" id="diaCard">${F.length?`<h3>Por fazer</h3><div class="steps" style="margin-top:12px">${lista(F,([mid,x])=>`<div class="step"><button type="button" class="diN" data-abrir="${mid}:${esc(x.id)}"><b>${esc(nome(mid,x))}</b><span class="note">${esc(onde(x))} · ${x.data?fdate(x.data):'sem data'}${x.data&&x.data<today()?' · em atraso':''}</span></button><button type="button" class="btn sm p" data-feito="${mid}:${esc(x.id)}">Já fiz</button></div>`)}</div>`:''}
+  ${C.length?`<h3 id="diComp"${F.length?' style="margin-top:18px"':''}>Falta completar</h3><div class="steps" style="margin-top:12px">${lista(C,([mid,x,q])=>`<div class="step"><button type="button" class="diN" data-abrir="${mid}:${esc(x.id)}"><b>${esc(nome(mid,x))}</b><span class="note">${esc(onde(x))} · ${fdate(x.data)} · falta ${esc(q)}</span></button><button type="button" class="btn sm" data-abrir="${mid}:${esc(x.id)}">Completar</button><button type="button" class="btn sm" data-naosei="${mid}:${esc(x.id)}" title="Não sei nem vou saber: sai desta lista e fica com o alerta">Não sei</button></div>`)}</div>`:''}</section>`}
+// ---- fechar o dia: rever o que se fez e o que ficou aberto. Não obriga a nada e não muda registos: só marca, neste aparelho, que se reviu ----
+const fechado=()=>{try{const a=JSON.parse(localStorage.getItem('ar_fecho'));return a?.d===today()?a.h:''}catch(e){return''}};
+export function openFecho(){
+ const A=porFazer().filter(([,x])=>!x.data||x.data<=today()),C=aCompletar(),cu=emCurso().length,ra=rascunhos().length,falta=A.length+C.length+cu+ra;
+ $('#frm').innerHTML=`<div class="row" style="justify-content:space-between"><h2>Fechar o dia</h2><button type="button" class="btn sm" id="fx">Fechar</button></div>
+ <p class="note">${falta?`${falta===1?'Ficou 1 coisa em aberto':'Ficaram '+falta+' coisas em aberto'}. Pode tratar agora ou deixar para depois.`:'Nada em aberto.'}</p>
+ ${cursoCard()}${rascCard()}
+ ${A.length?`<section class="diSec"><h3>Era para fazer até hoje</h3><div class="steps">${lista(A,([mid,x])=>`<div class="step"><button type="button" class="diN" data-abrir="${mid}:${esc(x.id)}"><b>${esc(nome(mid,x))}</b><span class="note">${esc(onde(x))} · ${x.data?fdate(x.data):'sem data'}</span></button><span class="row diDois"><button type="button" class="btn sm p" data-feito="${mid}:${esc(x.id)}">Já fiz</button><button type="button" class="btn sm" data-adia="${mid}:${esc(x.id)}">Amanhã</button></span></div>`)}</div></section>`:''}
+ ${C.length?`<section class="diSec"><h3>Falta completar</h3><div class="steps">${lista(C,([mid,x,q])=>`<div class="step"><button type="button" class="diN" data-abrir="${mid}:${esc(x.id)}"><b>${esc(nome(mid,x))}</b><span class="note">${esc(onde(x))} · ${fdate(x.data)} · falta ${esc(q)}</span></button><button type="button" class="btn sm" data-abrir="${mid}:${esc(x.id)}">Completar</button></div>`)}</div></section>`:''}
+ <section class="diSec"><h3>Fez hoje</h3>${feitasHoje()||'<p class="note">Ainda não há nada apontado com a data de hoje. <button type="button" class="btn sm" data-vozf>Apontar agora</button></p>'}</section>
+ ${REDE.n?`<p class="note">${REDE.n===1?'1 registo ainda por sincronizar':REDE.n+' registos ainda por sincronizar'}: ${REDE.n===1?'está guardado':'estão guardados'} neste aparelho.</p>`:''}
+ <div class="row qbt"><button type="button" class="btn" id="fc">Ainda não</button><button class="btn p" id="fz2">${falta?'Fechar assim mesmo':'Dia fechado'}</button></div>`;
+ const F=$('#frm'),D=$('#dlg'),fim=()=>{D.close();render()};$('#fx').onclick=fim;$('#fc').onclick=fim;
+ // os botões daqui abrem outra ficha: primeiro fecha-se esta
+ F.onsubmit=e=>{e.preventDefault();try{localStorage.setItem('ar_fecho',JSON.stringify({d:today(),h:new Date().toTimeString().slice(0,5)}))}catch(e){}fim();toast(falta?'Dia fechado, com o que ficou em aberto no Hoje':'Dia fechado. Bom descanso!')};
+ D.showModal()}
+document.querySelector('#frm')?.addEventListener('click',e=>{const b=e.target.closest('[data-feito],[data-abrir],[data-fimc],[data-retoma],[data-deita],[data-adia],[data-ficha],[data-vozf]');if(!b||!$('#fz2'))return;e.stopPropagation();e.preventDefault();
+ $('#dlg').close();setTimeout(()=>{const{dataset:d}=b;if(d.vozf!=null)openFrase();else if(d.ficha)ficha(d.ficha,d.chave);else{const c=b.cloneNode(true);c.hidden=true;document.body.append(c);c.click();c.remove();if(d.adia||d.deita)render()}},40)});
+document.addEventListener('click',e=>{const f=e.target.closest?.('[data-fecho],[data-adia]');if(!f)return;if(f.dataset.fecho!=null)return openFecho();
+ const[m,...i]=f.dataset.adia.split(':'),x=S[m]?.get(i.join(':'));if(x){put(m,{...x,data:addD(today(),1)});toast(nome(m,m==='tratamentos'?TN(x):x)+' passa para amanhã','Anular',()=>put(m,x))}});
 // «Já fiz» pergunta só o que o plano não sabe. Nada é obrigatório além da data: o que faltar fica com alerta.
 export function openFeito(mid,id){
  const x0=S[mid]?.get(id);if(!x0){toast('Esse registo já não existe');return}

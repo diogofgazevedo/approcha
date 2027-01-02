@@ -30,6 +30,7 @@ function linha({k,x},curta=false){
 }
 const dia=t=>{const d=new Date(t);return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`},apontadas=()=>operacoes().filter(({x})=>x._upd&&!x.hist&&dia(x._upd)===today());
 export const contaHoje=()=>({apontadas:apontadas().length,feitas:operacoes().filter(({x})=>x.data===today()&&x.estado!=='Planeado'&&!x.curso).length});
+export const feitasHoje=()=>operacoes().filter(({x})=>x.data===today()&&x.estado!=='Planeado'&&!x.curso).map(z=>linha(z)).join('');
 export function hoje(){
  // o que se apontou hoje, seja de que dia for: serve para rever à noite e corrigir o que ficou mal
  const H=apontadas().sort((a,b)=>b.x._upd-a.x._upd);
