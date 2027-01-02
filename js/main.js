@@ -342,6 +342,7 @@ $('#frm').addEventListener('click',e=>{
  const sai=e.target.closest('[data-sai]');if(sai){e.stopPropagation();SUJA=false;SAI=true;($('#frm #fx')||$('#frm #fc')).click();SAI=false;return}
  if(!SAI&&suja()&&e.target.closest('#fx,#fc')){e.preventDefault();e.stopPropagation();perguntaSair()}},true);
 $('#dlg').addEventListener('cancel',e=>{if(suja()){e.preventDefault();perguntaSair()}},true);
+let ESPEROU=false;
 const REDE={n:0,erros:0,offline:false};
 // O servidor recusou o que se acabou de guardar: durante uns segundos nenhuma mensagem de «guardado» a tapa.
 let RECUSA=-1e9;const recente=()=>performance.now()-RECUSA<4000;
@@ -370,7 +371,8 @@ window.addEventListener('approcha-fila',e=>{const d=e.detail||{};
  if(!b){document.body.insertAdjacentHTML('beforeend','<div id="rede" role="status" hidden></div>');b=document.getElementById('rede')}
  const t=REDE.offline?'Sem rede'+(REDE.n?' · '+REDE.n+(REDE.n>1?' registos':' registo')+' por enviar':' · a mostrar os dados guardados no aparelho'):REDE.erros?`${REDE.erros} ${REDE.erros>1?'registos não aceites':'registo não aceite'} · ver`:REDE.n?'A enviar '+REDE.n+(REDE.n>1?' registos':' registo')+'…':'';
  b.hidden=!t||LOGIN;b.textContent=t;b.classList.toggle('off',REDE.offline||!!REDE.erros);b.onclick=REDE.erros?()=>{location.hash='estado'}:null;b.style.cursor=REDE.erros?'pointer':'';
- if(!REDE.offline&&era&&!REDE.n)toast('Registos feitos sem rede já foram enviados');
+  // só se houve mesmo registos à espera de rede: guardar com rede também passa pela fila, e esta mensagem tapava o «Anular»
+ if(REDE.offline&&REDE.n)ESPEROU=true;if(!REDE.offline&&era&&!REDE.n&&ESPEROU){ESPEROU=false;toast('Registos feitos sem rede já foram enviados')}
  if(REDE.offline&&/sincroniz|carregar|confirmar|lenta/.test(mode)){setMode('sem rede · dados guardados no aparelho');renderCalmo()}
  else if(!REDE.offline&&/sem rede/.test(mode)){setMode('base de dados partilhada');renderCalmo()}});
 if('serviceWorker' in navigator&&!window.claude&&isSecureContext)addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}));
