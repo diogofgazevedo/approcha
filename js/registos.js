@@ -286,7 +286,7 @@ function field(f,rec){
 // tamanho das amostras para estimar o risco (Clemente, 2001, proteção integrada da pereira Rocha no Oeste)
 const AMOST=[[/psila/i,'Psila: observar 100 lançamentos e fazer a técnica das pancadas em 50 ramos.'],[/bichado/i,'Bichado: armadilha sexual (contar pelo menos 1 vez por semana) e observar 1000 frutos.'],[/afíd/i,'Afídeos: observar 100 lançamentos.'],[/aranhiço/i,'Aranhiço vermelho: observar 100 folhas.'],[/cochonilha/i,'Cochonilha de S. José: observação dirigida.'],[/hoplocampa/i,'Hoplocampa: observar 100 corimbos e usar armadilha cromotrópica.'],[/mosca/i,'Mosca do Mediterrâneo: armadilha sexual.'],[/zeuzera/i,'Zeuzera (broca): observar 100 árvores.']];
 // registo rápido: campos essenciais à vista, o resto em "Mais detalhes"; lembra os últimos valores
-const QUICK={regas:['horas','mm'],adubacoes:['adubo','tipo','qtd'],trabalhos:['tipo','estado','quem','pessoas','horas'],despesas:['tipo','valor','fornecedor'],ocorrencias:['tipo','estragos','notas'],maquinas:['tipo','maquina','horas','litros','custo'],registos:['estado','alvo','sintomas','nivel'],calibres:['diam'],producoes:['palotes','kg','calibre','categoria']};
+const QUICK={regas:['horas','mm'],adubacoes:['adubo','tipo','qtd','un'],trabalhos:['tipo','estado','quem','pessoas','horas'],despesas:['tipo','valor','fornecedor'],ocorrencias:['tipo','estragos','notas'],maquinas:['tipo','maquina','horas','litros','custo'],registos:['estado','alvo','sintomas','nivel'],calibres:['diam'],producoes:['palotes','kg','calibre','categoria']};
 const MULTI=new Set(['regas','adubacoes','registos','producoes']); // um registo por parcela escolhida; trabalhos e despesas são um só (JUNTO)
 const NOMEM=new Set(['data','notas','diam','kg','nivel','sintomas','limiar','armadilha','mm','m3','qtd','palotes','rec','valor','fatura','custo','horas','fotos','estragos','litros','prox','apanha','preco','hora']);
 const ultGet=mid=>{try{return Object.fromEntries(Object.entries(JSON.parse(localStorage.getItem('ar_ult')||'{}')[mid]||{}).filter(([k])=>!NOMEM.has(k)))}catch(e){return {}}};
@@ -331,7 +331,9 @@ function openForm(mid,rec={},copy=false){
  F.querySelector('.qd input')?.addEventListener('input',e=>F.querySelectorAll('[data-qd]').forEach(x=>x.classList.toggle('on',addD(today(),+x.dataset.qd)===e.target.value)));
  const qa=F.querySelector('.qall');if(qa)qa.onclick=()=>{const cb=[...F.querySelectorAll('input[name=parcela]')],t=!cb.every(x=>x.checked);cb.forEach(x=>x.checked=t)};
  let mais=false;F.querySelectorAll('button[value]').forEach(b=>b.addEventListener('click',()=>mais=b.value==='mais'));
- F.onsubmit=async e=>{e.preventDefault();if(!F.reportValidity())return;
+ let aGuardar=false;
+ F.onsubmit=async e=>{e.preventDefault();if(aGuardar||!F.reportValidity())return;aGuardar=true;try{await guardar()}finally{aGuardar=false}};
+ const guardar=async()=>{
   const parcs=multi?[...F.querySelectorAll('input[name=parcela]:checked')].map(x=>x.value):null;
   const o={...(copy?{}:rec)};delete o._parcs;delete o.rev;delete o.faltam;   // guardada a ficha, deixa de estar por completar; o que faltar fica nos alertas
   for(const f of m.f){if(f[2]==='parcela'&&multi)continue;const el=F.elements[f[0]];if(!el)continue;const v=el.value??'';o[f[0]]=f[2]==='number'?num(v):String(v).trim()}

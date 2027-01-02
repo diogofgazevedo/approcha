@@ -307,6 +307,10 @@ $('#dlg').addEventListener('close',()=>{SUJA=false;setTimeout(render,0)});
 // Fechar uma ficha com coisas escritas pergunta primeiro: no campo um toque ao lado apagava tudo.
 // Só o que a pessoa escreveu conta (isTrusted); guardar nunca passa por aqui.
 let SUJA=false;
+// Dois toques seguidos em «Guardar» guardavam duas vezes, sobretudo com fotografias a gravar. Só passa um envio por segundo e meio
+// em cada ficha. Mexer em qualquer coisa (corrigir, confirmar) liberta logo o botão: só conta o que for seguido.
+{let ult=0,de=null;$('#frm').addEventListener('submit',e=>{const a=Date.now(),b=$('#frm').firstElementChild;if(b===de&&a-ult<1500&&a>=ult){e.preventDefault();e.stopImmediatePropagation();return}ult=a;de=b},true);
+ for(const ev of['input','change','click'])$('#frm').addEventListener(ev,e=>{if(!e.target.closest?.('button[type=submit],#fs'))ult=0},true)}
 const suja=()=>SUJA||!!$('#frm #fz')?.value.trim();
 let SAI=false;
 const perguntaSair=()=>{const F=$('#frm');F.querySelector('.sairQ')?.remove();F.insertAdjacentHTML('beforeend','<div class="sairQ" role="alertdialog" aria-label="Fechar sem guardar?"><b>Fechar sem guardar?</b><span class="note">O que escreveu perde-se.</span><div class="row"><button type="button" class="btn p" data-fica>Continuar a escrever</button><button type="button" class="btn x" data-sai>Fechar sem guardar</button></div></div>');F.querySelector('[data-fica]').focus()};

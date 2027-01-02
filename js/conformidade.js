@@ -177,6 +177,11 @@ export function alertas(mid,x){
  if(mid==='maquinas'&&!x.maquina)A.push({n:'conf',k:'maquina',t:'Máquina por confirmar',m:'',o:'Registo',p:''});
  if(mid==='maquinas'&&x.maquina&&num(x.horas)!=null&&contadorRever(all('maquinas').filter(y=>y.maquina===x.maquina)).some(y=>y.id===x.id))A.push({n:'conf',k:'contador',t:'Contador abaixo de uma leitura anterior',m:'Reveja as horas ou diga nas notas se o contador foi trocado. Até lá não se calculam os litros por hora.',o:'Registo',p:''});
  if(mid==='regas'&&!x.hist&&[x.horas,x.mm,x.m3].every(v=>num(v)==null))A.push({n:'conf',k:'quantidade',t:'Duração ou volume por confirmar',m:'',o:'Registo',p:''});
+ // enganos de escrita: guardam-se, mas dizem-se
+ if(!x.hist&&x.data>today()&&x.estado!=='Planeado')A.push({n:'conf',k:'data',t:`Data no futuro (${fdate(x.data)})`,m:'Está dado como feito. Confirme o dia, ou marque como planeado.',o:'Registo',p:''});
+ for(const[k,t]of[['horas','Horas'],['mm','Dotação'],['m3','Volume'],['kg','Quilos'],['palotes','Palotes'],['litros','Litros'],['qtd','Quantidade'],['pessoas','Pessoas']])if(num(x[k])<0)A.push({n:'conf',k:'negativo',t:`${t} abaixo de zero`,m:'Confirme o número.',o:'Registo',p:''});
+ for(const[k,t]of[['nivel','Nível de ataque'],['estragos','Estragos']])if(num(x[k])>100)A.push({n:'conf',k:'percentagem',t:`${t} acima de 100 %`,m:'Confirme o número.',o:'Registo',p:''});
+ if(mid==='adubacoes'&&num(x.qtd)!=null&&!x.un)A.push({n:'conf',k:'unidade',t:'Unidade da quantidade por confirmar',m:'Sem saber se são kg por hectare ou no total, não desconta no stock.',o:'Registo',p:''});
  if(mid==='adubacoes'&&!x.adubo)A.push({n:'conf',k:'adubo',t:'Adubo por confirmar',m:'Não desconta no stock nem entra no custo.',o:'Registo',p:''});
  if(mid==='despesas'&&!x.tipo)A.push({n:'conf',k:'tipo',t:'Tipo de despesa por confirmar',m:'',o:'Registo',p:''});
  if(mid==='despesas'&&num(x.valor)==null)A.push({n:'conf',k:'valor',t:'Valor por confirmar',m:'Não entra nos custos.',o:'Registo',p:''});

@@ -61,7 +61,7 @@ main{margin-inline:auto;padding-top:18px}
 .diLinha small,.diPomar small,.diLinha time{display:block;color:var(--mute);font-size:13px}
 .diLinha small{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .diLinha em{font-style:normal;color:var(--amber);font-size:13px}
-.diLinha span:last-child{font-size:21px}
+.diLinha>span:last-child{font-size:21px}
 .diFiltros,.diPomares{display:grid;grid-template-columns:1fr 1fr 1fr auto;gap:10px;margin-bottom:20px}
 .diFiltros>*{width:100%;min-height:44px}
 .diDia{background:var(--arS);color:var(--arG);padding:10px 14px;border-radius:10px;font-size:16px;margin:12px 0 0}

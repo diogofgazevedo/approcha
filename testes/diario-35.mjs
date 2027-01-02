@@ -15,7 +15,7 @@ async function app(x={},rota='painel'){
  await p.evaluate(async()=>{const m=await import('./js/tratamentos.js');m.loadCat();for(let i=0;!m.CAT&&i<200;i++)await new Promise(r=>setTimeout(r,25))});return p}
 const db=(p,c)=>p.evaluate(c=>window.__FALSO.db[c]||[],c),fim=async p=>{assert.deepEqual(p.erros,[]);await p.context().close()};
 const abre=(p,mid,id)=>p.evaluate(async([m,i])=>{const{openForm}=await import('./js/registos.js'),{S}=await import('./js/dados.js');openForm(m,i?S[m].get(i):{})},[mid,id]);
-const poe=(p,o)=>p.evaluate(o=>{const F=document.querySelector('#frm');for(const[k,v]of Object.entries(o)){const e=F.querySelector(`[name="${k}"]`);if(!e)throw Error('sem campo '+k);e.value=v;for(const t of['input','change'])e.dispatchEvent(new Event(t,{bubbles:true}))}},o);
+const poe=(p,o)=>p.evaluate(o=>{const F=document.querySelector('#frm');for(const[k,v]of Object.entries(o)){const e=F.querySelector(`[name="${k}"]`);if(!e)throw Error('sem campo '+k);if(e.type==='radio'){const r=[...F.querySelectorAll(`[name="${k}"]`)].find(x=>x.value===String(v));if(!r)throw Error('sem opção '+v);r.click();continue}e.value=v;for(const t of['input','change'])e.dispatchEvent(new Event(t,{bubbles:true}))}},o);
 const marca=(p,ids)=>p.evaluate(ids=>document.querySelectorAll('#frm input[name=parcela]').forEach(c=>{if(c.checked!==ids.includes(c.value)){c.checked=!c.checked;c.dispatchEvent(new Event('change',{bubbles:true}))}}),ids);
 const guarda=async(p,b='#fs')=>{await p.evaluate(()=>{window.__FALSO.escritas=0});await p.click(b);await p.waitForFunction(()=>window.__FALSO.escritas>0&&!document.querySelector('#dlg').open,null,{timeout:4000});await p.waitForTimeout(150)};
 const MID=['tratamentos','trabalhos','registos','regas','adubacoes','fertirrega','producoes','despesas','ocorrencias','maquinas','calibres'];
@@ -146,6 +146,20 @@ test('sem rede: as duas observações e as fotografias ficam no aparelho e segue
  const p=await app();await p.evaluate(()=>{window.__FALSO.offline=true});await abre(p,'registos');await marca(p,['p1','p2']);await poe(p,{notas:'x'});await p.setInputFiles('#fotoF',{name:'f.png',mimeType:'image/png',buffer:png});await p.waitForSelector('#fotoL img');await p.click('#fs');await p.waitForFunction(()=>!document.querySelector('#dlg').open);
  await p.waitForFunction(async()=>(await import('./js/dados.js')).all('registos').length===2);assert.equal((await db(p,'registos')).length,0);await p.evaluate(()=>{window.__FALSO.offline=false;window.dispatchEvent(new Event('online'))});await p.clock.runFor(60000);
  await p.waitForFunction(()=>{const d=window.__FALSO.db;return(d.registos||[]).length===2&&d.registos.every(x=>(d['foto:'+x.id]||[]).length===1)});await fim(p)});
+test('corrigir e guardar logo a seguir não é um toque repetido',async()=>{
+ const p=await app();await abre(p,'registos');await p.evaluate(()=>{window.__env=0;document.querySelector('#frm').onsubmit=e=>{e.preventDefault();window.__env++}});
+ await p.click('#fs');await p.click('#fs');assert.equal(await p.evaluate(()=>window.__env),1);
+ await p.fill('#frm [name=nivel]','5');await p.click('#fs');assert.equal(await p.evaluate(()=>window.__env),2);await p.context().close()});
+test('se guardar falhar a meio, a ficha fica aberta com tudo e pode tentar-se outra vez',async()=>{
+ const p=await app();await abre(p,'registos');await poe(p,{notas:'folhas enroladas'});
+ await p.evaluate(()=>{const d=document.querySelector('#dlg'),f=d.close.bind(d);let n=0;d.close=()=>{if(!n++)throw Error('falha inventada');f()}});
+ await p.click('#fs');await p.waitForTimeout(200);assert.equal((await db(p,'registos')).length,0);assert.equal(await p.evaluate(()=>document.querySelector('#frm [name=notas]').value),'folhas enroladas');
+ await p.clock.runFor(2000);await p.click('#fs');await p.waitForTimeout(300);assert.equal((await db(p,'registos')).length,1);await p.context().close()});
+test('dois toques em «Guardar» guardam uma vez; números e datas trocados guardam-se com aviso',async()=>{
+ const p=await app();for(const[m,foto]of[['registos',1],['ocorrencias',1],['regas',0],['despesas',0],['tratamentos',0],['fertirrega',0]]){await abre(p,m);if(foto){await p.setInputFiles('#fotoF',{name:'f.png',mimeType:'image/png',buffer:png});await p.waitForSelector('#fotoL img')}
+  await p.evaluate(()=>{const b=document.querySelector('#fs');b.click();b.click()});await p.waitForTimeout(300);assert.equal((await db(p,m)).length,1,m);await p.clock.runFor(2000)}
+ const ver=async(m,o,re)=>{const a=(await db(p,m)).map(x=>x.id);await abre(p,m);await poe(p,o);await guarda(p);await p.clock.runFor(2000);tem(await al(p,m,(await db(p,m)).find(x=>!a.includes(x.id)).id),re)};
+ await ver('regas',{horas:2,data:'2062-05-12'},/^conf: Data no futuro/);await ver('regas',{horas:-3},/^conf: Horas abaixo de zero/);await ver('registos',{nivel:400},/acima de 100/);await ver('adubacoes',{adubo:'Ureia',qtd:25},/^conf: Unidade da quantidade/);await fim(p)});
 test('corrigir o contador de uma máquina corrige a ficha; fertirrega sem adubo e tratamento sem produto guardam-se com alerta',async()=>{
  const p=await app();await abre(p,'maquinas');await poe(p,{maquina:'Trator Azul',horas:1200});await guarda(p);assert.equal((await db(p,'equipamentos'))[0].horas,1200);
  await abre(p,'maquinas',(await db(p,'maquinas'))[0].id);await poe(p,{horas:120});await guarda(p);assert.equal((await db(p,'equipamentos'))[0].horas,120);

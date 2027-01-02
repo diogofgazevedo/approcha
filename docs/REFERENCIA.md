@@ -52,6 +52,7 @@ Movido do CLAUDE.md a 21-12-2026 para o CLAUDE.md ficar curto; o texto é o mesm
 - `fotos.guardar` corre por registo, com cópias próprias das fotografias.
 - `conformidade.js`: `a.q` diz de que linha de produto é o alerta; `intervalo` conta sempre as outras aplicações como estão hoje, também num tratamento já verificado.
 - `fogoCtx`: o granizo apontado conta também quando é anterior ao período pedido.
+- `main.js`: dois toques seguidos em «Guardar», sem mexer em nada pelo meio, contam como um (guardavam duas vezes). `alertas`: data no futuro em registos feitos, números negativos, percentagens acima de 100 e adubação sem unidade.
 
 ## Tarefas agendadas — pormenor
 

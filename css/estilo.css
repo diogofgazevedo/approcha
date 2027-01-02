@@ -691,7 +691,7 @@ tr.best td:first-child{box-shadow:inset 3px 0 0 var(--ok)}
 #frm:has(.arVolume) .arOpen .pl2 .lt{display:inline;font-size:12px}
 #arAvisos:not(:empty){border-radius:12px;padding:10px 14px;color:light-dark(#802f10,#ffd6ad);background:light-dark(#fff1dc,#432d1d);font-size:15px}
 #arAvisos p{margin:4px 0}
-.alr{margin:8px 0;font-size:14px}.alr summary{cursor:pointer;min-height:44px;display:flex;flex-wrap:wrap;gap:6px;align-items:center}.alr ul{margin:6px 0 4px;padding:0;list-style:none}.alr li{padding:6px 0;border-top:1px solid var(--line)}.alr li span,.alr li small{display:block;opacity:.8}#arAvisos .alr{margin:0;color:inherit}
+details.alr{display:block;padding:0;border:0;background:none;-webkit-backdrop-filter:none;backdrop-filter:none;animation:none;margin:8px 0;font-size:14px}.alr summary{cursor:pointer;min-height:44px;display:flex;flex-wrap:wrap;gap:6px;align-items:center}.alr ul{margin:6px 0 4px;padding:0;list-style:none}.alr li{padding:6px 0;border-top:1px solid var(--line)}.alr li span,.alr li small{display:block;opacity:.8}#arAvisos .alr{margin:0;color:inherit}
 #frm .arSave{position:sticky;bottom:-1px;background:var(--card);padding:6px;border-top:1px solid var(--line);z-index:4;border-radius:12px}
 #frm .arSave .row{margin-top:5px!important}
 #arAvisos{max-height:min(110px,16dvh);overflow:auto}
@@ -758,3 +758,5 @@ body,#main{background:var(--bg)}
 .isMud{margin:12px 0 14px;border-color:var(--amber)}.isMud h3{margin:0 0 8px}.isMud ul{margin:4px 0 10px;padding-left:20px}
 .steps .step.isP{display:flex;flex-wrap:wrap;gap:6px 10px;align-items:flex-start;justify-content:space-between}.isP details{flex:1 1 100%}#main .step.isP details .note{display:block;white-space:normal;overflow:visible;-webkit-line-clamp:none;line-clamp:none;max-height:none}.isP>span{min-width:0}
 .ccl{display:inline-flex;flex-wrap:wrap;gap:6px 10px;align-items:center;min-width:0}.ccl input{width:auto}
+
+.arHist summary{min-height:44px;display:flex;align-items:center;cursor:pointer}
