@@ -1,5 +1,7 @@
 # Estado do projeto — 31-12-2026
 
+**Por publicar (ramo `claude/revisao-codex-extremos`, cache `approcha-v14`): casos extremos do Codex.** São 61 testes novos: 38 falham na v13 (um deles, F15, só porque o teste escreve com vírgula) e passam todos aqui. A fila de envio passou a guardar cada versão: uma resposta antiga já não apaga uma correção mais nova, um registo recusado pelo servidor fica no aparelho, e o mesmo registo mudado em dois aparelhos junta-se ou fica por escolher (Definições › Estado do sistema). Números à portuguesa em toda a app, valores ilegíveis guardados como foram escritos, frases com datas, horas, m³ e nomes parecidos. Testes: `testes/extremos-*.mjs`. **Por decidir pelo dono:** o preço a usar no custo de tratamentos antigos (T01).
+
 **Publicado a 2-1-2027 (cache `approcha-v13`): simplificação para o dia a dia.** Versão anterior, para reverter: `803f3f9`. Parcelas lembradas no mesmo dia, rascunhos «Ficou por guardar», começar/terminar regas e trabalhos, «O meu dia», apagar na ficha, doses com total, alertas em palavras simples, letras maiores, listas do mais recente para o mais antigo. Testes em `testes/dia-a-dia.mjs`. Por confirmar num telemóvel real.
 
 **Na mesma publicação: os 35 casos do Codex.** Na v12 falhavam 22. O mais grave: uma observação em várias parcelas ficava só numa (v11 e v12; `fotos.guardar` dava o mesmo identificador a todas). Testes em `testes/diario-35.mjs`.

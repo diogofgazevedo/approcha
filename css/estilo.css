@@ -774,3 +774,8 @@ body,#main{background:var(--bg)}
 .apagaF{margin:16px 0 0}.ativasN{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:0 0 8px}
 .expo{margin:16px 0}.expo summary{min-height:44px;display:flex;align-items:center;cursor:pointer;color:var(--mute)}.expo .row{gap:8px;flex-wrap:wrap}
 .alt .mais summary{min-height:36px;display:flex;align-items:center;cursor:pointer}.alt .mais p{margin:0 0 6px;font-size:14px}
+/* ecrãs de 320 px: nada sai para o lado */
+canvas{max-width:100%}.c2e{grid-template-columns:repeat(auto-fit,minmax(min(320px,100%),1fr))}.sincS{flex-wrap:wrap}
+@media(max-width:345px){#frm .prow{min-width:0}#frm .prow .rmx{justify-self:end;margin-right:0;right:0}#frm .prow>*{min-width:0}}
+@media(max-width:600px){#frm:has(.arVolume) .prow>.rmx{min-width:0;padding:0}}
+#diaCard .step:has([data-naosei])>[data-naosei]{grid-column:2}

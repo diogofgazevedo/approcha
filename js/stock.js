@@ -1,9 +1,9 @@
 // Stock de fitofármacos, adubos e material.
 // Entradas: faturas (PDF, foto lida no telemóvel com Tesseract, ou texto colado) ou à mão; contagens acertam o stock.
 // Saídas: calculadas dos tratamentos, fertirregas e adubações realizados, a partir da primeira entrada de cada produto.
-import {mais,$,esc,fdate,fn,num,today} from './util.js';
+import {mais,$,esc,fdate,fn,num,today,uid,vir} from './util.js';
 import {quantidade,unidadeEfetiva} from './unidades.js';
-import {S,all,put,del} from './dados.js';
+import {S,all,put,putTodos,del} from './dados.js';
 import {areaProduto,porApurar,TN,FN,libOf,insOf,qtyOf,fertTot,fold,campOf,campLbl,campNow,CAT,loadCat,libFromCat,catByName,libFito,prodLib,insLib} from './tratamentos.js';
 import {aReal,pdfLines,loadJs,numPT} from './parcelas.js';
 import {render,toast,emptyBox} from './main.js';
@@ -102,7 +102,7 @@ function vStock(){
   <p class="note">Cada produto conta a partir da primeira entrada ou contagem. «Baixo»: o que resta não chega para repetir a última aplicação.</p>`
   :'<p class="note">Ainda não há entradas. Dê entrada da primeira fatura ou faça uma contagem do que tem no armazém.</p>'}</div>
  <div class="card sec"><h2>Entradas e contagens</h2>${E.length?`<div class="scroll"><table class="stack"><thead><tr><th>Data</th><th>Tipo</th><th>Fornecedor</th><th>Fatura</th><th>Produtos</th><th>Total</th><th></th></tr></thead><tbody>
-  ${E.map(e=>`<tr><td>${fdate(e.data)}</td><td>${e.tipo==='acerto'?'Contagem':'Entrada'}</td><td>${esc(e.fornecedor||'')}</td><td>${esc(e.fatura||'')}</td><td>${(e.linhas||[]).map(l=>esc(keyNome(l.ref)||l.nome||'?')+' '+(num(l.contado)!=null?'contado '+fq(num(l.contado),l.u||''):num(l.q)!=null?(e.tipo==='acerto'&&num(l.q)>0?'+':'')+fq(num(l.q),l.u||''):'<span class="tag t1">quantidade por confirmar</span>')).join('<br>')}</td><td>${tot(e)?fn(tot(e),2)+' €'+((e.linhas||[]).some(l=>num(l.q)==null||num(l.preco)==null)?' · parcial':''):'–'}</td>
+  ${E.map(e=>`<tr><td>${fdate(e.data)}</td><td>${e.tipo==='acerto'?'Contagem':'Entrada'}</td><td>${esc(e.fornecedor||'')}</td><td>${esc(e.fatura||'')}</td><td>${(e.linhas||[]).map(l=>esc(keyNome(l.ref)||l.nome||'?')+' '+(num(l.contado)!=null?'contado '+fq(num(l.contado),l.u||''):num(l.q)!=null?(e.tipo==='acerto'&&num(l.q)>0?'+':'')+fq(num(l.q),l.u||''):(l.qTxt?'«'+esc(l.qTxt)+'» ':'')+'<span class="tag t1">quantidade por confirmar</span>')).join('<br>')}</td><td>${tot(e)?fn(tot(e),2)+' €'+((e.linhas||[]).some(l=>num(l.q)==null||num(l.preco)==null)?' · parcial':''):'–'}</td>
    <td class="act"><button class="btn sm" data-sted="${esc(e.id)}">Editar</button><button class="btn sm x" data-stdel="${esc(e.id)}" aria-label="Apagar">✕</button></td></tr>`).join('')}</tbody></table></div>`:'<p class="note">Nenhuma ainda.</p>'}</div>`;
 }
 function afterStock(){
@@ -272,8 +272,8 @@ function openEntrada(rec,txt){
  const linha=(l,i)=>{const ex=/^(cat|trat):/.test(l.ref||'')?{v:l.ref,nome:l.nome}:null,novo=/^novo:/.test(l.ref||'')||(!l.ref&&l.nome);
   return `<div class="stl" data-i="${i}"><label class="stp">Produto<select data-k="ref">${opcoes(novo&&!l.ref?palpite(l):l.ref,ex)}</select>
    <input data-k="nome" placeholder="Nome do produto novo" value="${esc(novo?l.nome||'':'')}" ${novo?'':'hidden'}>${l.raw?`<span class="note stx">Lido: ${esc(l.raw)}</span>`:''}</label>
-   <label>Quantidade<span class="du"><input data-k="q" inputmode="decimal" value="${esc(l.q??'')}"><select data-k="u">${UNS.map(u=>`<option ${u===(l.u||'un')?'selected':''}>${u}</option>`).join('')}</select></span></label>
-   <label>Preço (€/unid.)<input data-k="preco" inputmode="decimal" value="${esc(l.preco??'')}"></label>
+   <label>Quantidade<span class="du"><input data-k="q" inputmode="decimal" value="${esc(l.q!=null&&l.q!==''?vir(l.q):l.qTxt||'')}"><select data-k="u">${UNS.map(u=>`<option ${u===(l.u||'un')?'selected':''}>${u}</option>`).join('')}</select></span></label>
+   <label>Preço (€/unid.)<input data-k="preco" inputmode="decimal" value="${esc(vir(l.preco))}"${l.autoP?` data-auto="${esc(l.autoP)}"`:''}></label>
    <label>Lote<input data-k="lote" value="${esc(l.lote||'')}"></label>
    <button type="button" class="btn sm x" data-rml="${i}" aria-label="Tirar linha">✕</button></div>`};
  const desenha=()=>{$('#stls').innerHTML=Ls.map(linha).join('')};
@@ -286,26 +286,31 @@ function openEntrada(rec,txt){
  ${txt?`<details class="tmore"><summary>Texto lido da fatura</summary><pre class="sttxt">${esc(txt)}</pre></details>`:''}
  <div class="row qbt"><button type="button" class="btn" id="fc">Cancelar</button><button class="btn p" id="fs">Dar entrada</button></div>`;
  desenha();
- const F=$('#frm'),ler=()=>{Ls=[...F.querySelectorAll('.stl')].map(r=>{const o={};r.querySelectorAll('[data-k]').forEach(e=>o[e.dataset.k]=e.value.trim());const old=Ls[+r.dataset.i]||{};if(old.raw)o.raw=old.raw;if(/^(cat|trat):/.test(o.ref||''))o.nome=old.nome;return o})};
+ const F=$('#frm'),ler=()=>{Ls=[...F.querySelectorAll('.stl')].map(r=>{const o={};r.querySelectorAll('[data-k]').forEach(e=>{o[e.dataset.k]=e.value.trim();if(e.dataset.auto===e.value.trim()&&e.value)o.autoP=e.value.trim()});const old=Ls[+r.dataset.i]||{};if(old.raw)o.raw=old.raw;if(/^(cat|trat):/.test(o.ref||''))o.nome=old.nome;return o})};
  $('#fx').onclick=$('#fc').onclick=()=>$('#dlg').close();
  F.elements.fornecedor.onchange=e=>{const a=F.elements.autForn;if(!a.value)a.value=autDe(e.target.value)};
  $('#stAdd').onclick=()=>{ler();Ls.push({});desenha()};
  F.addEventListener('click',e=>{const b=e.target.closest('[data-rml]');if(b){ler();Ls.splice(+b.dataset.rml,1);if(!Ls.length)Ls.push({});desenha()}});
  F.addEventListener('change',e=>{if(e.target.dataset.k==='ref'){const r=e.target.closest('.stl'),n=r.querySelector('[data-k=nome]');n.hidden=!e.target.value.startsWith('novo:');if(!n.hidden)n.focus();
-  const l=libDe(e.target.value);if(l&&num(l.preco)!=null){const p=r.querySelector('[data-k=preco]');if(!p.value)p.value=l.preco}}});
+  // o preço da ficha acompanha o produto; o que se escreveu à mão (ou se leu da fatura) fica
+  const l=libDe(e.target.value),p=r.querySelector('[data-k=preco]');if(!p.value||p.value===p.dataset.auto){p.value=l&&num(l.preco)!=null?vir(num(l.preco)):'';p.dataset.auto=p.value}}});
  F.onsubmit=async e=>{e.preventDefault();if(!F.reportValidity())return;ler();
-  const out=[];
+  // tudo se prepara primeiro e grava-se junto, no fim: a mesma fatura não entra duas vezes nem fica a meio
+  const out=[],novos=[],cria=(t,r)=>{const k=fold(r.nome),e=novos.find(n=>n[0]===t&&fold(n[1].nome)===k);if(e)return e[1].id;r={...r,id:uid()};novos.push([t,r]);return r.id};
   for(const l of Ls){if(!l.ref&&!l.nome)continue;let ref=l.ref;
-   if(ref.startsWith('cat:')){const c=CAT?.by.get(ref.slice(4));if(c){const ex=libFito(c.nome,c.id);ref='produtos:'+(ex?ex.id:(await put('produtos',libFromCat(c))).id)}}
+   if(ref.startsWith('cat:')){const c=CAT?.by.get(ref.slice(4));if(c){const ex=libFito(c.nome,c.id);ref='produtos:'+(ex?ex.id:cria('produtos',libFromCat(c)))}}
    else if(ref.startsWith('trat:')){const[,t,...nn]=ref.split(':'),nome=nn.join(':'),L=t==='produtos'?prodLib():insLib(),ex=L.find(p=>fold(p.nome)===fold(nome)),c=t==='produtos'&&catByName(nome,'');
-    ref=t+':'+(ex?ex.id:(await put(t,c?libFromCat(c):t==='produtos'?{nome}:{nome,cat:'Outro'})).id)}
+    ref=t+':'+(ex?ex.id:cria(t,c?libFromCat(c):t==='produtos'?{nome}:{nome,cat:'Outro'}))}
    else if(ref.startsWith('novo:')||!ref){const t=ref?ref.slice(5):'mat';if(!l.nome){toast('Escreva o nome do produto novo');return}
-    if(t==='mat')ref='mat:'+l.nome;else{const L=t==='produtos'?prodLib():insLib(),ex=L.find(p=>fold(p.nome)===fold(l.nome));ref=t+':'+(ex?ex.id:(await put(t,t==='produtos'?{nome:l.nome}:{nome:l.nome,cat:'Outro'})).id)}}
-   out.push({ref,q:num(l.q),u:l.u,preco:num(l.preco),lote:l.lote||''})}
+    if(t==='mat')ref='mat:'+l.nome;else{const L=t==='produtos'?prodLib():insLib(),ex=L.find(p=>fold(p.nome)===fold(l.nome));ref=t+':'+(ex?ex.id:cria(t,t==='produtos'?{nome:l.nome}:{nome:l.nome,cat:'Outro'}))}}
+   out.push({ref,q:num(l.q),...(l.q&&num(l.q)==null?{qTxt:l.q}:{}),u:l.u,preco:num(l.preco),lote:l.lote||''})}
   if(!out.length){toast('Indique pelo menos um produto');return}
-  const o={...rec,data:F.elements.data.value,fornecedor:F.elements.fornecedor.value.trim(),fatura:F.elements.fatura.value.trim(),autForn:F.elements.autForn.value.trim(),linhas:out,tipo:'entrada'};
-  if(F.elements.atPreco.checked)for(const l of out){const lib=libDe(l.ref),[t]=l.ref.split(':');if(lib&&l.preco!=null&&num(lib.preco)!==l.preco)await put(t,{...lib,preco:l.preco})}
-  $('#dlg').close();await put('entradas',o);{const f=out.filter(l=>l.q==null);toast(f.length?'Guardado. Quantidade por confirmar: '+f.map(l=>keyNome(l.ref)||'produto').join(', '):out.length+(out.length>1?' produtos':' produto')+' com entrada no stock')}
+  const o={...rec,data:F.elements.data.value,fornecedor:F.elements.fornecedor.value.trim(),fatura:F.elements.fatura.value.trim(),autForn:F.elements.autForn.value.trim(),linhas:out,tipo:'entrada'};o.id=o.id||uid();
+  // o preço da ficha é o da compra mais recente: uma fatura antiga, passada agora, não o substitui
+  const pr=new Map();let antigos=0;if(F.elements.atPreco.checked)for(const l of out){const[t,id]=l.ref.split(':'),lib=novos.find(n=>n[1].id===id)?.[1]||pr.get(id)?.[1]||libDe(l.ref);if(!lib||l.preco==null||num(lib.preco)===l.preco)continue;
+   if(all('entradas').some(e=>e.id!==o.id&&e.tipo!=='acerto'&&e.data>o.data&&(e.linhas||[]).some(x=>x.ref===l.ref&&num(x.preco)!=null))){antigos++;continue}
+   const n=novos.find(n=>n[1].id===id);if(n)n[1].preco=l.preco;else pr.set(id,[t,{...lib,preco:l.preco}])}
+  $('#dlg').close();await putTodos([...novos,...pr.values(),['entradas',o]]);{const f=out.filter(l=>l.q==null);toast(f.length?'Guardado. Quantidade por confirmar: '+f.map(l=>keyNome(l.ref)||'produto').join(', '):out.length+(out.length>1?' produtos':' produto')+' com entrada no stock'+(antigos?'. Ficou o preço da compra mais recente':''))}
   if(location.hash!=='#stock')location.hash='stock'};
  $('#dlg').showModal();
 }
@@ -318,7 +323,7 @@ function openContagem(rec){
  <p class="note">Escreva só o que contou. A app acerta o stock para esse valor (e começa a seguir os produtos que ainda não tinham entradas).</p>
  <div class="fg"><label>Data<input type="date" name="data" value="${esc(ed?.data||today())}" required></label></div>
  <div class="stc">${itens.map(([k,n])=>{const r=cur(k),l0=ed?.linhas?.find(l=>l.ref===k);return `<label class="stcr"><span><b>${esc(n)}</b><i>${r?'na app: '+fq(r.q,r.u):'ainda sem stock'}</i></span>
-  <span class="du"><input data-k="${esc(k)}" inputmode="decimal" placeholder="contado" value="${l0?.contado!=null?esc(l0.contado):l0&&era(k)!=null?esc(era(k)):''}"><select data-u="${esc(k)}">${UNS.map(u=>`<option ${u===((l0?.contado!=null&&l0.u)||RC.find(r=>r.k===k)?.u||r?.u||(/^L/.test(libDe(k)?.un||'')?'L':k.startsWith('mat:')?'un':'kg'))?'selected':''}>${u}</option>`).join('')}</select></span></label>`}).join('')}</div>
+  <span class="du"><input data-k="${esc(k)}" inputmode="decimal" placeholder="contado" value="${l0?.contado!=null?esc(vir(l0.contado)):l0&&era(k)!=null?esc(era(k)):''}"><select data-u="${esc(k)}">${UNS.map(u=>`<option ${u===((l0?.contado!=null&&l0.u)||RC.find(r=>r.k===k)?.u||r?.u||(/^L/.test(libDe(k)?.un||'')?'L':k.startsWith('mat:')?'un':'kg'))?'selected':''}>${u}</option>`).join('')}</select></span></label>`}).join('')}</div>
  <div class="row qbt"><button type="button" class="btn" id="fc">Cancelar</button><button class="btn p" id="fs">Guardar contagem</button></div>`;
  const F=$('#frm');$('#fx').onclick=$('#fc').onclick=()=>$('#dlg').close();
  F.onsubmit=async e=>{e.preventDefault();const d=F.elements.data.value,R2=stockTudo(d,ed?.id),L=[];let semD=0;

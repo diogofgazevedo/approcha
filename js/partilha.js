@@ -4,12 +4,13 @@ export const parcsDe=x=>Array.isArray(x?.parcelas)&&x.parcelas.length?x.parcelas
 // um só registo para todas as parcelas escolhidas; nos outros módulos é um registo por parcela
 export const JUNTO=new Set(['trabalhos','despesas','ocorrencias']);
 const areasDe=(ids,areaDe)=>{const a=ids.map(i=>+areaDe(i)||0);return a.length&&a.every(v=>v>0)?a:null};
-// a soma das partes dá sempre o total: o resto do arredondamento fica na maior
+// A soma das partes dá sempre o total e nenhuma fica negativa: arredonda-se para baixo e o que sobra vai para quem perdeu mais.
 export function dividir(total,ids,areaDe,casas=2){
  if(ids.length===1)return [total];
  const a=areasDe(ids,areaDe);if(!a||!Number.isFinite(total))return null;
- const t=a.reduce((x,y)=>x+y,0),f=10**casas,r=a.map(v=>Math.round(total*v/t*f)/f),k=a.indexOf(Math.max(...a));
- r[k]=Math.round((total-r.reduce((x,y,i)=>i===k?x:x+y,0))*f)/f;return r;
+ const t=a.reduce((x,y)=>x+y,0),f=10**casas,T=Math.round(Math.abs(total)*f),q=a.map(v=>T*v/t),r=q.map(v=>Math.floor(v+1e-9));
+ let falta=T-r.reduce((x,y)=>x+y,0);for(const i of q.map((v,i)=>i).sort((i,j)=>(q[j]-r[j])-(q[i]-r[i])||a[j]-a[i]||i-j)){if(falta<=0)break;r[i]++;falta--}
+ const s=total<0?-1:1;return r.map(v=>s*v/f||0);
 }
 // a parte de uma parcela num valor do registo (horas, custo). `todas`: de quem é um registo sem parcelas (despesas gerais)
 export function parteDe(x,campo,pid,areaDe,todas=[]){

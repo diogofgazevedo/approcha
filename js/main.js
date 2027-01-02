@@ -2,6 +2,7 @@ import {caderno,hoje,ligarCaderno,recentes,pomares,selecionarPomar} from './cade
 import {openFrase} from './frase.js';
 import * as memoria from './memoria.js';
 import {vEstado} from './estado.js';
+import {conflitos,vSinc} from './sinc.js';
 import {afterAvisos,desligar,rever,vAvisos} from './avisos.js';
 import {$,COLS,MOD,MODS,esc,today,detSet} from './util.js';
 import {sessao,entrar,sair,abrirBD} from './bd.js';
@@ -100,12 +101,12 @@ document.addEventListener('pointerdown',()=>{USO.dedo=true;clearTimeout(USO.td);
 for(const ev of ['pointerup','pointercancel'])document.addEventListener(ev,()=>{clearTimeout(USO.td);USO.td=setTimeout(levantou,40)},true);
 for(const ev of ['change','focusout','submit'])document.addEventListener(ev,()=>setTimeout(livre,0),true);
 // Com o ecrã aberto e tudo parado não chega nenhum dado que o mande desenhar: o relógio também conta (90 min, «há 2 h», …).
-const htmlEstado=()=>vEstado({config:Object.fromEntries(S.config),estacoes:all('estacoes'),rede:REDE});
+const htmlEstado=()=>vEstado({config:Object.fromEntries(S.config),estacoes:all('estacoes'),rede:REDE,fila:{erros:DB?.recusados?.()||[],conflitos:conflitos()}});
 const sinalFolha=h=>/class="tag t\d">[^<]*/.exec(h||'')?.[0];
 function passarTempo(){
  if(LOGIN||document.hidden||document.querySelector('dialog[open]'))return;
  const r=route(),m=$('#main');if(m.dataset.vista!==r)return;
- if(r==='estado'){const n=document.createElement('div');n.innerHTML=htmlEstado();for(const s of ['.esR','.esG']){const a=m.querySelector(s),b=n.querySelector(s);if(a&&b&&a.innerHTML!==b.innerHTML)a.innerHTML=b.innerHTML}}
+ if(r==='estado'){const n=document.createElement('div');n.innerHTML=htmlEstado();n.querySelector('.esR')?.insertAdjacentHTML('afterend','<div class="esS">'+vSinc()+'</div>');for(const s of ['.esR','.esS','.esG']){const a=m.querySelector(s),b=n.querySelector(s);if(a&&b&&a.innerHTML!==b.innerHTML)a.innerHTML=b.innerHTML}}
  else if(r==='meteo'){const c=$('#sensorFolha'),e=c&&S.estacoes.get(metEst);if(e&&sinalFolha(c.innerHTML)!==sinalFolha(sensorFolha(e)))renderCalmo()}
 }
 setInterval(passarTempo,30000);document.addEventListener('visibilitychange',passarTempo);
@@ -138,7 +139,7 @@ function render(){
  else if(r==='comparar')m.innerHTML=vComp();
  else if(r==='previsao')m.innerHTML=vPrev();
  else if(r==='definicoes')m.innerHTML=vDef();
- else if(r==='estado')m.innerHTML=htmlEstado();
+ else if(r==='estado'){m.innerHTML=htmlEstado();m.querySelector('.esR')?.insertAdjacentHTML('afterend','<div class="esS">'+vSinc()+'</div>')}
  else if(r==='tratamentos')m.innerHTML=vTrat();
  else if(r==='fertirrega')m.innerHTML=vFert();
  else if(r==='catalogo')m.innerHTML=vCat(vRevisao);
@@ -305,9 +306,16 @@ document.addEventListener('click',e=>{
 let lastR=null;
 window.addEventListener('hashchange',()=>{const r=route();if(r!==lastR){flt.q='';flt.sort=null;flt.dir=MOD[r]&&!MOD[r].date?1:-1;flt.estado='';lastR=r}render();window.scrollTo(0,0)});
 // A dose habitual aparece sozinha ao escolher o produto: escrever por cima substitui-a, em vez de juntar «300» a «1,5».
+// «1.250» escrito à mão são mil duzentos e cinquenta: passa a 1250 à vista, para se poder corrigir. Um valor que já lá estava
+// com ponto («1.125») fica como está.
+document.addEventListener('change',e=>{const i=e.target;if(!i.matches?.('input[inputmode=decimal]:not([type=number])')||/\.\d/.test(i.defaultValue))return;
+ if(/^[1-9]\d{0,2}(\.\d{3})+$/.test(i.value.trim())){i.value=i.value.trim().replace(/\./g,'');i.dispatchEvent(new Event('input',{bubbles:true}))}},true);
 {const DOSE='#frm :is([data-k=dose],[data-k=q])';let novo_=null;const sel=e=>{if(document.activeElement===e)e.select?.()};
 document.addEventListener('focusin',e=>{const d=e.target.closest?.(DOSE);if(d){novo_=d;setTimeout(()=>sel(d),0)}});
 document.addEventListener('click',e=>{if(novo_&&e.target===novo_)sel(novo_);novo_=null})}
+// Uma ficha só se guarda uma vez de cada vez: enquanto a gravação não acaba, outro toque em «Guardar» não faz nada.
+{const F=$('#frm');let f=null,corre=null;Object.defineProperty(F,'onsubmit',{configurable:true,get:()=>f,set:v=>{f=v}});
+ F.addEventListener('submit',e=>{if(!f)return;e.preventDefault();if(corre===f)return;const g=f,r=g.call(F,e);if(r?.finally){corre=g;r.finally(()=>{if(corre===g)corre=null})}})}
 // fechar tira logo o rascunho e cala a ficha que se fechou, sem esperar pelo evento `close`, que o navegador pode atrasar
 {const d=$('#dlg'),f=d.close.bind(d);d.close=(...a)=>{memoria.largar();$('#frm')._arControl?.abort();f(...a)}}
 $('#dlg').addEventListener('close',()=>{SUJA=false;if(!$('#dlg').open)memoria.largar();setTimeout(render,0)});
@@ -318,6 +326,9 @@ let SUJA=false;
 // em cada ficha. Mexer em qualquer coisa (corrigir, confirmar) liberta logo o botão: só conta o que for seguido.
 {let ult=0,de=null;$('#frm').addEventListener('submit',e=>{const a=Date.now(),b=$('#frm').firstElementChild;if(b===de&&a-ult<1500&&a>=ult){e.preventDefault();e.stopImmediatePropagation();return}ult=a;de=b},true);
  for(const ev of['input','change','click'])$('#frm').addEventListener(ev,e=>{if(!e.target.closest?.('button[type=submit],#fs'))ult=0},true)}
+// botões que mudam a ficha sem passarem por um campo («Ontem», «Todas», tirar uma linha)
+$('#frm').addEventListener('click',e=>{if(e.isTrusted&&e.target.closest('[data-qd],.qall,#tall,[data-rm],[data-rml],[data-tira],[data-usedose],[data-isx],[data-mudarp]')&&$('#frm').querySelector('#fs'))SUJA=true},true);
+export const sujar=()=>{SUJA=true};
 const suja=()=>SUJA||memoria.retomado()||!!$('#frm #fz')?.value.trim();
 let SAI=false;
 const perguntaSair=()=>{const F=$('#frm');F.querySelector('.sairQ')?.remove();F.insertAdjacentHTML('beforeend','<div class="sairQ" role="alertdialog" aria-label="Fechar sem guardar?"><b>Fechar sem guardar?</b><span class="note">O que escreveu perde-se.</span><div class="row"><button type="button" class="btn p" data-fica>Continuar a escrever</button><button type="button" class="btn x" data-sai>Fechar sem guardar</button></div></div>');F.querySelector('[data-fica]').focus()};
@@ -331,8 +342,11 @@ $('#frm').addEventListener('click',e=>{
  const sai=e.target.closest('[data-sai]');if(sai){e.stopPropagation();SUJA=false;SAI=true;($('#frm #fx')||$('#frm #fc')).click();SAI=false;return}
  if(!SAI&&suja()&&e.target.closest('#fx,#fc')){e.preventDefault();e.stopPropagation();perguntaSair()}},true);
 $('#dlg').addEventListener('cancel',e=>{if(suja()){e.preventDefault();perguntaSair()}},true);
-const REDE={n:0,offline:false};
-let tT;function toast(msg,btn,fnc){if(REDE.offline&&/guardad|apagad/i.test(msg))msg+=' no telemóvel · vai ser enviado quando houver rede';$('#tmsg').textContent=msg;const b=$('#tbtn');b.textContent=btn||'';b.style.display=btn?'':'none';b.onclick=()=>{fnc&&fnc();$('#toast').style.display='none'};$('#toast').style.display='flex';clearTimeout(tT);tT=setTimeout(()=>$('#toast').style.display='none',btn?7000:3000)}
+const REDE={n:0,erros:0,offline:false};
+// O servidor recusou o que se acabou de guardar: durante uns segundos nenhuma mensagem de «guardado» a tapa.
+let RECUSA=-1e9;const recente=()=>performance.now()-RECUSA<4000;
+let tT;function toast(msg,btn,fnc,forte=false){if(recente()&&!forte)return;
+ if(/guardad|apagad|dad[oa] como|começad|entrada no stock/i.test(msg)&&!forte){if(REDE.offline)msg+=' no telemóvel · vai ser enviado quando houver rede';else if(REDE.n>REDE.erros)msg+=' no telemóvel · a enviar'}$('#tmsg').textContent=msg;const b=$('#tbtn');b.textContent=btn||'';b.style.display=btn?'':'none';b.onclick=()=>{fnc&&fnc();$('#toast').style.display='none'};$('#toast').style.display='flex';clearTimeout(tT);tT=setTimeout(()=>$('#toast').style.display='none',btn?7000:3000)}
 matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change',render);
 new MutationObserver(render).observe(document.documentElement,{attributes:true,attributeFilter:['data-theme']});
 /* ---------- entrada (Supabase) ---------- */
@@ -348,11 +362,14 @@ function ligarLogin(){
  $('#lg_l').onclick=()=>{LOGIN=false;setMode('neste navegador');render()};
 }
 /* ---------- sem rede: estado da fila de registos por enviar ---------- */
-window.addEventListener('approcha-fila',e=>{const d=e.detail||{};if(d.erro){toast(d.erro);return}
+window.addEventListener('approcha-fila',e=>{const d=e.detail||{};
+ if(d.erro){toast('O servidor não aceitou o registo. Está guardado só neste aparelho.','Ver',()=>{location.hash='estado'},true);RECUSA=performance.now();return}
+ if(d.conflito){toast(d.conflito,'Ver',()=>{location.hash='estado'},true);return}
+ if(d.memoria){toast('Sem espaço neste aparelho: o registo está a ser enviado. Não feche a app até ver «enviado».',null,null,true);return}
  const era=REDE.n;Object.assign(REDE,d);{const f=document.getElementById('diFila');if(f){f.firstElementChild.textContent=REDE.n;f.className=REDE.n?'ha':''}}let b=document.getElementById('rede');
  if(!b){document.body.insertAdjacentHTML('beforeend','<div id="rede" role="status" hidden></div>');b=document.getElementById('rede')}
- const t=REDE.offline?'Sem rede'+(REDE.n?' · '+REDE.n+(REDE.n>1?' registos':' registo')+' por enviar':' · a mostrar os dados guardados no aparelho'):REDE.n?'A enviar '+REDE.n+(REDE.n>1?' registos':' registo')+'…':'';
- b.hidden=!t||LOGIN;b.textContent=t;b.classList.toggle('off',REDE.offline);
+ const t=REDE.offline?'Sem rede'+(REDE.n?' · '+REDE.n+(REDE.n>1?' registos':' registo')+' por enviar':' · a mostrar os dados guardados no aparelho'):REDE.erros?`${REDE.erros} ${REDE.erros>1?'registos não aceites':'registo não aceite'} · ver`:REDE.n?'A enviar '+REDE.n+(REDE.n>1?' registos':' registo')+'…':'';
+ b.hidden=!t||LOGIN;b.textContent=t;b.classList.toggle('off',REDE.offline||!!REDE.erros);b.onclick=REDE.erros?()=>{location.hash='estado'}:null;b.style.cursor=REDE.erros?'pointer':'';
  if(!REDE.offline&&era&&!REDE.n)toast('Registos feitos sem rede já foram enviados');
  if(REDE.offline&&/sincroniz|carregar|confirmar|lenta/.test(mode)){setMode('sem rede · dados guardados no aparelho');renderCalmo()}
  else if(!REDE.offline&&/sem rede/.test(mode)){setMode('base de dados partilhada');renderCalmo()}});

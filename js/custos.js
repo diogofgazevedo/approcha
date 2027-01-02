@@ -1,6 +1,6 @@
 // Quanto custou cada parcela num ano civil, e cada quilo. Só soma o que está registado e diz sempre o que ficou de fora:
 // um total com registos sem preço é «pelo menos», nunca o custo todo. As compras do Stock não entram: conta o que se aplicou.
-import {det,esc,fn,num,sum,today,year} from './util.js';
+import {det,esc,feito,fn,num,sum,today,year} from './util.js';
 import {S,all,flt} from './dados.js';
 import {FN,custos,fertCost,insLib,fold,tratAll} from './tratamentos.js';
 import {aReal} from './parcelas.js';
@@ -18,14 +18,14 @@ export function custosAno(ano){
  // v: custo do registo todo; reparte-se pela área das parcelas a que pertence
  const junta=(g,x,v)=>{if(v==null){falta[g]++;return}tot[g]+=v;const ids=(parcsDe(x).length?parcsDe(x):P).filter(p=>R.has(p)),o={parcelas:ids,v},q=ids.map(p=>parteDe(o,'v',p,area));
   if(!ids.length||q.some(y=>y==null)){porRepartir+=v;return}ids.forEach((p,i)=>R.get(p)[g]+=q[i])};
- const doAno=x=>year(x.data)===String(ano);
+ const doAno=x=>year(x.data)===String(ano)&&!(x.data>today());   // o que ainda não chegou não é custo
  for(const x of tratAll())if(x.estado==='Realizado'&&doAno(x)){const c=custos(x);if(c.certo==null){falta.trat++;continue}
   if(x.produtos.some(p=>{const k=custos({...x,produtos:[p]});return k.certo==null}))falta.trat++;
   tot.trat+=c.certo;let s=0;for(const p of x.parcelas)if(R.has(p)){const v=custos(x,p).certo;if(v!=null){R.get(p).trat+=v;s+=v}}if(c.certo-s>.01)porRepartir+=c.certo-s}
  for(const x of all('fertirrega').map(FN))if(x.estado==='Realizado'&&doAno(x)){if(x.adubos.some(a=>fertCost({...x,adubos:[a]})==null)&&fertCost(x)!=null)falta.adubo++;junta('adubo',x,fertCost(x))}
  for(const x of all('adubacoes'))if(doAno(x))junta('adubo',x,custoAdubacao(x));
  for(const x of all('trabalhos'))if(x.estado!=='Planeado'&&doAno(x))junta('trab',x,num(x.custo));
- for(const x of all('despesas'))if(doAno(x))junta('desp',x,num(x.valor));
+ for(const x of all('despesas'))if(feito(x)&&doAno(x))junta('desp',x,num(x.valor));
  // só quando tem custo: uma leitura do contador não é uma despesa por confirmar
  for(const x of all('maquinas'))if(doAno(x)&&num(x.custo)!=null)junta('desp',x,num(x.custo));
  // quilos: só valem para o €/kg se não faltar o peso de nenhuma entrega

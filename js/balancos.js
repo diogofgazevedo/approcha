@@ -115,11 +115,13 @@ export function frioHistorico(dias){
 // Área regada de uma rega: m³ ÷ (10 × mm) quando o registo traz os dois; senão, a área da parcela (que é também o máximo).
 export function resumoRegas(regas,areaDe){
  const n=v=>{const x=typeof v==='string'?Number(v.trim().replace(',','.')||NaN):v==null?NaN:Number(v);return Number.isFinite(x)&&x>=0?x:null};
- const P=new Map();let m3=0,comVolume=0,calculados=0,semDados=0,semArea=0;
+ const P=new Map(),tot=new Set();let m3=0,comVolume=0,calculados=0,semDados=0,semArea=0;
  for(const r of regas){
   const mm=n(r.mm),v=n(r.m3),ha=n(areaDe(r.parcela))||null;
   const medida=mm>0&&v>0?v/(10*mm):null,area=medida&&ha?Math.min(medida,ha):medida||ha;
-  if(v!=null){m3+=v;comVolume++}else if(mm!=null&&area){m3+=mm*area*10;comVolume++;calculados++}
+  // um total que não se pôde repartir pelas parcelas conta uma vez
+  const T=v==null&&n(r.m3Tot);if(T&&r.totId&&!tot.has(r.totId)){tot.add(r.totId);m3+=T;comVolume++}
+  if(v!=null){m3+=v;comVolume++}else if(mm!=null&&area&&!T){m3+=mm*area*10;comVolume++;calculados++}
   const alt=mm??(v!=null&&area?v/(10*area):null);
   if(alt==null){semDados++;continue}
   if(!area){semArea++;continue}

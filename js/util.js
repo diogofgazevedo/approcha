@@ -7,7 +7,23 @@ const today=()=>ds(new Date());
 const pd=s=>{const[a,b,c]=String(s).slice(0,10).split('-').map(Number);return new Date(a,b-1,c)};
 const addD=(s,n)=>{const d=pd(s);d.setDate(d.getDate()+n);return ds(d)};
 const fdate=s=>s?pd(s).toLocaleDateString('pt-PT',{day:'2-digit',month:'short',year:'numeric'}):'';
-const num=v=>{const n=parseFloat(String(v).replace(',','.'));return isFinite(n)?n:null};
+// Um número como se escreve em Portugal: «1.250,50» e «1 250,50» são mil duzentos e cinquenta e meio. «12 kg» vale 12.
+// «2x5», «0,3 a 0,5» ou «52-55» não são um número: devolve null, e quem chama deixa por confirmar.
+const num=v=>{if(typeof v==='number')return isFinite(v)?v:null;let s=String(v??'').trim().replace(/[\u00a0\u202f]/g,' ');
+ if(/^[+-]?\d[\d.,]*\s*(?:x|×|\*|a|e|ou|até|ate|–|\+|;)\s*\d/i.test(s)||/^\d{1,3}(?:[.,]\d+)?\s*[-/]\s*\d/.test(s))return null;
+ if(/^[+-]?\d{1,3}(?:\.\d{3})+,\d|^[+-]?\d{1,3}(?:\.\d{3}){2,}(?!\d)/.test(s))s=s.replace(/\.(?=\d{3})/g,'');
+ else if(/^[+-]?\d{1,3}(?: \d{3})+(?!\d)/.test(s))s=s.replace(/(\d) (?=\d{3}(?!\d))/g,'$1');
+ else if(/^[+-]?\d{1,3}(?:,\d{3})+\.\d/.test(s))s=s.replace(/,/g,'');
+ const n=parseFloat(s.replace(',','.'));return isFinite(n)?n:null};
+// para dentro de um campo de texto
+const vir=v=>typeof v==='number'?String(v).replace('.',','):v??'';
+// feito mesmo: nem planeado, nem com data por chegar
+const feito=x=>x.estado!=='Planeado'&&!(x.data>today());
+// O que se escreveu num campo de número e não se consegue ler fica guardado como está, com alerta, até lá haver um número.
+// [[campo, nome, o que se escreveu], …] ou null
+const porLer=(F,antes)=>{const L=[...F.querySelectorAll('input[inputmode=decimal]')].filter(e=>e.name&&e.type!=='number'),mau=L.filter(e=>e.value.trim()&&num(e.value)==null),
+  nome=e=>(e.closest('label')?.firstChild?.textContent||e.name).split(' (')[0].trim();
+ const R=[...(antes||[]).filter(([k])=>{const e=L.find(e=>e.name===k);return !e||!e.value.trim()}),...mau.map(e=>[e.name,nome(e),e.value.trim()])];return R.length?R:null};
 const fn=(v,d=1)=>v==null||!isFinite(v)?'–':Number(v).toLocaleString('pt-PT',{maximumFractionDigits:d,minimumFractionDigits:0});
 const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,7);
 const sum=a=>a.reduce((x,y)=>x+(+y||0),0);
@@ -60,7 +76,7 @@ const MODS=[
  f:[['data','Data','date',1],['parcela','Parcela','parcela'],['tipo','Trabalho','select',0,TRAB],['estado','Estado','select',0,['Feito','Planeado']],['quem','Quem fez','quem'],['pessoas','N.º de pessoas','number'],['horas','Horas de trabalho (somadas de todos)','number'],['hora','Hora de início','time'],['maquina','Máquina / alfaia','equip'],['custo','Custo (€)','number'],['notas','Notas','textarea']],
  cols:['data','parcela','tipo','estado','quem','pessoas','horas','custo']},
 {id:'despesas',t:'Custos',sing:'despesa',grp:'Resultados',ic:'M4 6h16v12H4zM8 12h.01M16 12h.01M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z',date:'data',
- f:[['data','Data','date',1],['tipo','Tipo de despesa','select',0,['Combustível','Mão de obra','Peças e reparações','Energia e água','Serviços e alugueres','Seguros e impostos','Outra']],['valor','Valor (€)','number'],['fornecedor','A quem','text'],['parcela','Parcela','parcela'],['fatura','N.º da fatura ou recibo','text'],['maquina','Máquina / alfaia','equip'],['notas','Notas','textarea']],
+ f:[['data','Data','date',1],['tipo','Tipo de despesa','select',0,['Combustível','Mão de obra','Peças e reparações','Energia e água','Serviços e alugueres','Seguros e impostos','Outra']],['valor','Valor (€)','number'],['fornecedor','A quem','text'],['parcela','Parcela','parcela'],['fatura','N.º da fatura ou recibo','text'],['estado','Estado','select',0,['Paga','Planeado']],['maquina','Máquina / alfaia','equip'],['notas','Notas','textarea']],
  cols:['data','tipo','valor','fornecedor','parcela','fatura']},
 {id:'registos',t:'Observações',sing:'observação',grp:'Caderno de campo',ic:'M4 4h16v16H4zM8 9h8M8 13h8M8 17h5',date:'data',
  f:[['data','Data','date',1],['parcela','Parcela','parcela'],['estado','Estado fenológico','select',0,BBCH],['alvo','Praga / doença observada','select',0,['—',...ALVOS]],['sintomas','Observação no campo','select',0,['Vi sintomas','Não vi sintomas','Não observado']],['nivel','Frutos ou rebentos atacados (%)','number'],['armadilha','Capturas na armadilha','number'],['limiar','O ataque justifica tratar?','select',0,['Não','Sim']],['notas','Notas','textarea']],
@@ -72,7 +88,7 @@ const MODS=[
  f:[['data','Data','date',1],['tipo','O que se fez','select',0,['Abastecimento','Revisão','Avaria ou reparação','Limpeza ou calibração','Leitura do contador']],['maquina','Máquina / alfaia','equip'],['horas','Horas no contador','number'],['litros','Litros de combustível','number'],['custo','Custo (€)','number'],['prox','Próxima revisão','date'],['notas','Notas','textarea']],
  cols:['data','maquina','tipo','horas','litros','custo']},
 {id:'calibres',t:'Calibre dos frutos',sing:'medição',grp:'Caderno de campo',ic:'M12 4a8 8 0 1 0 0 16a8 8 0 0 0 0-16zM4 12h16M8 7v10M16 7v10',date:'data',
- f:[['data','Data','date',1],['parcela','Parcela','parcela'],['diam','Diâmetros dos frutos (mm), separados por espaços','textarea'],['notas','Notas','textarea']],
+ f:[['data','Data','date',1],['parcela','Parcela','parcela'],['diam','Diâmetros dos frutos, separados por espaços','textarea'],['und','Medidos em','select',0,['mm','cm']],['notas','Notas','textarea']],
  cols:['data','parcela','_n','_dmed','_pmed']},
 {id:'producoes',t:'Produções',sing:'colheita',grp:'Resultados',ic:'M12 7c-3 0-5 3-5 7s2 7 5 7 5-3 5-7-2-7-5-7zM12 7c0-2 1-4 3-4',date:'data',
  f:[['data','Data da entrega','date',1],['apanha','Data da apanha','date'],['parcela','Parcela','parcela'],['kg','Quantidade (kg)','number'],['calibre','Calibre dominante','select',0,['55-60','60-65','65-70','70-75','75+','Misto']],['categoria','Categoria','select',0,['Extra','I','II','Indústria']],['destino','Destino / cliente','text'],['preco','Preço (€/kg)','number'],['palotes','Palotes','number'],['rec','N.º do recibo de fruta','text'],['notas','Notas','textarea']],
@@ -98,7 +114,7 @@ export const unTxt=u=>({'kg (total)':'kg no total','L (total)':'L no total',kg:'
 export const PARADO=90*60000;
 // quando foi medido o campo k (segundos); `horas` só traz os que não são da hora da temperatura
 export const horaLida=(o,k)=>o?.horas?.[k]??o?.ts??0;
-export {mais,$,esc,pad,ds,today,pd,addD,fdate,num,fn,uid,sum,year,INS_CAT,insAdj,ADU_FIN,ADJ_FIN,ALVOS,BBCH,fenNorm,EQT,TRAB,MODS,MOD,novo,COLS,det,detSet};
+export {vir,feito,porLer,mais,$,esc,pad,ds,today,pd,addD,fdate,num,fn,uid,sum,year,INS_CAT,insAdj,ADU_FIN,ADJ_FIN,ALVOS,BBCH,fenNorm,EQT,TRAB,MODS,MOD,novo,COLS,det,detSet};
 
 // Compatibilidade com registos anteriores. Só zero explícito indica ausência.
 export function resultadoObservado(r){

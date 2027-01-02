@@ -14,16 +14,16 @@ const RAIZ=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'..');
 export const GRUPOS={
  // Worker e credenciais, meteorologia, modelos e cálculos, DGAV e privacidade: nada disto abre um navegador
  servicos:['test_copia.py','test_folha.py','test_passagem.py','test_catalogo.py','teste_paginas.py','test_dgav_leitura.py','test_vizinha.py',
-  'privacidade.mjs','grupos.mjs','tempo.mjs','push.mjs','partilha.mjs','credenciais.mjs','copia.mjs','estado.mjs','alertas-regas.mjs','parcelas-pendentes.mjs','intervalo.mjs','culturas.mjs','revisao.mjs','epocas.mjs','feridas.mjs','unidades.mjs','rotulo.mjs','catalogo.mjs','ia.mjs','cruzar.mjs','mista.mjs?'],
+  'privacidade.mjs','grupos.mjs','tempo.mjs','push.mjs','partilha.mjs','credenciais.mjs','copia.mjs','estado.mjs','alertas-regas.mjs','parcelas-pendentes.mjs','intervalo.mjs','culturas.mjs','revisao.mjs','epocas.mjs','feridas.mjs','extremos-frases.mjs','unidades.mjs','rotulo.mjs','catalogo.mjs','ia.mjs','cruzar.mjs','mista.mjs?'],
  // painel, navegação, ditado, sessão simulada, troca de estação e aspeto
- painel:['rapido.js {db}','rapido.js --supabase {db}','rapido.js {maio} 2026-05-15','ditado-app.cjs','diario-35.mjs','dia-a-dia.mjs','troca-app.cjs','leituras.mjs?','ecras.cjs'],
+ painel:['rapido.js {db}','rapido.js --supabase {db}','rapido.js {maio} 2026-05-15','ditado-app.cjs','diario-35.mjs','dia-a-dia.mjs','troca-app.cjs','leituras.mjs?','ecras.cjs','extremos-ecras.mjs'],
  // tratamentos, produtos e autorizações, folha molhada, rótulos, rega, aplicações, balanços e observações
- campo:['revisao-app.cjs','revisao-apv.mjs','intervalo-app.mjs','informar-app.mjs','registo-app.mjs','catalogo-app.mjs','folha-app.cjs','rotulo-app.cjs','alertas-app.cjs'],
+ campo:['revisao-app.cjs','revisao-apv.mjs','intervalo-app.mjs','informar-app.mjs','registo-app.mjs','catalogo-app.mjs','folha-app.cjs','rotulo-app.cjs','alertas-app.cjs','extremos-fichas.mjs'],
  // cópias e restauro, sincronização entre aparelhos e funcionamento sem rede
- dados:['copia-app.cjs','restauro-app.mjs','sincronizar-app.cjs','offline-app.cjs','push-app.cjs','revisao-codex.mjs?']
+ dados:['copia-app.cjs','restauro-app.mjs','sincronizar-app.cjs','offline-app.cjs','push-app.cjs','revisao-codex.mjs?','extremos-sinc.mjs']
 };
 // não são testes: dados inventados, base falsa, este ficheiro e avaliações feitas à mão
-export const AUXILIARES=['antigo.mjs','dados.mjs','demo.mjs','grupo.mjs','supabase_falso.js','avaliar-fotos.cjs','avaliar-metricas.cjs','avaliar-texto.cjs','tesseract-real.cjs'];
+export const AUXILIARES=['extremo.mjs','antigo.mjs','dados.mjs','demo.mjs','grupo.mjs','supabase_falso.js','avaliar-fotos.cjs','avaliar-metricas.cjs','avaliar-texto.cjs','tesseract-real.cjs'];
 
 const ambiente=()=>{const e={...process.env};for(const k of Object.keys(e))if(/^(SUPABASE_|EC_|WU_|GITHUB_TOKEN|GH_TOKEN|COPIA_|RELATORIO_|PUSH_)/.test(k))delete e[k];return e};
 // Só o código 0 é sucesso: um processo interrompido por um sinal fecha com código null, e isso também é falhar.

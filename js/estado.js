@@ -10,7 +10,7 @@ const tam=b=>b>=1e9?fn(b/1e9,2)+' GB':b>=1e6?fn(b/1e6,b>=1e7?0:1)+' MB':fn(b/1e3
 const SENS=[['t','temperatura'],['hr','humidade'],['chuvaDia','chuva'],['v','vento'],['rad','radiação'],['pres','pressão']];
 
 // s: 0 em dia · 1 atenção · 2 problema · 9 só informação
-export function estadoSistema({config={},estacoes=[],rede={},agora=Date.now()}){
+export function estadoSistema({config={},estacoes=[],rede={},fila={erros:[],conflitos:[]},agora=Date.now()}){
  const c=k=>config[k]||null,ms=x=>{const n=typeof x==='number'?x*1000:Date.parse(x||'');return Number.isFinite(n)&&n>0?n:null};
  const idade=(n,t,lim,falta)=>{if(!t)return{n,v:falta||'Sem registo',s:lim?1:9};const i=agora-t;return{n,v:lapso(i),d:hora(t),s:i<lim[0]*H?0:i<lim[1]*H?1:2}};
  const ag=c('agora'),sy=c('sync'),es=c('estado'),vg=c('vigia'),cp=c('copia'),hoje=lisboa(agora);
@@ -48,7 +48,8 @@ export function estadoSistema({config={},estacoes=[],rede={},agora=Date.now()}){
  const fc=ms(cp?.feita),cop=fc?[{...idade('Última cópia completa',fc,[30,50])},{n:'Recuperação testada',v:cp.ensaiada?hora(Date.parse(cp.ensaiada)):'Não',s:cp.ensaiada?0:1,d:`${fn(cp.documentos,0)} documentos repostos numa base vazia e comparados um a um.`},{n:'Ficheiro cifrado',v:tam(cp.bytes||0),s:9,d:cp.ate?`Guardado até ${cp.ate.split('-').reverse().join('/')}.`:''}]
   :[{n:'Cópias automáticas',v:'Ainda não há nenhuma',s:1,d:'Até lá, use «Exportar cópia de segurança» em Definições.'}];
 
- const ap=[{n:'Ligação',v:rede.offline?'Sem rede':'Ligado',s:rede.offline?1:0,d:rede.offline?'A mostrar os dados guardados no aparelho.':''},{n:'Registos por enviar',v:String(rede.n||0),s:rede.n?1:0,d:rede.n?'Ainda não estão na base nem nas cópias de segurança.':''}];
+ const ap=[{n:'Ligação',v:rede.offline?'Sem rede':'Ligado',s:rede.offline?1:0,d:rede.offline?'A mostrar os dados guardados no aparelho.':''},{n:'Registos por sincronizar',v:String((rede.n||0)-(rede.erros||0)),s:rede.n>(rede.erros||0)?1:0,d:rede.n>(rede.erros||0)?(rede.offline?'Guardados no aparelho. Seguem quando houver rede.':rede.aEnviar?'A sincronizar agora.':'Guardados no aparelho, à espera de vez.')+' Ainda não estão na base nem nas cópias de segurança.':'Está tudo sincronizado.'},
+  ...(rede.erros?[{n:'Erro de sincronização',v:rede.erros+(rede.erros>1?' registos não aceites':' registo não aceite'),s:2,d:'Estão só neste aparelho. Veja em baixo.'}]:[]),...(fila.conflitos.length?[{n:'Mudados em dois aparelhos',v:String(fila.conflitos.length),s:1,d:'Falta escolher o valor certo. Veja em baixo.'}]:[])];
 
  // consumos: {t, usado, lim, un, como, d}; como = contado | estimado | indisponível
  const L=[],doDia=es?.dia===hoje?es:null,doMes=es?.mes===hoje.slice(0,7)?es:null;

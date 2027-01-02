@@ -6,11 +6,13 @@ const poe=(c,id,dados)=>{const k=chave(c,id),a=srv.get(k);srv.set(k,{colecao:c,i
 const SB=`export const createClient=()=>({auth:{getSession:async()=>({data:{session:{user:{id:'d'}}}})},
  channel(){const c={on(e,f,cb){window.__rt=cb;return c},subscribe(){return c}};return c},
  from(){const q={op:'ler'};const p=new Proxy(q,{get(_,k){if(k==='then')return (ok,er)=>window.__srv(JSON.stringify(q)).then(r=>ok(JSON.parse(r)),er);
-  return (a,b,x)=>{if(k==='select')q.campos=a;if(k==='eq')q[a]=b;if(k==='in')q.ids=b;if(k==='range')q.r=[a,b];if(k==='upsert'){q.op='upsert';q.linhas=[].concat(a)}if(k==='delete')q.op='delete';return p}}});return p}})`;
+  return (a,b,x)=>{if(k==='select')q.campos=a;if(k==='eq')q[a]=b;if(k==='in')q.ids=b;if(k==='range')q.r=[a,b];if(k==='upsert'){q.op='upsert';q.linhas=[].concat(a)}if(k==='delete')q.op='delete';if(k==='update'){q.op='update';q.novo=a}return p}}});return p}})`;
 const responde=async t=>{const q=JSON.parse(t);if(falha)return JSON.stringify({data:null,error:{message:'Failed to fetch',code:''}});
- if(q.op==='upsert'){for(const l of q.linhas)poe(l.colecao,l.id,l.dados);return '{"error":null}'}
- if(q.op==='delete'){srv.delete(chave(q.colecao,q.id));return '{"error":null}'}
- const f=q.campos.split(','),d=[...srv.values()].filter(x=>x.colecao===q.colecao&&(!q.ids||q.ids.includes(x.id))).sort((a,b)=>a.id<b.id?-1:1).slice(q.r[0],q.r[1]+1).map(x=>Object.fromEntries(f.map(k=>[k,x[k]])));
+ if(q.op==='upsert')return JSON.stringify({data:q.linhas.map(l=>{const{id,versao}=poe(l.colecao,l.id,l.dados);return{id,versao}}),error:null});
+ // como na base: a mudança só entra se a versão for a que se diz
+ if(q.op==='update'){const a=srv.get(chave(q.colecao,q.id));if(!a||a.versao!==q.versao)return '{"data":[],"error":null}';const{versao}=poe(q.colecao,q.id,q.novo.dados);return JSON.stringify({data:[{id:q.id,versao}],error:null})}
+ if(q.op==='delete'){const a=srv.get(chave(q.colecao,q.id)),ok=a&&(q.versao==null||a.versao===q.versao);if(ok)srv.delete(chave(q.colecao,q.id));return JSON.stringify({data:ok?[{id:q.id}]:[],error:null})}
+ const f=q.campos.split(','),d=[...srv.values()].filter(x=>x.colecao===q.colecao&&(!q.ids||q.ids.includes(x.id))&&(!q.id||q.id===x.id)).sort((a,b)=>a.id<b.id?-1:1).slice(q.r?.[0]||0,q.r?q.r[1]+1:undefined).map(x=>Object.fromEntries(f.map(k=>[k,x[k]])));
  const r=JSON.stringify({data:d,error:null});pedidos.push({c:q.colecao,campos:q.campos,n:d.length,b:r.length});return r};
 (async()=>{const b=await chromium.launch(process.env.CHROMIUM?{executablePath:process.env.CHROMIUM}:{});try{
  const p=await (await b.newContext({serviceWorkers:'block'})).newPage(),erros=[];p.setDefaultTimeout(8000);p.on('pageerror',e=>erros.push(e.message));await p.exposeFunction('__srv',responde);

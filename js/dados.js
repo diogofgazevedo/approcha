@@ -1,4 +1,5 @@
 import {COLS,sum,uid} from './util.js';
+export const sincronizados=()=>COLS.filter(c=>c!=='config'&&c!=='meteo');
 import {render,renderCalmo,toast} from './main.js';
 /* ================= dados ================= */
 const S=Object.fromEntries(COLS.map(c=>[c,new Map()]));
@@ -18,6 +19,15 @@ async function put(c,rec){
  if(DB){try{await DB.collection(c).doc(rec.id).set(rec)}catch(e){toast(e?.code==='quota_exceeded'?'Base de dados cheia: apague registos antigos':'Não foi possível guardar ('+(e?.code||'erro')+')');if(e?.code==='invalid_argument')canWrite=false}}
  else saveLocal();
  acabar();return rec;
+}
+// Vários registos de uma vez, [[coleção, registo], …]: ficam todos no aparelho antes de se enviar o primeiro. Se a app se fechar
+// a meio do envio, não falta nenhum.
+async function putTodos(L){
+ const R=L.map(([c,r,sai])=>{r={...r};r.id=r.id||uid();if(!sai){r._upd=Date.now();S[c]?.set(r.id,r)}else S[c]?.delete(r.id);return[c,r,sai]});DES.falta=true;
+ if(DB?.escreverTodos){try{await DB.escreverTodos(R.map(([c,r,sai])=>[c,r.id,sai?undefined:r]))}catch(e){toast('Não foi possível guardar ('+(e?.code||'erro')+')')}}
+ else if(DB)for(const[c,r,sai]of R)await(sai?DB.collection(c).doc(r.id).delete():DB.collection(c).doc(r.id).set(r));
+ else saveLocal();
+ acabar();return R.filter(x=>!x[2]).map(x=>x[1]);
 }
 async function del(c,id){
  const old=S[c].get(id);S[c].delete(id);DES.falta=true;
@@ -88,4 +98,4 @@ function expandMeteo(docs){
 }
 const setMode=v=>(mode=v);
 const setDB=v=>(DB=v);
-export {DES,WMIN,valorFolha,canalMedido,S,DB,mode,canWrite,LK,loadLocal,saveLocal,all,cfg,put,del,putMany,summarize,wet,days,stationOf,lastDay,flt,expandMeteo,setMode,setDB};
+export {DES,WMIN,valorFolha,canalMedido,S,DB,mode,canWrite,LK,loadLocal,saveLocal,all,cfg,put,putTodos,del,putMany,summarize,wet,days,stationOf,lastDay,flt,expandMeteo,setMode,setDB};

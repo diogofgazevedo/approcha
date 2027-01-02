@@ -1,7 +1,7 @@
 // Começar e acabar uma rega ou um trabalho com o relógio. Começar guarda já o registo, com a hora de início e a duração por saber;
 // acabar faz a conta. Vai para a base como qualquer registo: pode começar-se num telemóvel e acabar-se noutro, com ou sem rede.
 import {$,TRAB,esc,num,pad,today,uid,ds} from './util.js';
-import {all,put} from './dados.js';
+import {all,putTodos} from './dados.js';
 import {render,toast} from './main.js';
 import {ondeTxt,regaDe} from './registos.js';
 import {ativar,ativas,notaAtivas} from './memoria.js';
@@ -28,12 +28,13 @@ export function openComecar(mid){
   if(t.getTime()>Date.now()+6e4)t.setDate(t.getDate()-1);   // uma hora que ainda não chegou foi a de ontem
   const b={data:ds(t),hora:F.elements.hora.value,horas:null,curso:t.getTime(),lote:uid(),rev:1,faltam:['duração']};ativar(ids);
   const R=rega?(ids.length?ids:['']).map(parcela=>({...b,parcela})):[{...b,parcelas:ids,parcela:ids.length===1?ids[0]:'',tipo:F.elements.tipo.value,estado:'Feito'}];
-  $('#dlg').close();for(const x of R)await put(mid,x);toast((rega?'Rega começada':'Trabalho começado')+' às '+b.hora+(ids.length?'':' · parcela por confirmar'))};
+  $('#dlg').close();await putTodos(R.map(x=>[mid,x]));toast((rega?'Rega começada':'Trabalho começado')+' às '+b.hora+(ids.length?'':' · parcela por confirmar'))};
  $('#dlg').showModal()}
 async function acabar(g,ate,pessoas){
  const h=Math.max(.01,Math.round((ate-g.ini)/36e3)/100);
- for(const x0 of g.L){const x={...x0};delete x.curso;delete x.lote;x.faltam=(x.faltam||[]).filter(f=>f!=='duração');if(!x.faltam.length){delete x.faltam;delete x.rev}
-  if(g.mid==='regas'){x.horas=h;await put('regas',regaDe(x))}else{x.pessoas=pessoas??x.pessoas??null;x.horas=Math.round(h*(num(x.pessoas)||1)*100)/100;await put('trabalhos',x)}}
+ const P=[];for(const x0 of g.L){const x={...x0};delete x.curso;delete x.lote;x.faltam=(x.faltam||[]).filter(f=>f!=='duração');if(!x.faltam.length){delete x.faltam;delete x.rev}
+  if(g.mid==='regas'){x.horas=h;P.push(['regas',regaDe(x)])}else{x.pessoas=pessoas??x.pessoas??null;x.horas=Math.round(h*(num(x.pessoas)||1)*100)/100;P.push(['trabalhos',x])}}
+ await putTodos(P);
  toast(`${nome(g)}: ${tempo(ate-g.ini)}`,'Corrigir',()=>openAcabar(g,ate))}
 function openAcabar(g,ate=null){
  const loc=t=>ds(new Date(t))+'T'+hm(t);

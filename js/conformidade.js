@@ -90,9 +90,9 @@ function anterioresDe(k){if(!ANT){ANT=new Map();largar();for(const x of tratAll(
 export function alertasTrat(x0,{conta}={}){
  const x=TN(x0),A=[],hoje=today(),plano=x.estado==='Planeado',ps=x.produtos.filter(p=>p.nome),parcs=(x.parcelas||[]).filter(Boolean);
  const add=(n,k,t,m='',p='')=>A.push({n,k,t,m,o:'Registo',p});
- if(!ps.length)add('conf','produto','Nenhum produto indicado');
+ comuns(x,A);if(!ps.length)add('conf','produto','Nenhum produto indicado');
  if(!parcs.length)add('conf','parcelas','Parcelas por confirmar','Sem parcelas não há área, contagens nem intervalo de segurança por parcela.');
- for(const p of ps)if(parcs.length&&ambito(x,p).pendente)add('conf','parcelas',`${p.nome} · parcelas por confirmar`,'O consumo, o custo e a proteção ficam por apurar.',p.nome);
+ for(const p of ps)if(parcs.length&&ambito(x,p).pendente)add('conf','parcelas',`${p.nome} · parcelas por confirmar`,'O consumo, o custo e a proteção ficam por apurar.',p.nome),A.at(-1).q=[ps.indexOf(p)];
  const nuas=ps.length&&!ps.some(p=>ambito(x,p).pendente)?parcs.filter(id=>!ps.some(p=>ambito(x,p).ids.includes(id))):[];
  if(nuas.length)add('conf','parcelas',`${nuas.map(id=>pname(id)).join(', ')}: nenhum produto atribuído`,'Não conta como tratada nem como protegida.');
  const total=num(x.caldaTotal);
@@ -113,7 +113,7 @@ export function alertasTrat(x0,{conta}={}){
    else if(c.rever&&c.certas>mx)A.push({n:'inc',k:'maximo',t:`${p.nome} · limite ultrapassado · ${c.certas} de ${mx} na campanha`,m:`Contagem por parcela e campanha. Podem ser ${c.n}, com as aplicações que têm parcelas por confirmar.`,o:'Limite de aplicações',p:p.nome});
    else if(c.n>mx)A.push({n:c.rever?'conf':'inc',k:'maximo',t:`${p.nome} · ${c.rever?'possível excesso, confirmar as parcelas':'limite ultrapassado'} · ${c.n} de ${mx} na campanha`,m:'Contagem por parcela e campanha.',o:'Limite de aplicações',p:p.nome})}
   const e=isLinha(p),lp=isP.find(l=>l.p===p);
-  if(num(p.dose)==null)add('conf','dose',`${p.nome}: dose por confirmar`,'Sem dose não se apura o consumo nem se compara com o máximo autorizado.',p.nome);
+  if(num(p.dose)==null)add('conf','dose',`${p.nome}: dose por confirmar${p.dose?` («${p.dose}»)`:''}`,'Sem dose não se apura o consumo nem se compara com o máximo autorizado.',p.nome);
   if(!e.certo)add('conf','is',p.nome+' · intervalo de segurança por confirmar'+(e.epoca?' (só dispensado na época autorizada)':''),'',p.nome);
   if(lp?.motivo&&CAT)A.push({n:lp.grave?'inc':'conf',k:'is',t:`${p.nome} · Intervalo por validar: ${lp.motivo}`,m:'Fica registado como escreveu, mas a parcela não aparece com o intervalo cumprido.',o:'DGAV',p:p.nome})});
  if(fito.length&&!CAT)A.push({n:'conf',k:'catalogo',t:'Catálogo da DGAV não disponível: não foi possível ver se a dose, o IS ou a autorização mudaram.',m:'Verifica-se sozinho quando houver catálogo.',o:'DGAV',p:''});
@@ -122,6 +122,12 @@ export function alertasTrat(x0,{conta}={}){
  if(vale&&g.ed&&!plano){A.push(...g.L.filter(a=>a.o==='DGAV'&&!['is','catalogo','intervalo'].includes(a.k)).map(a=>({...a,em:g.em})));for(const p of fito)marca(p,()=>intervalo(x,p,A,g))}
  else{for(const p of fito)marca(p,()=>{catalogo(x,p,A);intervalo(x,p,A)});if(vale)A.push(...g.L.filter(a=>a.k==='mudou').map(a=>({...a,em:g.em})))}
  return arruma(A)}
+// Os alertas de uma linha do tratamento. Dois produtos podem ter o mesmo nome e autorizações diferentes: manda a linha, não o nome.
+export const alertasDe=(L,x,p)=>{const i=x.produtos.filter(q=>q.nome).indexOf(p);return L.filter(a=>a.q&&i>=0?a.q.includes(i):!a.p||a.p===p.nome)};
+// servem a qualquer registo
+function comuns(x,A){
+ for(const[,c,v]of x.porLer||[])A.push({n:'conf',k:'porler',t:`${c}: «${v}» por confirmar`,m:'Não se consegue ler como um número. Está guardado como foi escrito.',o:'Registo',p:''});
+ if(x.conflito?.length)A.push({n:'conf',k:'conflito',t:'Mudado em dois aparelhos ao mesmo tempo',m:'Escolha o valor certo em Definições › Estado do sistema.',o:'Sincronização',p:''})}
 const arruma=A=>{const v=new Map();return A.filter(a=>{const k=a.t+'|'+(a.q?a.m:''),b=v.get(k);if(!b){v.set(k,a);return true}if(a.q&&b.q)b.q=[...new Set([...b.q,...a.q])];return false}).map(a=>({em:today(),...a})).sort((a,b)=>ORDEM.indexOf(a.n)-ORDEM.indexOf(b.n))};
 
 // Para guardar com o registo: o que se verificou, quando, e com que edição do catálogo. Guardar outra vez uma ficha feita que
@@ -161,7 +167,7 @@ function repetidos(x){
  if(!REP){REP=new Map();setTimeout(()=>REP=null,0);for(const y of all('trabalhos'))if(!y.parcelas&&y.parcela){const k=chRep(y);REP.set(k,(REP.get(k)||new Set()).add(y.parcela))}}
  return REP.get(chRep(x))?.size||0}
 // Dois registos com os mesmos valores, no mesmo dia e nas mesmas parcelas: pode ter-se guardado duas vezes.
-const IGC={regas:['horas','hora','mm','m3'],adubacoes:['adubo','qtd','un','tipo'],producoes:['kg','palotes','rec','apanha'],calibres:['diam'],despesas:['tipo','valor','fornecedor','fatura'],trabalhos:['tipo','estado','horas','custo','quem'],fertirrega:['adubo','horas','agua','estado'],maquinas:['tipo','maquina','horas','litros','custo'],ocorrencias:['tipo','estragos','notas']};
+const IGC={regas:['horas','hora','mm','m3'],adubacoes:['adubo','qtd','un','tipo'],producoes:['kg','palotes','rec','apanha'],calibres:['diam','und'],despesas:['tipo','valor','fornecedor','fatura'],trabalhos:['tipo','estado','horas','custo','quem'],fertirrega:['adubo','horas','agua','estado'],maquinas:['tipo','maquina','horas','litros','custo'],ocorrencias:['tipo','estragos','notas']};
 let IGU={};const chIg=(mid,x)=>{const v=IGC[mid].map(k=>x[k]??'');return v.some(y=>y!=='')&&x.data&&!x.hist&&!x.tot?[x.data,(x.parcelas?.length?[...x.parcelas].sort():[x.parcela||'']).join(),...v].join('|'):''};
 function iguais(mid,x){
  if(!IGC[mid])return 0;const k=chIg(mid,x);if(!k)return 0;
@@ -171,13 +177,17 @@ export function alertas(mid,x){
  if(mid==='tratamentos')return alertasTrat(x);
  const A=mid==='producoes'?alertasColheita(x):mid==='registos'?alertasObs(x):[];
  if(['producoes','registos','regas','adubacoes','trabalhos','calibres','fertirrega'].includes(mid)&&!x.parcela&&!x.parcelas?.length&&!(mid==='trabalhos'&&['Reparações','Manutenção da rega','Outro'].includes(x.tipo)))A.push({n:'conf',k:'parcelas',t:'Parcela por confirmar',m:'',o:'Registo',p:''});
+ comuns(x,A);
  if(mid==='trabalhos'){const n=repetidos(x);if(n>1)A.push({n:'conf',k:'repetido',t:`${n} registos iguais no mesmo dia, um por parcela`,m:'Se as horas ou o custo eram o total, estão contados '+n+' vezes. Junte as parcelas num só registo e apague os outros.',o:'Registo',p:''})}
  {const n=iguais(mid,x);if(n>1)A.push({n:'conf',k:'igual',t:`${n} registos iguais no mesmo dia`,m:'Se guardou duas vezes, apague um. Se foram mesmo '+n+', fica como está.',o:'Registo',p:''})}
  if(['trabalhos','ocorrencias','maquinas'].includes(mid)&&!x.tipo)A.push({n:'conf',k:'tipo',t:mid==='trabalhos'?'Tipo de trabalho por confirmar':'Falta dizer o que foi',m:'',o:'Registo',p:''});
  if(mid==='maquinas'&&!x.maquina)A.push({n:'conf',k:'maquina',t:'Máquina por confirmar',m:'',o:'Registo',p:''});
  if(mid==='maquinas'&&x.maquina&&num(x.horas)!=null&&contadorRever(all('maquinas').filter(y=>y.maquina===x.maquina)).some(y=>y.id===x.id))A.push({n:'conf',k:'contador',t:'Contador abaixo de uma leitura anterior',m:'Reveja as horas ou diga nas notas se o contador foi trocado. Até lá não se calculam os litros por hora.',o:'Registo',p:''});
  if(num(x.curso))A.push({n:'conf',k:'curso',t:'Ainda a decorrer: falta terminar',m:'Toque em «Terminar» no ecrã Hoje, ou escreva a duração.',o:'Registo',p:''});
- if(mid==='regas'&&!x.hist&&!num(x.curso)&&[x.horas,x.mm,x.m3].every(v=>num(v)==null))A.push({n:'conf',k:'quantidade',t:'Duração ou volume por confirmar',m:'',o:'Registo',p:''});
+ if(mid==='regas'&&!x.hist&&!num(x.curso)&&[x.horas,x.mm,x.m3,x.m3Tot].every(v=>num(v)==null))A.push({n:'conf',k:'quantidade',t:'Duração ou volume por confirmar',m:'',o:'Registo',p:''});
+ if(mid==='regas'&&num(x.m3Tot)!=null&&num(x.m3)==null)A.push({n:'conf',k:'quantidade',t:`${fn(num(x.m3Tot),1)} m³ no total, por repartir`,m:'Falta a área de alguma parcela. O total conta inteiro, uma vez.',o:'Registo',p:''});
+ if(mid==='regas'&&!x.hist&&num(x.mm)>0&&num(x.m3)>0){const ha=num(S.parcelas.get(x.parcela)?.area),reg=num(x.m3)/(num(x.mm)*10);if(ha&&Math.abs(reg/ha-1)>.1)A.push({n:'conf',k:'area',t:`${fn(num(x.m3),1)} m³ e ${fn(num(x.mm),1)} mm dão ${fn(reg,2)} ha regados; a parcela tem ${fn(ha,2)}`,m:reg<ha?'Está certo se só regou uma parte. Senão, corrija um dos valores.':'Corrija um dos valores.',o:'Registo',p:''})}
+ {const d=mid==='calibres'&&!x.und&&!x.hist&&(String(x.diam||'').match(/\d+(?:[.,]\d+)?/g)||[]).map(num);if(d?.length&&Math.max(...d)<15)A.push({n:'conf',k:'unidade',t:'Diâmetros em milímetros ou em centímetros?',m:'Contam como milímetros até o dizer na ficha.',o:'Registo',p:''})}
  // enganos de escrita: guardam-se, mas dizem-se
  if(!x.hist&&x.data>today()&&x.estado!=='Planeado')A.push({n:'conf',k:'data',t:`Data no futuro (${fdate(x.data)})`,m:'Está dado como feito. Confirme o dia, ou marque como planeado.',o:'Registo',p:''});
  for(const[k,t]of[['horas','Horas'],['mm','Água'],['m3','Volume'],['kg','Quilos'],['palotes','Palotes'],['litros','Litros'],['qtd','Quantidade'],['pessoas','Pessoas']])if(num(x[k])<0)A.push({n:'conf',k:'negativo',t:`${t} abaixo de zero`,m:'Confirme o número.',o:'Registo',p:''});

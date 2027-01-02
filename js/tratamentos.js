@@ -1,13 +1,13 @@
 import {abrange,ambito,anteriores,aplicacoes} from './aplicacoes.js';
-import {mais,$,ADJ_FIN,ADU_FIN,ALVOS,BBCH,fenNorm,MOD,addD,det,esc,fdate,fn,insAdj,num,pad,sum,today,unTxt,year} from './util.js';
-import {DB,S,all,cfg,flt,put,putMany,stationOf} from './dados.js';
+import {mais,$,ADJ_FIN,ADU_FIN,ALVOS,BBCH,fenNorm,MOD,addD,det,esc,fdate,fn,insAdj,num,pad,porLer,sum,today,uid,unTxt,vir,year} from './util.js';
+import {DB,S,all,cfg,flt,put,putMany,putTodos,stationOf} from './dados.js';
 import {eqList,ligarApagar,setCurMod,uniAdu} from './registos.js';
 import {acompanhar,ativar,ativas,notaAtivas,retomado} from './memoria.js';
 import {aOfT,aReal} from './parcelas.js';
 import {catalogoInteiro} from './copia.js';
 import {serve,soPereira} from './culturas.js';
 import {colheitaLinha,concluidas,diasApanha} from './colheita.js';
-import {alertas,alertasParcela,alertasTrat,alertasTxt,caixa,carimbar,contaTags} from './conformidade.js';
+import {alertas,alertasDe,alertasParcela,alertasTrat,alertasTxt,caixa,carimbar,contaTags} from './conformidade.js';
 import {copiaUsos,isColhida,isLinha,isParcela,isProdutos,isResumo,isTexto,lerUsos,mudancas} from './intervalo.js';
 import {baseTeor,nutriente,porHectare} from './unidades.js';
 import {livroDgav} from './dgav.js';
@@ -912,9 +912,9 @@ const rt=e.target.closest('[data-rt]');if(rt){const x=tratAll().find(t=>t.id===r
     $('#dlg').close();await put('tratamentos',carimbar({...original,produtos},{antes:original}));toast('Parcelas dos produtos guardadas');return;
    }
   }
-  for(const p of P_.filter(p=>p.tp&&p.nome&&!p.pid)){const ex=insLib().find(l=>fold(l.nome)===fold(p.nome));if(ex){p.pid=ex.id;continue}
+  const novos=[];for(const p of P_.filter(p=>p.tp&&p.nome&&!p.pid)){const ex=[...insLib(),...novos].find(l=>fold(l.nome)===fold(p.nome));if(ex){p.pid=ex.id;continue}
    const cat=p.tp==='adj'?({'Aderente':'Adjuvante — aderente','Penetrante':'Adjuvante — penetrante / óleo','Corretor de pH / água dura':'Adjuvante — corretor de pH / água','Antiespuma':'Antiespuma'})[p.ini]||'Adjuvante — molhante / espalhante':/Bioestim/.test(p.ini||'')?'Bioestimulante':'Adubo foliar';
-   const n=await put('insumos',{nome:p.nome,cat,dose:num(p.dose),un:p.un||''});p.pid=n.id}
+   const n={id:uid(),nome:p.nome,cat,dose:num(p.dose),un:p.un||''};novos.push(n);p.pid=n.id}
   const ps=P_.filter(p=>p.nome).map(p=>{const o={nome:p.nome};
    if(p.hist)o.hist=p.hist;
    if(p.nota!=null)o.nota=p.nota;
@@ -926,7 +926,8 @@ const rt=e.target.closest('[data-rt]');if(rt){const x=tratAll().find(t=>t.id===r
   const parcs=parcSel();if(novoT||copy)ativar(parcs);
   const o=montar(ps,parcs);
   {const nc={...c,id:'geral'};let ch=false;for(const[k,v]of[['pulvCap',num(E.cap.value)],['caldaDef',byTotal?null:num(E.calda.value)],['operador',E.operador.value.trim()],['habil',E.habil.value.trim()],['equip',E.equip.value.trim()]])if(v!=null&&v!==''&&nc[k]!==v){nc[k]=v;ch=true}if(ch)put('config',nc)}
-  $('#dlg').close();await put('tratamentos',carimbar(o,{L:L_,antes:copy?null:original}));toast('Tratamento guardado')};
+  {const m=porLer(F,copy?null:rec.porLer);if(m)o.porLer=m;else delete o.porLer}
+  $('#dlg').close();await putTodos([...novos.map(n=>['insumos',n]),['tratamentos',carimbar(o,{L:L_,antes:copy?null:original})]]);toast('Tratamento guardado')};
  $('#dlg').showModal();if(rec.area==null)sumArea();autoMet();calc();verMudancas();ligarApagar(F,'tratamentos',rec.id);
  acompanhar('tratamentos',rec.id,(rec.id?'Editar ':'')+'tratamento',()=>{readP();return montar(P_.map(({lin,...p})=>p),parcSel())});
  // o que se retoma a meio já é uma alteração, mesmo que não se toque em mais nada
@@ -942,7 +943,7 @@ function csvTrat(){
  const q=v=>{v=v==null?'':typeof v==='number'?String(v).replace('.',','):String(v);return /[;"\n]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v};
  const H=['N.º','Campanha','Data','Hora','Estado','Parcelas','Área (ha)','Inimigo / finalidade','Estado fenológico','Justificação','Tipo','Produto','Substância ativa / composição','Finalidade do produto','Dose','Unidade','Quantidade total','IS (dias)','Fim do IS','Calda (L/ha)','Operador','Habilitação','Equipamento','Temp. (°C)','HR (%)','Vento (km/h)','Notas','Condições do IS','Incumprimentos','Por confirmar','Avisos','Verificado em'];
  const L=[H.join(';')];
- const NU=tratNums(tf.parcela||'');for(const x of tratRows().reverse()){const AL=alertasTrat(x);for(const {p,onde,area,ate} of linhasCaderno(x)){const al=AL.filter(a=>!a.p||a.p===p.nome),q_=qtyOf(p,area,+x.calda||0);L.push([NU[x.id],campLbl(campOf(x.data)),x.data,x.hora,x.estado,onde,area,x.alvo,x.estadoFen,x.just,TPN[p.tp||''],p.nome,p.tp?p.comp:p.subst,p.ini,p.dose,p.un,(q_?ate:'')+fq_(q_),isCelula(x,p).t,isCelula(x,p).fim,x.calda,x.operador,x.habil,x.equip||x.condicoes,x.meteo?.t,x.meteo?.hr,x.meteo?.v,x.notas,isCelula(x,p).nota,alertasTxt(al,'inc'),alertasTxt(al,'conf'),alertasTxt(al,'info'),[...new Set(al.map(a=>a.em))].join(' | ')].map(q).join(';'))}}
+ const NU=tratNums(tf.parcela||'');for(const x of tratRows().reverse()){const AL=alertasTrat(x);for(const {p,onde,area,ate} of linhasCaderno(x)){const al=alertasDe(AL,x,p),q_=qtyOf(p,area,+x.calda||0);L.push([NU[x.id],campLbl(campOf(x.data)),x.data,x.hora,x.estado,onde,area,x.alvo,x.estadoFen,x.just,TPN[p.tp||''],p.nome,p.tp?p.comp:p.subst,p.ini,p.dose,p.un,(q_?ate:'')+fq_(q_),isCelula(x,p).t,isCelula(x,p).fim,x.calda,x.operador,x.habil,x.equip||x.condicoes,x.meteo?.t,x.meteo?.hr,x.meteo?.v,x.notas,isCelula(x,p).nota,alertasTxt(al,'inc'),alertasTxt(al,'conf'),alertasTxt(al,'info'),[...new Set(al.map(a=>a.em))].join(' | ')].map(q).join(';'))}}
  return L.join('\n');
 }
 function cadernoHtml(){
@@ -957,7 +958,7 @@ function cadernoHtml(){
   <td><b>${NU[x.id]}</b></td><td>${fdate(x.data)} ${e(x.hora)}</td><td>${e(onde)}</td><td>${area?fn(area,2):''}</td>
   <td>${e(x.alvo)}${x.just?'<br><span class="s">'+e(x.just)+'</span>':''}</td><td>${e((x.estadoFen||'').split(' (')[0])}</td>
   <td>${e(p.nome)}${p.tp?' <span class="s">('+(p.tp==='adj'?'adjuvante':'adubo')+')</span>':''}</td><td>${e(p.tp?p.comp:p.subst)}</td><td>${e(fdz(p.dose))} ${e(p.un)}</td><td>${qtyOf(p,area,+x.calda||0)?ate:''}${fq_(qtyOf(p,area,+x.calda||0))}</td>
-  <td>${x.calda?fn(x.calda,0):''}</td><td>${(c=>e(c.t)+(c.fim?' / '+fdate(c.fim):'')+(c.nota?'<br><span class="s">'+e(c.nota)+'</span>':''))(isCelula(x,p))}</td><td>${e(x.operador)}${x.habil?' ('+e(x.habil)+')':''}</td><td>${x.meteo?[x.meteo.t!=null?fn(x.meteo.t)+' °C':'',x.meteo.hr!=null?fn(x.meteo.hr,0)+' %':'',x.meteo.v!=null?fn(x.meteo.v,0)+' km/h':''].filter(Boolean).join(' · '):''}${x.equip?'<br><span class="s">'+e(x.equip)+'</span>':''}</td><td>${[['inc','Incumprimento'],['conf','Por confirmar'],['info','Aviso']].map(([n,t])=>{const s=AL.filter(a=>a.n===n&&(!a.p||a.p===p.nome));return s.length?`<b>${t}:</b> ${e(s.map(a=>a.t).join('; '))}`:''}).filter(Boolean).join('<br>')}</td></tr>`).join('')}).join('')}
+  <td>${x.calda?fn(x.calda,0):''}</td><td>${(c=>e(c.t)+(c.fim?' / '+fdate(c.fim):'')+(c.nota?'<br><span class="s">'+e(c.nota)+'</span>':''))(isCelula(x,p))}</td><td>${e(x.operador)}${x.habil?' ('+e(x.habil)+')':''}</td><td>${x.meteo?[x.meteo.t!=null?fn(x.meteo.t)+' °C':'',x.meteo.hr!=null?fn(x.meteo.hr,0)+' %':'',x.meteo.v!=null?fn(x.meteo.v,0)+' km/h':''].filter(Boolean).join(' · '):''}${x.equip?'<br><span class="s">'+e(x.equip)+'</span>':''}</td><td>${[['inc','Incumprimento'],['conf','Por confirmar'],['info','Aviso']].map(([n,t])=>{const s=alertasDe(AL,x,p).filter(a=>a.n===n);return s.length?`<b>${t}:</b> ${e(s.map(a=>a.t).join('; '))}`:''}).filter(Boolean).join('<br>')}</td></tr>`).join('')}).join('')}
  </tbody></table><p class="s" style="margin-top:14px">Os alertas comparam cada registo com o catálogo da DGAV e com os outros registos. A falta de alertas não certifica a conformidade.</p><p class="s">Total: ${r.length} tratamentos. Abra este ficheiro no navegador e use Imprimir (ou Guardar como PDF).</p></body></html>`;
 }
 // Uma linha por fitofármaco, com os filtros da página. Adubos e adjuvantes não são fitofármacos: ficam no caderno e no CSV.
@@ -1067,7 +1068,7 @@ function openFert(rec={},copy=false){
  const row=(a,i)=>{const l=insOf(a),cur=l?.id||(a.nome?'__novo':'');return `<div class="prow fr" data-i="${i}">
   <label class="pl2"><span class="lt">Adubo</span><select data-k="pid">${opts(cur)}</select>
    <span class="du" ${cur==='__novo'?'':'hidden'} style="margin-top:6px"><input data-k="nome" placeholder="Nome comercial" value="${esc(l?'':a.nome||'')}"><input data-k="npk" placeholder="N-P-K ex.: 15-5-30" value="${esc(a.npk||'')}" style="flex:0 1 150px"></span></label>
-  <label>Quantidade<span class="du"><input data-k="q" inputmode="decimal" value="${esc(a.q??'')}"><select data-k="un">${FUN.map(u=>`<option value="${u}" ${u===(a.un||c.fertUn||'kg/ha')?'selected':''}>${unTxt(u)}</option>`).join('')}</select></span></label>
+  <label>Quantidade<span class="du"><input data-k="q" inputmode="decimal" value="${esc(a.q!=null&&a.q!==''?vir(a.q):a.qTxt||'')}"><select data-k="un">${FUN.map(u=>`<option value="${u}" ${u===(a.un||c.fertUn||'kg/ha')?'selected':''}>${unTxt(u)}</option>`).join('')}</select></span></label>
   <button type="button" class="btn sm x rmx" data-rm="${i}" aria-label="Remover adubo ${i+1}" ${A.length<2?'disabled':''}>✕</button>
   <div class="pinfo" data-info="${i}">${info(a)}</div></div>`};
  $('#frm').innerHTML=`<div class="row" style="justify-content:space-between"><h2>${rec.id?'Editar':'Nova'} fertirrega</h2><button type="button" class="btn sm" id="fx">Fechar</button></div>
@@ -1093,7 +1094,9 @@ function openFert(rec={},copy=false){
   A.forEach((a,i)=>{const el=F.querySelector(`[data-info="${i}"]`);if(el)el.innerHTML=info(a)});
   const tot={};let custo=0,hc=false;for(const a of A){let l=insOf(a);if(!l&&a.npk){const v=parseNPK(a.npk);if(v)l=v}nutAdd(tot,l,kgHa(a.q,a.un,area));const L=insOf(a),t=fertTot(a,area);if(L&&num(L.preco)!=null&&t){custo+=t.v*num(L.preco);hc=true}}
   $('#tcalc').innerHTML=`<div class="tsum">${nutTxt(tot)?`<span>Por hectare: ${nutTxt(tot)}</span>`:`<span class="note" style="margin:0">${area?'Escolha os adubos e as quantidades':'Escolha as parcelas'}</span>`}${hc?`<span>Custo <b>${fn(custo,0)} €</b></span>`:''}</div>`};
- const sumArea=()=>{const a=sum(parcSel().map(id=>aReal(S.parcelas.get(id))));if(a)E.area.value=+a.toFixed(4);calc()};
+ // a área sai das parcelas escolhidas. Sem nenhuma, ou faltando a área de uma, deixa de haver conta; a que se escreveu à mão fica
+ let areaA=rec.area!=null&&Math.abs(num(rec.area)-sum(rec.parcelas.map(id=>aReal(S.parcelas.get(id)))))<.001?vir(num(rec.area)):'';
+ const sumArea=()=>{if(E.area.value&&E.area.value!==areaA){calc();return}const a=parcSel().map(id=>num(aReal(S.parcelas.get(id)))||0),v=a.length&&a.every(x=>x>0)?vir(+sum(a).toFixed(4)):'';E.area.value=areaA=v;calc()};
  const redraw=()=>{$('#prows').innerHTML=A.map(row).join('');calc()};
  escutar('input',e=>{if(e.target.name==='parc')sumArea();else calc()});
  escutar('change',e=>{if(e.target.name==='data')E.plan.checked=E.data.value>today();
@@ -1108,14 +1111,15 @@ function openFert(rec={},copy=false){
  const montar=ad=>{const parcs=parcSel(),o={...(copy?{}:rec)};
   Object.assign(o,{data:E.data.value,estado:E.plan.checked?'Planeado':'Realizado',parcelas:parcs,parcela:parcs[0]||'',area:num(E.area.value),adubos:ad,
    adubo:ad.map(a=>a.nome).join(' + '),agua:num(E.agua.value),horas:num(E.horas.value),ph:num(E.ph.value),ce:num(E.ce.value),notas:E.notas.value.trim()});
+  {const m=porLer(F,copy?null:rec.porLer);if(m)o.porLer=m;else delete o.porLer}
   return o};
- F.onsubmit=async e=>{e.preventDefault();if(!F.reportValidity())return;readA();
-  for(const a of A.filter(a=>!a.pid&&a.nome)){const ex=insLib().find(l=>fold(l.nome)===fold(a.nome));if(ex){a.pid=ex.id;continue}
-   const v=parseNPK(a.npk)||{};const n=await put('insumos',{nome:a.nome,cat:'Adubo de fertirrega',...(a.npk?{comp:a.npk}:{}),...v,un:FUN.slice(0,2).includes(a.un)?a.un:''});a.pid=n.id}
-  const ad=A.filter(a=>a.nome).map(a=>({pid:a.pid,nome:a.nome,q:num(a.q),un:a.un})),o=montar(ad);if(!rec.id)ativar(o.parcelas);
-  const nu=fertNut(o);for(const[k]of NUT)o[k]=nu[k]!=null?+nu[k].toFixed(2):null;
+ F.onsubmit=async e=>{e.preventDefault();if(!F.reportValidity())return;readA();const novos=[];
+  for(const a of A.filter(a=>!a.pid&&a.nome)){const ex=[...insLib(),...novos].find(l=>fold(l.nome)===fold(a.nome));if(ex){a.pid=ex.id;continue}
+   const v=parseNPK(a.npk)||{},n={id:uid(),nome:a.nome,cat:'Adubo de fertirrega',...(a.npk?{comp:a.npk}:{}),...v,un:FUN.slice(0,2).includes(a.un)?a.un:''};novos.push(n);a.pid=n.id}
+  const ad=A.filter(a=>a.nome).map(a=>({pid:a.pid,nome:a.nome,q:num(a.q),...(a.q&&num(a.q)==null?{qTxt:a.q}:{}),un:a.un})),o=montar(ad);if(!rec.id)ativar(o.parcelas);
+  for(const n of novos)S.insumos.set(n.id,n);const nu=fertNut(o);for(const[k]of NUT)o[k]=nu[k]!=null?+nu[k].toFixed(2):null;
   const u=ad[0]?.un;if(u&&u!==c.fertUn)put('config',{...c,id:'geral',fertUn:u});
-  $('#dlg').close();await put('fertirrega',o);toast('Fertirrega guardada')};
+  $('#dlg').close();await putTodos([...novos.map(n=>['insumos',n]),['fertirrega',o]]);toast('Fertirrega guardada')};
  $('#dlg').showModal();if(rec.area==null)sumArea();calc();ligarApagar(F,'fertirrega',rec.id);
  acompanhar('fertirrega',rec.id,(rec.id?'Editar ':'')+'fertirrega',()=>{readA();return montar(A.map(a=>({...a})))});
 }

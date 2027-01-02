@@ -10,7 +10,7 @@ App de gestão de um pomar de pera Rocha (Póvoa/Lamas, Cadaval, 5,46 ha, nove p
 
 ## Estrutura
 
-- `index.html` (esqueleto) · `css/estilo.css` · `js/*.js` (`main` navegação/render, `util`, `dados`, `bd`+`config` Supabase/offline, `modelos`, `alertas`, `conformidade` (alertas dos registos), `painel`, `meteo`, `registos`, `tratamentos`, `parcelas`, `graficos`, `stock`, `orcamentos`, `frase`, `historico`, `avisos` (notificações), `dia` (por fazer/completar, resumo do dia), `memoria` (parcelas lembradas e rascunhos), `curso` (começar/terminar), `partilha`, `custos`, `fotos`, `dgav`, …) · `sw.js` · `sync/` (Python + `alertas.js`) · `worker-tempo/` (Worker à parte: tempo atual e vigia) · `testes/` · `.github/workflows/`.
+- `index.html` (esqueleto) · `css/estilo.css` · `js/*.js` (`main` navegação/render, `util`, `dados`, `bd`+`config` Supabase/offline, `modelos`, `alertas`, `conformidade` (alertas dos registos), `painel`, `meteo`, `registos`, `tratamentos`, `parcelas`, `graficos`, `stock`, `orcamentos`, `frase`, `historico`, `avisos` (notificações), `dia` (por fazer/completar, resumo do dia), `memoria` (parcelas lembradas e rascunhos), `curso` (começar/terminar), `partilha`, `custos`, `fotos`, `dgav`, `sinc` (conflitos e recusas), …) · `sw.js` · `sync/` (Python + `alertas.js`) · `worker-tempo/` (Worker à parte: tempo atual e vigia) · `testes/` · `.github/workflows/`.
 - Menu = temas de `HUBS` (main.js); rotas (as separadas por + partilham um separador, com filtro por tipo): painel · parcelas+mapa · meteo/previsao/frio+comparar · modelos · tratamentos/produtos+insumos+catalogo · stock/orcamentos/despesas+maquinas · caderno/trabalhos+registos+ocorrencias/regas+fertirrega+adubacoes · producoes/calibres · definicoes/estado/estacoes/equipamentos. `#meteorologia` **não** é rota (mostra o Painel).
 - Variáveis de outro módulo não se atribuem: usar o setter exportado (`setCurMod`, `setMode`, `setMetEst`, `setMetDia`, …).
 - Tabelas de valores diários vão dentro de `det(id,titulo,html,sub)` (util.js): gráfico à vista, números atrás de um clique.
@@ -25,6 +25,7 @@ App de gestão de um pomar de pera Rocha (Póvoa/Lamas, Cadaval, 5,46 ha, nove p
 - Registo do dia a dia (frases, várias parcelas, «Já fiz», custos, fotografias, modelo DGAV): `node --test testes/partilha.mjs testes/registo-app.mjs`.
 - Dia a dia (rascunhos, parcelas lembradas, começar/terminar): `node --test testes/dia-a-dia.mjs`.
 - Os 35 casos do registo diário: `node --test testes/diario-35.mjs` (`RAIZ_APP=<pasta>` corre-os noutra versão).
+- Casos extremos (`RAIZ_APP=<pasta>` corre-os noutra versão): `node --test testes/extremos-sinc.mjs` (fila, conflitos, recusas), `extremos-fichas.mjs`, `extremos-frases.mjs`, `extremos-ecras.mjs`. O que é comum está em `extremo.mjs`.
 - Notificações: `node --test testes/push.mjs` e `node testes/push-app.cjs`.
 - Aspeto: `node testes/ecras.cjs [pasta]` (26 ecrãs, telemóvel e computador, claro e escuro, dados inventados; `ecras.cjs - - - regressoes`: só os erros já corrigidos, de 320 a 430 px) e `node testes/offline-app.cjs`.
 - Dados inventados para o `rapido.js`: `node testes/dados.mjs PASTA [dia]`. Catálogo DGAV: `python3 testes/test_catalogo.py` e `node --test testes/catalogo-app.mjs`.
